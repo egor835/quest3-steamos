@@ -2,13 +2,14 @@
 
 Written 2026-12-30. Base: `Pubert-CS/quest2-steamos`, branch `3S`, commit `a95d9e8`. Reference: `nicolas-riera/Quest1-SteamOS`, commit `44d8a1d`.
 
-Nothing here was run on the headset yet. Where a value comes from:
+Nothing of the port was run on the headset yet, only `quest3/probe.py`. Where a value comes from:
 
 | Mark | Source |
 | --- | --- |
 | K | Meta's kernel source for the Quest 3, `facebookincubator/oculus-linux-kernel` commit `68d9bc7a4b90` (build 5314533.4450.520) |
 | 3S | Code or notes in this repository, measured on a Quest 3S |
 | OLD | An observation from the retired project `quest3-steamos-old`. A hint about what to look for, not a source: see below |
+| P | Read from the headset with `quest3/probe.py` on 2026-12-30 |
 | ? | Unknown, `quest3/probe.py` or the first RAM boot has to answer it |
 
 **No code from `quest3-steamos-old` goes into this project** (the owner's decision, 2026-12-30). That covers scripts, patches, tables and settings copied from it. A row marked OLD has to be found again before anything is built on it: in Meta's kernel source, in the files on the headset, or by measuring.
@@ -18,6 +19,22 @@ Nothing here was run on the headset yet. Where a value comes from:
 The right base is the **Quest 3S** code, not the Quest 2 code. The Quest 3 (`eureka`) and the 3S (`panther`) are the same platform, `qcom,anorak`, and Meta's two kernel trees differ in 75 files, mostly drivers for small chips. All four `q3s-*` kernel patches apply to the Quest 3's tree unchanged (checked with `git apply --check`, not compiled).
 
 The work is in five places: two panels instead of one, the lenses, the sound path, the list of drivers, and files and binary patches that belong to one Quest OS build.
+
+## What the headset answered (2026-12-30)
+
+| Question | Answer (P) | What it means |
+| --- | --- | --- |
+| Quest OS build | 53145330037100520, Android 14, slot `_a`, unlocked | Meta published the kernel source of exactly this build: `68d9bc7a4b90` |
+| Board | `eureka-pvt1.1` | Its device tree overlay is in that source |
+| Kernel | 5.10.252, clang r450784e | The same compiler as in the build |
+| Kernel configuration | Readable. Contains every line of `oculus_eureka_defconfig` | It is `config/quest3-kernel.config` now, so mistakes 1 and 2 below do not come up |
+| Drivers Quest OS loads | 269 | `config/quest3-modules.txt`. The build fails if one is missing |
+| Display | One mode, 4128 x 2208, 72 to 240 Hz listed, also 60 | The two panels act as one wide screen |
+| Lens sensor | Only `ak09973` has a chip, `as5510` has none | As on the 3S |
+| GPU, Wi-Fi, Bluetooth, sound files | Readable without root | No root needed for these parts |
+| Tracking files, calibration | Readable without root, except three folders not looked into | The same |
+| Camera settings library | `com.qti.settings.halliday.so` | The same name as on the 3S |
+| Depth calibration | No `dtof_calibration.bin` | Not needed for the port |
 
 ## What the base consists of
 
