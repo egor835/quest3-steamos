@@ -155,13 +155,13 @@ static void show(unsigned char *shown, uint32_t pitch, char lines[2][48])
 	}
 }
 
-static int message(char lines[2][48])
+static int message(int folder, char lines[2][48])
 {
 	static char before[100];
 	char now[100];
 	for (size_t i = 0; i < sizeof now; i++)
 		now[i] = 0;
-	int file = os_open("/tmp/message", 0);
+	int file = os_open_in(folder, "quest3-message", 0);
 	if (file < 0)
 		return 0;
 	long size = os_read(file, now, sizeof now - 1);
@@ -280,6 +280,7 @@ static int start(void)
 	static uint32_t crtcs[16], connectors[16], encoders[16], planes[64], usable[64];
 	int result;
 
+	int folder = os_open("/run", 0);
 	card = os_open("/dev/dri/card0", 2);
 	if (card < 0)
 		return stop("opening the display", card);
@@ -373,7 +374,7 @@ static int start(void)
 		brightness();
 		say("the picture is up");
 		while (os_wait())
-			if (message(lines))
+			if (message(folder, lines))
 				show(shown, buffer.pitch, lines);
 		return 0;
 	}

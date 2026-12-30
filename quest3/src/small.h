@@ -34,7 +34,8 @@ void *memcpy(void *to, const void *from, size_t size)
 	return to;
 }
 
-static int os_open(const char *path, int flags) { return call(56, -100, (long)path, flags, 0, 0, 0); }
+static int os_open_in(int folder, const char *path, int flags) { return call(56, folder, (long)path, flags, 0, 0, 0); }
+static int os_open(const char *path, int flags) { return os_open_in(-100, path, flags); }
 static long os_read(int file, void *data, size_t size) { return call(63, file, (long)data, size, 0, 0, 0); }
 static long os_write(int file, const void *data, size_t size) { return call(64, file, (long)data, size, 0, 0, 0); }
 static void os_close(int file) { call(57, file, 0, 0, 0, 0, 0); }

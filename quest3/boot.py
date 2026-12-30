@@ -82,30 +82,37 @@ def unpack(data, folder, serial):
         (folder / name).write_bytes(content)
 
 
-def main():
-    options = argparse.ArgumentParser(description="Starts the Quest 3's test image from RAM and saves its report.")
-    options.add_argument("image", nargs="?", type=pathlib.Path, default=HERE / "ram-test.img")
-    path = options.parse_args().image
+def start(path):
     program = probe.locate("fastboot")
     if not program:
-        return "fastboot was not found."
+        raise SystemExit("fastboot was not found.")
     ready = probe.attached(program, "fastboot")
     if len(ready) != 1:
-        return f"{len(ready)} headsets in the bootloader, exactly one is needed."
+        raise SystemExit(f"{len(ready)} headsets in the bootloader, exactly one is needed.")
     image = path.read_bytes()
     problems = refusals(image, lambda name: answer(fastboot(program, ready[0], "getvar", name), name))
     if problems:
-        return "Nothing was sent: " + "; ".join(problems)
+        raise SystemExit("Nothing was sent: " + "; ".join(problems))
     print(f"This runs: fastboot boot {path}\nIt loads the image into the headset's memory and starts it. No partition is flashed.")
     if input("Type yes to start it: ").strip().lower() != "yes":
-        return "Nothing was sent."
-    print(fastboot(program, ready[0], "boot", str(path), seconds=180).strip())
+        raise SystemExit("Nothing was sent.")
+    said = fastboot(program, ready[0], "boot", str(path), seconds=180).strip()
+    print(said)
+    if "FAILED" in said:
+        raise SystemExit("The bootloader did not start it. Nothing was written to the headset.")
+    return ready[0]
+
+
+def main():
+    options = argparse.ArgumentParser(description="Starts the Quest 3's test image from RAM and saves its report.")
+    options.add_argument("image", nargs="?", type=pathlib.Path, default=HERE / "ram-test.img")
+    serial = start(options.parse_args().image)
     print("Waiting up to 5 minutes for the report. The light should turn blue, then green.")
     data = receive(300)
     if not data:
         return "No report arrived. Hold Power for 10 seconds to get back to Quest OS, and say which colour the light had."
     folder = HERE / "logs" / time.strftime("ram-test-%Y%m%d-%H%M%S")
-    unpack(data, folder, ready[0])
+    unpack(data, folder, serial)
     print(f"Report: {folder}\nThe headset restarts into Quest OS by itself 10 minutes after the start, or hold Power for 10 seconds.")
     return 0
 

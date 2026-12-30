@@ -1,0 +1,46 @@
+steamos() {
+  tell "Waiting for SteamOS's disk" "keep the window on the PC open"
+  q3nbd usb0 10809 60 || { tell "No disk from the PC" ""; return 1; }
+  kill $timer
+  mkdir -p /disk /changes /new
+  mount -t btrfs -o ro /dev/nbd0 /disk || { tell "SteamOS's disk cannot be read" ""; return 1; }
+  mount -t tmpfs -o size=3g changes /changes
+  mkdir /changes/upper /changes/work
+  mount -t overlay -o lowerdir=/disk,upperdir=/changes/upper,workdir=/changes/work overlay /new || { tell "SteamOS cannot be put together" ""; return 1; }
+  [ -x /new/usr/lib/systemd/systemd ] || { tell "This is not SteamOS" ""; return 1; }
+  say "SteamOS $(sed -n 's/^VERSION_ID=//p' /new/usr/lib/os-release) $(sed -n 's/^BUILD_ID=//p' /new/usr/lib/os-release)"
+  tell "Starting SteamOS" "please wait"
+
+  units=/new/etc/systemd/system
+  mkdir -p $units /new/etc/systemd/journald.conf.d /new/etc/NetworkManager/conf.d /new/etc/systemd/network /new/opt/quest3
+  sed -i -E '/^(\/dev\/|PARTLABEL=|PARTUUID=|LABEL=|UUID=)/s/^/# quest3: /' /new/etc/fstab
+  for file in $(grep -lE '^What=(/dev/disk/by-part|PARTLABEL=|PARTUUID=)' /new/usr/lib/systemd/system/*.mount); do
+    where=$(sed -n 's/^Where=//p' $file | head -n 1)
+    [ -n "$where" ] || continue
+    mkdir -p "/new$where"
+    sed -E -e '/^(Requires|After|BindsTo|Wants|Before|Conflicts)=.*(systemd-fsck@|blockdev@|systemd-growfs@|dev-disk-by)/d' \
+      -e '/^(Type|Options)=/d' -e "s#^What=.*#What=$where\nType=none\nOptions=bind#" $file > $units/${file##*/}
+  done
+  frame=$(grep -lE '^Description=.*(Deckard|SteamVR|Predistort|FPGA|Type-C tcpm|Uboot)' /new/usr/lib/systemd/system/*.service | sed 's#.*/##')
+  for file in /new/usr/lib/systemd/system/deckard-*.service /new/usr/lib/systemd/system/steamvr-*.service; do [ -e $file ] && frame="$frame ${file##*/}"; done
+  for unit in $frame gpu-trace.service setubootenv.service usb-ncm-dnsmasq@.service systemd-repart.service steamos-log-submitter.service \
+    usb-gadget.service usb-gadget-init.service usb-gadget.target rauc.service atomupd.service steamos-boot.service \
+    swapfile.service home-swapfile.swap systemd-growfs-root.service; do ln -sf /dev/null $units/$unit; done
+  ln -sf /usr/lib/systemd/system/multi-user.target $units/default.target
+  printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=16M\nAudit=no\n' > /new/etc/systemd/journald.conf.d/quest3.conf
+  printf '[keyfile]\nunmanaged-devices=interface-name:usb0\n' > /new/etc/NetworkManager/conf.d/quest3.conf
+  printf '[Match]\nName=usb0\n\n[Link]\nUnmanaged=yes\n' > /new/etc/systemd/network/00-quest3.network
+  printf '[Match]\nOriginalName=usb0\n\n[Link]\nNamePolicy=keep\nMACAddressPolicy=none\n' > /new/etc/systemd/network/00-quest3.link
+  echo quest3 > /new/etc/hostname
+
+  cp /bin/steamos-status /new/opt/quest3/status
+  printf '[Unit]\nDescription=Quest 3: says in the headset and in the log how SteamOS is doing\nDefaultDependencies=no\n\n[Service]\nExecStart=/opt/quest3/status\nRestart=on-failure\n' > $units/quest3-status.service
+  printf '[Unit]\nDescription=Quest 3: console on the USB cable\nDefaultDependencies=no\n\n[Service]\nExecStart=/usr/bin/agetty -L -n -l /bin/bash 115200 ttyGS0 xterm-256color\nRestart=always\nRestartSec=2\n' > $units/quest3-console.service
+  mkdir -p $units/sysinit.target.wants
+  ln -sf ../quest3-status.service ../quest3-console.service $units/sysinit.target.wants/
+
+  mkdir -p /new/lib/firmware/quest3 && cp /lib/firmware/* /new/lib/firmware/quest3/ 2>/dev/null
+  printf /lib/firmware/quest3 > /sys/module/firmware_class/parameters/path
+  for folder in proc sys dev run; do mount --move /$folder /new/$folder; done
+  exec switch_root /new /usr/lib/systemd/systemd
+}

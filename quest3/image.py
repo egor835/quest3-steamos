@@ -15,6 +15,7 @@ from check_kernel import plain, words
 
 LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
 OPTIONS = "panic=10 loglevel=7 quest3_ram_test=1"
+STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0"
 HEADER_SIZE = 1584
 PAGE = 4096
 NOT_IN_TEST = re.compile("|".join("""
@@ -52,9 +53,9 @@ def dependencies(archive):
     return {base(line.split(":")[0]): [base(path) for path in line.split(":")[1].split()] for line in lines}
 
 
-def header(kernel, ramdisk, android=14, year=2026, month=10):
+def header(kernel, ramdisk, options=OPTIONS, android=14, year=2026, month=10):
     version = android << 25 | (year - 2000) << 4 | month
-    fields = struct.pack("<8s4I16xI1536sI", b"ANDROID!", kernel, ramdisk, version, HEADER_SIZE, 4, OPTIONS.encode(), 0)
+    fields = struct.pack("<8s4I16xI1536sI", b"ANDROID!", kernel, ramdisk, version, HEADER_SIZE, 4, options.encode(), 0)
     assert len(fields) == HEADER_SIZE
     return fields.ljust(PAGE, b"\0")
 
@@ -69,7 +70,7 @@ def graphics(parts, firmware):
     return found
 
 
-def build(kernel_path, modules_path, extra=()):
+def build(kernel_path, modules_path, extra=(), steamos=False):
     kernel, drivers = port.built(kernel_path, modules_path)
     forbidden = words("quest3-left-out.txt")
     names = [pathlib.PurePosixPath(name).name for name, _, _ in drivers]
@@ -83,6 +84,10 @@ def build(kernel_path, modules_path, extra=()):
     own = [("init", (HERE / "init").read_bytes().replace(b"\r\n", b"\n"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
+    if steamos:
+        text = lambda name: (HERE / name).read_bytes().replace(b"\r\n", b"\n")
+        own += [("etc/steamos-start", text("steamos-start"), 0o100644), ("bin/steamos-status", text("steamos-status"), 0o100755),
+                ("bin/q3nbd", (HERE / "prebuilt" / "q3nbd").read_bytes(), 0o100755)]
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
@@ -90,18 +95,20 @@ def build(kernel_path, modules_path, extra=()):
     linux, _ = port.alpine(LINUX.read_bytes())
     ramdisk = b"\0" * 4 + linux + gzip.compress(archive, 6, mtime=0)
     pages = lambda data: data + b"\0" * (-len(data) % PAGE)
-    return header(len(kernel), len(ramdisk)) + pages(kernel) + pages(ramdisk), order
+    return header(len(kernel), len(ramdisk), OPTIONS + (STEAMOS if steamos else "")) + pages(kernel) + pages(ramdisk), order
 
 
 def main():
     options = argparse.ArgumentParser(description="Makes the Quest 3's RAM test image. It is for fastboot boot only.")
     options.add_argument("--parts", type=pathlib.Path, default=HERE / "parts", help="folder with Image and modules.tar.gz of the quest3-kernel build")
-    options.add_argument("--out", type=pathlib.Path, default=HERE / "ram-test.img")
+    options.add_argument("--steamos", action="store_true", help="the image that starts SteamOS, with its disk on the PC (steamos.py)")
+    options.add_argument("--out", type=pathlib.Path)
     chosen = options.parse_args()
     extra = graphics(chosen.parts, HERE / "firmware")
-    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra)
-    chosen.out.write_bytes(image)
-    print(f"{chosen.out}: {len(image) / 2**20:.1f} MiB, {len(order)} drivers, {'with' if extra else 'WITHOUT'} the graphics test")
+    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra, chosen.steamos)
+    out = chosen.out or HERE / ("steamos.img" if chosen.steamos else "ram-test.img")
+    out.write_bytes(image)
+    print(f"{out}: {len(image) / 2**20:.1f} MiB, {len(order)} drivers, {'with' if extra else 'WITHOUT'} the graphics {'driver' if chosen.steamos else 'test'}")
 
 
 if __name__ == "__main__":

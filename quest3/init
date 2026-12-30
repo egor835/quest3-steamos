@@ -4,6 +4,7 @@ mount -t proc proc /proc
 mount -t sysfs sys /sys
 mount -t devtmpfs dev /dev
 mount -t tmpfs tmp /tmp
+mount -t tmpfs -o mode=755 run /run
 mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts
 exec </dev/null >/dev/kmsg 2>&1
@@ -18,6 +19,7 @@ light() {
 }
 
 ( sleep 600; [ -e /tmp/stay ] || { say "10 minutes are over, restarting"; reboot -f; } ) &
+timer=$!
 
 cd /lib/modules
 rm -f ufs*.ko phy-qcom-ufs*.ko pdfu*.ko *spss*.ko spcom.ko
@@ -76,10 +78,16 @@ ip link set lo up
 ip link set usb0 up
 picture > /tmp/picture.txt 2>&1 &
 
-tell() { printf '%s\n%s\n' "$1" "$2" > /tmp/message.new; mv /tmp/message.new /tmp/message; }
+tell() { printf '%s\n%s\n' "$1" "$2" > /run/quest3-message.new; mv /run/quest3-message.new /run/quest3-message; }
+load_graphics() { for name in $(cat /lib/modules/quest3.graphics); do insmod /lib/modules/$name || echo "$name did not load"; done; }
+if grep -q quest3_steamos=1 /proc/cmdline; then
+  [ -e /lib/modules/quest3.graphics ] && load_graphics
+  . /etc/steamos-start
+  steamos
+fi
 graphics() {
   tell "Testing the graphics chip" "please wait"
-  for name in $(cat /lib/modules/quest3.graphics); do insmod /lib/modules/$name || echo "$name did not load"; done
+  load_graphics
   sleep 1
   cd /sys/class/kgsl/kgsl-3d0 || { tell "The graphics chip does not start" ""; return; }
   echo "model: $(cat gpu_model)"

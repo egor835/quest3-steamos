@@ -1,0 +1,31 @@
+#!/bin/bash
+tell() { printf '%s\n%s\n' "$1" "$2" > /run/quest3-message.new; mv /run/quest3-message.new /run/quest3-message; }
+say() { echo "quest3-status: $*" > /dev/kmsg; }
+. /etc/os-release
+before=
+told=
+for ((round = 0; ; round++)); do
+  state=$(systemctl is-system-running 2>/dev/null)
+  failed=$(systemctl --failed --no-legend --plain 2>/dev/null | cut -d' ' -f1 | xargs)
+  count=$(wc -w <<< "$failed")
+  if [ "$state/$failed" != "$before" ]; then
+    before=$state/$failed
+    say "$state, failed: ${failed:-none}"
+    if systemctl is-active -q multi-user.target; then
+      tell "SteamOS $VERSION_ID is running" "$count services failed"
+    else
+      tell "Starting SteamOS $VERSION_ID" "${state:-please wait}"
+    fi
+  fi
+  if [ -z "$told" ] && [ "$round" -gt 10 ] && systemctl is-active -q multi-user.target; then
+    told=1
+    say "$(uname -r) $(uname -m), $(systemd-analyze time 2>&1 | head -n 1)"
+    say "memory: $(free -m | sed -n 2p | xargs)"
+    say "still starting: $(systemctl list-jobs --no-legend --plain | xargs | cut -c1-600)"
+    for unit in $failed; do
+      systemctl status --no-pager -n 6 "$unit" 2>&1 | cut -c1-200 | while IFS= read -r line; do say "| $line"; done
+    done
+    say "report finished"
+  fi
+  sleep 3
+done

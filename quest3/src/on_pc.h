@@ -109,10 +109,14 @@ static int os_ioctl(int file, unsigned long request, void *data)
 
 static int os_open(const char *path, int flags)
 {
-	if (strstr(path, "message"))
-		return getenv("MESSAGE") ? open(getenv("MESSAGE"), flags) : -1;
 	return open(strstr(path, "card0") ? "/dev/null" : path, flags);
 }
+static int os_open_in(int folder, const char *path, int flags)
+{
+	need(folder >= 0 && !strcmp(path, "quest3-message"), "message in /run");
+	return getenv("MESSAGE") ? open(getenv("MESSAGE"), flags) : -1;
+}
+
 static long os_read(int file, void *data, size_t size) { return read(file, data, size); }
 static long os_write(int file, const void *data, size_t size) { return write(file, data, size); }
 static void os_close(int file) { close(file); }
