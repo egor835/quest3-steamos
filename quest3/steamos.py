@@ -1,3 +1,4 @@
+import hashlib
 import mmap
 import os
 import pathlib
@@ -15,6 +16,7 @@ import q3s_serve as serve
 serve.HEADSET = boot.ADDRESS
 IMAGE, DISK = HERE / "steamos.img", HERE / "steamos" / "rootfs.img"
 SIZE = 10 << 30
+CHECKSUM = "f03ef918f226eb76ad99222542c5321daeceb7dc01e397ed92b0aa97801d3503"
 
 
 class ReadOnlyDisk:
@@ -36,7 +38,7 @@ class ReadOnlyDisk:
         pass
 
 
-def problem(path, size=SIZE):
+def problem(path, size=SIZE, checksum=CHECKSUM):
     if not path.is_file():
         return f"{path} is missing: SteamOS has to be downloaded first."
     if path.stat().st_size != size:
@@ -45,6 +47,18 @@ def problem(path, size=SIZE):
         file.seek(65600)
         if file.read(8) != b"_BHRfS_M":
             return f"{path} is not SteamOS's disk."
+        known = path.with_name(path.name + ".checked")
+        state = f"{checksum} {size} {path.stat().st_mtime_ns}"
+        if known.is_file() and known.read_text() == state:
+            return None
+        print("Comparing SteamOS's disk with Valve's checksum, once. This can take a minute or two ...", flush=True)
+        file.seek(0)
+        found = hashlib.sha256()
+        while part := file.read(1 << 24):
+            found.update(part)
+    if found.hexdigest() != checksum:
+        return f"{path} is not Valve's image yet: the download is not finished or something is damaged."
+    known.write_text(state)
     return None
 
 

@@ -1,4 +1,5 @@
-import io
+import hashlib
+import os
 import pathlib
 import re
 import socket
@@ -30,7 +31,17 @@ class SteamosTest(unittest.TestCase):
 
     def test_disk_checks(self):
         path = self.disk()
-        self.assertIsNone(steamos.problem(path, 81920))
+        right = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertIn("not Valve's image yet", steamos.problem(path, 81920))
+        self.assertFalse((self.folder / "rootfs.img.checked").exists())
+        self.assertIsNone(steamos.problem(path, 81920, right))
+        self.assertTrue((self.folder / "rootfs.img.checked").exists())
+        self.assertIsNone(steamos.problem(path, 81920, right))
+        data = bytearray(path.read_bytes())
+        data[0] = 1
+        path.write_bytes(data)
+        os.utime(path, ns=(1, 1))
+        self.assertIn("not Valve's image yet", steamos.problem(path, 81920, right))
         self.assertIn("not finished", steamos.problem(path, 81921))
         self.assertIn("missing", steamos.problem(self.folder / "other"))
         path.write_bytes(bytes(81920))
