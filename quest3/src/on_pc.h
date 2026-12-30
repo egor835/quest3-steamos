@@ -107,7 +107,12 @@ static int os_ioctl(int file, unsigned long request, void *data)
 	return 0;
 }
 
-static int os_open(const char *path, int flags) { return open(strstr(path, "card0") ? "/dev/null" : path, flags); }
+static int os_open(const char *path, int flags)
+{
+	if (strstr(path, "event"))
+		return strstr(path, "event1") && getenv("KEYS") ? open(getenv("KEYS"), flags) : -1;
+	return open(strstr(path, "card0") ? "/dev/null" : path, flags);
+}
 static long os_read(int file, void *data, size_t size) { return read(file, data, size); }
 static long os_write(int file, const void *data, size_t size) { return write(file, data, size); }
 static void os_close(int file) { close(file); }
@@ -121,9 +126,11 @@ static void *os_map(int file, size_t size, uint64_t offset)
 	return at;
 }
 
-static void os_sleep(long seconds)
+static int os_wait(void)
 {
-	(void)seconds;
+	static int waits;
+	if (!waits++)
+		return 1;
 	need(shows == 1, "shown once");
 	FILE *out = fopen(getenv("PICTURE"), "wb");
 	fprintf(out, "P6 4128 2208 255\n");
@@ -133,6 +140,7 @@ static void os_sleep(long seconds)
 			fwrite((unsigned char[]){ p[2], p[1], p[0] }, 1, 3, out);
 		}
 	fclose(out);
+	return 0;
 }
 
 static int start(void);

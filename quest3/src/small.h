@@ -47,10 +47,11 @@ static void *os_map(int file, size_t size, uint64_t offset)
 	return at < 0 && at > -4096 ? NULL : (void *)at;
 }
 
-static void os_sleep(long seconds)
+static int os_wait(void)
 {
-	long time[2] = { seconds, 0 };
+	long time[2] = { 0, 40000000 };
 	call(101, (long)time, 0, 0, 0, 0, 0);
+	return 1;
 }
 
 static int start(void);

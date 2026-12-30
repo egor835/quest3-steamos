@@ -98,8 +98,9 @@ def quest_os(adb, report):
     for title, line in SHELL:
         report.add(title, shell(line))
     report.folder.mkdir(parents=True, exist_ok=True)
-    ask(adb, "-s", ready[0], "pull", "/proc/config.gz", str(report.folder / "config.gz"))
-    report.add("Kernel configuration", "saved as config.gz" if (report.folder / "config.gz").is_file() else "not readable")
+    for title, source, name in (("Kernel configuration", "/proc/config.gz", "config.gz"), ("Lens numbers", "/system/etc/xrs-hmdconfig.capnp.bin", "lenses.bin")):
+        ask(adb, "-s", ready[0], "pull", source, str(report.folder / name))
+        report.add(title, f"saved as {name}" if (report.folder / name).is_file() else "not readable")
     return "Quest 3 in Quest OS: read."
 
 

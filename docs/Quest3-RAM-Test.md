@@ -7,6 +7,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | Test | Result |
 | --- | --- |
 | 1, 2026-12-30 16:49, kernel run 52842886503 | **Works.** Blue, then green. 150 drivers loaded after 1.7 s, USB after 2.7 s, report received |
+| 2, 2026-12-30 16:56, a picture | **Works.** Sharp in both lenses, 90 pictures a second (3225 in 35.8 s), no underrun |
+| 3, the tilt of the panels | Not run yet |
 
 What test 1 answered:
 
@@ -17,9 +19,21 @@ What test 1 answered:
 - Under 50 °C. The battery loses 341 mA without the charger's driver, which waits for the audio processor
 - Not started yet on purpose: GPU, audio processor, Wi-Fi, cameras, motion sensor
 
+What test 2 answered (measured in the owner's photos, one per lens):
+
+- The left half of the picture is the **right** eye's, the right half the left eye's
+- Both are upside down and not mirrored. Seen by the wearer the right one is turned by 180 degrees minus the tilt, the left one by 180 degrees plus the tilt
+- The tilt itself cannot be read from the photos: the camera was held at an angle, once 37 and once 28 degrees come out
+- Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
+- After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
+
+## Test 3: the tilt
+
+The picture is turned upright by a tilt that the volume buttons change in steps of 0.5 degrees. The left line is only in the left eye, the right line only in the right one, so a wrong tilt shows as a kink in the middle. `picture.txt` cannot have the final number, because the report is made after 35 seconds: the wearer reads it in the headset.
+
 ## Test 2: a picture
 
-`quest3/src/picture.c` draws a dial with the numbers 0 to 23 for each eye, A on blue in the left half of the picture and B on green in the right half. Meta's driver uses four mixers for this screen (display topology `4 4 2`) and sorts the planes into a left and a right panel only when the commit names the connector (`_sde_crtc_check_plane_layout`). So there are four planes of 1032 pixels, with rising numbers from left to right (`_sde_crtc_validate_src_split_order`), in one commit with connector, mode and pipe.
+It drew a dial with the numbers 0 to 23 for each eye, A on blue in the left half of the picture and B on green in the right half. Meta's driver uses four mixers for this screen (display topology `4 4 2`) and sorts the planes into a left and a right panel only when the commit names the connector (`_sde_crtc_check_plane_layout`). So there are four planes of 1032 pixels, with rising numbers from left to right (`_sde_crtc_validate_src_split_order`), in one commit with connector, mode and pipe.
 
 To note, one eye at a time: the letter and colour, the number at the very top, whether the writing is mirrored, and whether the letter is straight ahead or to one side.
 

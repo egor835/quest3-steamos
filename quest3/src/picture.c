@@ -8,10 +8,10 @@
 #include <drm/drm_fourcc.h>
 #include "../../qscreen/qfont.h"
 
-enum { WIDTH = 4128, HEIGHT = 2208, EYE = WIDTH / 2, STRIPS = 4, STRIP = WIDTH / STRIPS, MARKS = 24, RADIUS = 520, SIZE = 3 };
+enum { WIDTH = 4128, HEIGHT = 2208, EYE = WIDTH / 2, STRIPS = 4, STRIP = WIDTH / STRIPS, VIEW = 2048, LEAST = 100, MOST = 450, STEP = 5 };
 
 static int card;
-static uint32_t *canvas;
+static uint32_t *views[2];
 
 static void say(const char *text, ...)
 {
@@ -91,52 +91,90 @@ static float sine(float turn)
 	return sign * x * (1 - s / 6 * (1 - s / 20 * (1 - s / 42)));
 }
 
-static void word(int cx, int cy, float turn, const char *text, int scale, uint32_t color)
+static void box(uint32_t *view, int left, int top, int right, int bottom, uint32_t color)
+{
+	for (int y = top; y < bottom; y++)
+		for (int x = left; x < right; x++)
+			view[(y + VIEW / 2) * VIEW + x + VIEW / 2] = color;
+}
+
+static void words(uint32_t *view, int middle, int top, const char *text, int scale, uint32_t color)
 {
 	int length = 0;
 	while (text[length])
 		length++;
-	float across = sine(turn + 0.25f), down = sine(turn);
-	int half_width = length * QF_W * scale / 2, half_height = QF_H * scale / 2, reach = half_width + half_height;
-	for (int y = -reach; y < reach; y++)
-		for (int x = -reach; x < reach; x++) {
-			int u = (int)(x * across + y * down + half_width + 1000) - 1000, v = (int)(y * across - x * down + half_height + 1000) - 1000;
-			if (u < 0 || v < 0 || u >= 2 * half_width || v >= 2 * half_height)
-				continue;
-			int letter = u / (QF_W * scale), column = u / scale % QF_W, row = v / scale;
-			if (!(qfont[(text[letter] - 32) * QF_H + row] >> (QF_W - 1 - column) & 1))
-				continue;
-			int px = cx + x, py = cy + y;
-			if (px >= 0 && px < WIDTH && py >= 0 && py < HEIGHT)
-				canvas[py * WIDTH + px] = color;
-		}
+	int left = middle - length * QF_W * scale / 2;
+	for (int i = 0; i < length; i++)
+		for (int row = 0; row < QF_H; row++)
+			for (int column = 0; column < QF_W; column++)
+				if (qfont[(text[i] - 32) * QF_H + row] >> (QF_W - 1 - column) & 1)
+					box(view, left + (i * QF_W + column) * scale, top + row * scale, left + (i * QF_W + column + 1) * scale, top + (row + 1) * scale, color);
 }
 
-static void draw(void)
+static void draw(int right_eye, int tilt)
 {
-	const uint32_t back[2] = { 0x101838, 0x103018 };
-	const char *const name[2] = { "A", "B" };
-	for (int y = 0; y < HEIGHT; y++)
-		for (int x = 0; x < WIDTH; x++) {
-			int eye = x / EYE, dx = x % EYE - EYE / 2, dy = y - HEIGHT / 2;
-			uint32_t color = back[eye];
-			if (!(dx % 128) || !(dy % 128))
-				color = 0x384048;
-			if (dx >= -2 && dx < 2)
-				color = 0x808080;
-			if (dy >= -2 && dy < 2)
-				color = 0x808080;
-			canvas[y * WIDTH + x] = color;
-		}
-	for (int eye = 0; eye < 2; eye++) {
-		int cx = eye * EYE + EYE / 2, cy = HEIGHT / 2;
-		word(cx, cy, 0, name[eye], 4 * SIZE, 0xffffff);
-		for (int mark = 0; mark < MARKS; mark++) {
-			char text[3] = { mark < 10 ? '0' + mark : '0' + mark / 10, mark < 10 ? 0 : '0' + mark % 10, 0 };
-			float turn = (float)mark / MARKS;
-			word(cx + (int)(RADIUS * sine(turn)), cy - (int)(RADIUS * sine(turn + 0.25f)), turn, text, SIZE, mark % 6 ? 0xffffff : 0xffe040);
+	uint32_t *view = views[right_eye];
+	char value[] = "tilt 00.0";
+	value[5] += tilt / 100;
+	value[6] += tilt / 10 % 10;
+	value[8] += tilt % 10;
+	for (int y = 0; y < VIEW; y++)
+		for (int x = 0; x < VIEW; x++)
+			view[y * VIEW + x] = (x % 128) && (y % 128) ? 0x101828 : 0x283444;
+	words(view, 0, -330, "Press volume up or down until", 2, 0xffffff);
+	words(view, 0, -250, "both lines make one straight line", 2, 0xffffff);
+	words(view, 0, 170, value, 3, 0xffe040);
+	box(view, -30, -4, 30, 4, 0xffffff);
+	box(view, -4, -30, 4, 30, 0xffffff);
+	if (right_eye)
+		box(view, 90, -4, 700, 4, 0x40ffff);
+	else
+		box(view, -700, -4, -90, 4, 0xff70ff);
+	words(view, right_eye ? 780 : -780, -48, right_eye ? "R" : "L", 3, right_eye ? 0x40ffff : 0xff70ff);
+}
+
+static void show(unsigned char *shown, uint32_t pitch, int tilt)
+{
+	static uint32_t line[EYE];
+	for (int right_eye = 0; right_eye < 2; right_eye++) {
+		draw(right_eye, tilt);
+		int left = right_eye ? 0 : EYE;
+		float turn = 0.5f + (right_eye ? tilt : -tilt) / 3600.0f, down = sine(turn), across = sine(turn + 0.25f);
+		for (int y = 0; y < HEIGHT; y++) {
+			float dy = y - HEIGHT / 2 + 0.5f;
+			for (int x = 0; x < EYE; x++) {
+				float dx = x - EYE / 2 + 0.5f;
+				int u = (int)(dx * across + dy * down + VIEW / 2 + VIEW) - VIEW, v = (int)(dy * across - dx * down + VIEW / 2 + VIEW) - VIEW;
+				line[x] = u >= 0 && v >= 0 && u < VIEW && v < VIEW ? views[right_eye][v * VIEW + u] : 0;
+			}
+			memcpy(shown + (size_t)y * pitch + left * 4, line, sizeof line);
 		}
 	}
+}
+
+struct press {
+	long time[2];
+	uint16_t type, code;
+	int32_t value;
+};
+
+static int pressed(void)
+{
+	static int files[8], ready;
+	char path[] = "/dev/input/event0";
+	int change = 0;
+	for (int i = 0; i < 8; i++) {
+		if (!ready) {
+			path[sizeof path - 2] = '0' + i;
+			files[i] = os_open(path, 0x800);
+		}
+		struct press one;
+		while (files[i] >= 0 && os_read(files[i], &one, sizeof one) == sizeof one)
+			if (one.type == 1 && one.value && (one.code == 114 || one.code == 115))
+				change += one.code == 115 ? STEP : -STEP;
+	}
+	ready = 1;
+	return change;
 }
 
 static int number(const char *path)
@@ -294,12 +332,12 @@ static int start(void)
 	if ((result = drm(DRM_IOCTL_MODE_MAP_DUMB, &where)) < 0)
 		return stop("reaching the picture buffer", result);
 	unsigned char *shown = os_map(card, buffer.size, where.offset);
-	canvas = os_map(-1, (size_t)WIDTH * HEIGHT * 4, 0);
-	if (!shown || !canvas)
+	views[0] = os_map(-1, (size_t)VIEW * VIEW * 4, 0);
+	views[1] = os_map(-1, (size_t)VIEW * VIEW * 4, 0);
+	if (!shown || !views[0] || !views[1])
 		return stop("mapping the picture buffer", -12);
-	draw();
-	for (int y = 0; y < HEIGHT; y++)
-		memcpy(shown + (size_t)y * buffer.pitch, canvas + (size_t)y * WIDTH, WIDTH * 4);
+	int tilt = 250;
+	show(shown, buffer.pitch, tilt);
 	struct drm_mode_fb_cmd2 frame = { .width = WIDTH, .height = HEIGHT, .pixel_format = DRM_FORMAT_XRGB8888, .handles = { buffer.handle }, .pitches = { buffer.pitch } };
 	if ((result = drm(DRM_IOCTL_MODE_ADDFB2, &frame)) < 0)
 		return stop("registering the picture", result);
@@ -319,7 +357,15 @@ static int start(void)
 			continue;
 		brightness();
 		say("the picture is up");
-		os_sleep(3600);
+		while (os_wait()) {
+			int change = pressed();
+			if (!change)
+				continue;
+			tilt += change;
+			tilt = tilt < LEAST ? LEAST : tilt > MOST ? MOST : tilt;
+			show(shown, buffer.pitch, tilt);
+			say("tilt %d tenths of a degree", tilt);
+		}
 		return 0;
 	}
 	return stop("showing the picture", result);
