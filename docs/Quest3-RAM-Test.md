@@ -10,7 +10,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 2, 2026-12-30 16:56, a picture | **Works.** Sharp in both lenses, 90 pictures a second (3225 in 35.8 s), no underrun |
 | 3, 2026-12-30 17:05, the tilt of the panels | **21.0 degrees**, set by the wearer. The picture was double: it was centred on the panels, not on the lenses |
 | 4, 2026-12-30 17:12, lens correction and shift | **Right.** One cross at 147 pixels, straight lines, readable text |
-| 5, the graphics chip | Not run yet |
+| 5, 2026-12-30 17:18, the graphics chip | **Works.** All 11 checks passed: Turnip on "Adreno (TM) 740v3", Vulkan 1.4, OpenGL ES 3.2 through zink, memory shared with the display. 285 to 690 MHz, 51 °C, no underrun |
+| 6, SteamOS starts | Not run yet |
 
 What test 1 answered:
 
@@ -28,6 +29,20 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - The tilt itself cannot be read from the photos: the camera was held at an angle, once 37 and once 28 degrees come out
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
+
+## Test 6: SteamOS starts
+
+Only the question whether Valve's SteamOS 0.5.12 starts on this kernel: systemd and its services, no desktop, no Steam.
+
+| Part | What it does |
+| --- | --- |
+| `quest3/steamos/rootfs.img` | Valve's disk image, 10 GiB, made by `steamos-install/steamos_fetch.py --raw` and compared with Valve's checksum |
+| `quest3/steamos.py` | Starts `steamos.img` from RAM, then serves the disk over the USB cable. It refuses every write |
+| `quest3/prebuilt/q3nbd` | The headset's end of it, the base's `quest3s/q3nbd.c`, built by `build-quest3-programs`. Restarts the headset after 60 minutes, or when the cable or the PC is gone |
+| `quest3/steamos-start` | Mounts the disk read-only (Linux 5.10 can only read this btrfs), puts a RAM disk over it for all changes, switches off the services for Steam Frame hardware and updates, starts systemd |
+| `quest3/steamos-status` | Shows the state in the headset and writes it, with the reasons of failed services, to the log |
+
+The log goes to `quest3/logs/steamos-<date>/kernel.log` on the PC. Nothing is kept: every start is SteamOS's first.
 
 ## Test 5: the graphics chip
 
