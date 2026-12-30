@@ -1,0 +1,11 @@
+#!/bin/bash
+[ -e /sys/class/net/wlan0 ] || { echo "Wi-Fi is not ready yet, try again in a moment."; exit 1; }
+echo "Looking for networks ..."
+nmcli device wifi rescan 2>/dev/null
+sleep 4
+mapfile -t names < <(nmcli -g SSID,SIGNAL device wifi list | sed 's/\\:/\x01/g' | awk -F: '$1 != "" && !seen[$1]++ { print $1 }' | tr '\001' ':' | head -n 20)
+[ ${#names[@]} -gt 0 ] || { echo "No network found."; exit 1; }
+for number in "${!names[@]}"; do printf '%3d  %s\n' $((number + 1)) "${names[number]}"; done
+read -rp "Number of your network: " chosen
+[[ $chosen =~ ^[0-9]+$ ]] && [ "$chosen" -ge 1 ] && [ "$chosen" -le ${#names[@]} ] || { echo "That number is not in the list."; exit 1; }
+nmcli --ask device wifi connect "${names[chosen - 1]}" && echo "Connected. Steam starts by itself now, the first time takes a few minutes."

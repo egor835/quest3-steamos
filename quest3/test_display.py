@@ -109,7 +109,7 @@ class DisplayTest(unittest.TestCase):
     def test_the_four_planes(self):
         fake = Fake()
         light = self.folder / "sys/class/backlight/panel0-backlight/brightness"
-        light.write_text("77")
+        light.write_text("255")
         program = {"__name__": "q3skms"}
         exec(compile(moved(part("Q2KMS_EOF"), self.folder), "q3skms", "exec"), program)
         program.update(ioctl=fake.ioctl, getprops=lambda _, thing, kind: {"CRTC_ID": (3401, 0)} if thing == fake.CONNECTOR else {"MODE_ID": (1, 0), "ACTIVE": (2, 0)},
@@ -137,7 +137,7 @@ class DisplayTest(unittest.TestCase):
             time.sleep(0.05)
         self.assertTrue(ready.exists(), said.getvalue())
         self.assertEqual(sorted(fake.state), [71, 97, 100, 103])
-        self.assertEqual(light.read_text(), "77")
+        self.assertEqual(light.read_text(), "102")
         time.sleep(0.2)
 
         def ask(size):

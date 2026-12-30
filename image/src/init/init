@@ -2882,11 +2882,9 @@ lenses = 0
 # its window is on top and fills the desktop, they are drawn from there and the pointer goes on top.  With another window
 # above it, or the window on the PC open (/run/q3s-pcwindow), gamescope draws into Xvfb as before.
 D = DL = None          # the connection to gamescope, the socket it comes in at
-def direct_listen():
-    global DL, XF, xfe, XERR, tcur, lcur, glActiveTexture, glUniform4f, CursorImage, WinAttr
-    import pwd
-    if 'EGL_EXT_image_dma_buf_import_modifiers' not in eext: raise RuntimeError('EGL lacks modifiers')
-    who = next(p for p in pwd.getpwall() if p.pw_name in ('steamos', 'deck'))
+OWN = {'on': False, 'at': None, 'box': None}
+def pointer_start():
+    global XF, xfe, tcur, lcur, glActiveTexture, glUniform4f, CursorImage
     glActiveTexture = fn('glActiveTexture', None, u); glUniform4f = fn('glUniform4f', None, i, f, f, f, f)
     lcur = glGetUniformLocation(pw, b'curbox'); glUniform1i(glGetUniformLocation(pw, b'cur'), 1); glUniform4f(lcur, 0, 0, 0, 0)
     glActiveTexture(0x84C1); tcur = tex(1, 1, 0x8058, 0x80E1, 0x1401, 0x2601); glActiveTexture(0x84C0)
@@ -2897,12 +2895,23 @@ def direct_listen():
     class CursorImage(C.Structure):
         _fields_ = [('x', C.c_short), ('y', C.c_short), ('w', C.c_ushort), ('h', C.c_ushort), ('xhot', C.c_ushort), ('yhot', C.c_ushort),
                     ('serial', C.c_ulong), ('pixels', C.POINTER(C.c_ulong)), ('atom', C.c_ulong), ('name', C.c_char_p)]
+    XF.XFixesGetCursorImage.restype = C.POINTER(CursorImage); XF.XFixesGetCursorImage.argtypes = [vp]
+    X.XFree.argtypes = [vp]
+def pointer_place():
+    if OWN['on'] and OWN['at'] and OWN['box']:
+        xh, yh, w, h = OWN['box']; glUniform4f(lcur, OWN['at'][0] - xh, OWN['at'][1] - yh, w, h)
+    else: glUniform4f(lcur, 0, 0, 0, 0)
+def direct_listen():
+    global DL, XERR, WinAttr
+    import pwd
+    if 'EGL_EXT_image_dma_buf_import_modifiers' not in eext: raise RuntimeError('EGL lacks modifiers')
+    who = next(p for p in pwd.getpwall() if p.pw_name in ('steamos', 'deck'))
+    if not OWN['on']: pointer_start()
     class WinAttr(C.Structure):
         _fields_ = [(n, i) for n in ('x', 'y', 'w', 'h', 'border', 'depth')] + [('visual', vp), ('root', C.c_ulong)] + \
                    [(n, i) for n in ('kind', 'g1', 'g2', 'store')] + [('planes', C.c_ulong), ('pixel', C.c_ulong), ('under', i), ('cmap', C.c_ulong),
                     ('inst', i), ('state', i), ('m1', C.c_long), ('m2', C.c_long), ('m3', C.c_long), ('redir', i), ('screen', vp)]
-    XF.XFixesGetCursorImage.restype = C.POINTER(CursorImage); XF.XFixesGetCursorImage.argtypes = [vp]
-    X.XFree.argtypes = [vp]; X.XGetWindowAttributes.argtypes = [vp, C.c_ulong, vp]
+    X.XGetWindowAttributes.argtypes = [vp, C.c_ulong, vp]
     X.XQueryTree.argtypes = [vp, C.c_ulong, vp, vp, vp, vp]; X.XClearArea.argtypes = [vp, C.c_ulong, i, i, u, u, i]
     XERR = C.CFUNCTYPE(i, vp, vp)(lambda d_, e_: 0); X.XSetErrorHandler.argtypes = [vp]; X.XSetErrorHandler(XERR)   # a window may close while it is asked about
     try: os.unlink('/run/q3s-pictures.sock')
@@ -2967,7 +2976,7 @@ def pointer_picture():
     c = p.contents; n = c.w * c.h
     pix = struct.pack('<%dI' % n, *(v & 0xffffffff for v in c.pixels[:n])); box = c.xhot, c.yhot, c.w, c.h; X.XFree(p)
     glActiveTexture(0x84C1); glPixelStorei(0x0CF2, 0); glTexImage2D(TEX2D, 0, 0x8058, box[2], box[3], 0, 0x80E1, 0x1401, pix)
-    glPixelStorei(0x0CF2, bpl // 4); glActiveTexture(0x84C0)
+    glPixelStorei(0x0CF2, bpl // 4); glActiveTexture(0x84C0); OWN['box'] = box
     return box
 def slowest(times):
     """-> pictures a second in the slowest 1 %, longest wait in ms"""
@@ -3019,10 +3028,18 @@ def direct():
     D['ptr'] = at or (0, 0); xh, yh, w, h = D['box']
     glUniform4f(lcur, D['ptr'][0] - xh, D['ptr'][1] - yh, w, h); glBindTexture(TEX2D, D['tex'][D['cur']][0].value)
     ok = kms_frame()
-    glBindTexture(TEX2D, ts); glUniform4f(lcur, 0, 0, 0, 0)
+    OWN['at'] = D['ptr']
+    glBindTexture(TEX2D, ts); pointer_place()
     if ok and new is not None: D['ids'][KLAST] = new      # kms_poll() tells gamescope when it is on the panel
     if not ok: detach()
     return True
+renew = 0.0
+if Q3:
+    try:
+        pointer_start(); XF.XFixesHideCursor.argtypes = [vp, C.c_ulong]; XF.XFixesHideCursor(dpy, root); X.XSync(dpy, 0)
+        OWN['on'] = True; OWN['at'] = pointer(); pointer_picture(); pointer_place(); renew = time.time() + 0.5
+        log('the pointer is drawn on the GPU')
+    except (OSError, AttributeError, RuntimeError) as ex: log('the pointer stays in the picture: %r' % ex)
 if EGLMODE and os.path.isdir('/opt/q3s') and not os.path.exists('/var/lib/q2/nodirect'):
     try: direct_listen()
     except (OSError, AttributeError, RuntimeError, StopIteration) as ex: log('no pictures straight from gamescope: %r' % ex)
@@ -3061,7 +3078,7 @@ while True:
         time.sleep(0.05)
         continue
     if direct(): continue
-    x0, y0, x1, y1 = CW, CH, 0, 0
+    x0, y0, x1, y1 = CW, CH, 0, 0; fresh = False
     if lenses != LENSES[0]:   # slider moved (shortcut: the rows of the path without zero-copy stay those of the start)
         lenses = LENSES[0]; glUseProgram(pw); glUniform1f(glGetUniformLocation(pw, b'lensin'), (63.40085 - lenses) / 2000)
         x0, y0, x1, y1 = 0, 0, CW, CH
@@ -3070,8 +3087,15 @@ while True:
         if EV[0] & 0x7f == evb.value:     # XDamageNotifyEvent.area at byte 64: x, y (short) width, height (ushort)
             ax, ay, aw, ah = struct.unpack_from("<hhHH", bytes(EV), 64)
             x0, y0, x1, y1 = min(x0, ax), min(y0, ay), max(x1, ax + aw), max(y1, ay + ah)
+        elif OWN['on'] and EV[0] & 0x7f == xfe + 1: fresh = True
     cp = pointer()
-    if cp and cp != cur_last:
+    if OWN['on'] and (fresh or cp and cp != OWN['at'] or renew):
+        if fresh: pointer_picture()
+        OWN['at'] = cp or OWN['at']; pointer_place(); ncur += 1
+        if renew or not EGLMODE: x0, y0, x1, y1 = 0, 0, CW, CH
+        elif x1 <= x0 or y1 <= y0: x0, y0, x1, y1 = 0, 0, 1, 1
+        if time.time() > renew: renew = 0.0
+    elif not OWN['on'] and cp and cp != cur_last:
         for c in (cur_last, cp):
             if c:
                 x0, y0 = min(x0, c[0] - 4), min(y0, c[1] - 4)
@@ -6106,8 +6130,8 @@ def serve(fd, info):
     if Q3:
         try:
             with open('/sys/class/backlight/panel0-backlight/brightness', 'r+') as light:
-                level = int(light.read()) or 102; light.seek(0); light.write(str(level))
-            P('kmsd: backlight %d' % level)
+                level = int(light.read()); light.seek(0); light.write('102')
+            P('kmsd: backlight was %d, is 102' % level)
         except (OSError, ValueError) as e: P('kmsd: backlight: %s' % e)
     try:
         if q3s: raise OSError('not read on a Quest 3S')

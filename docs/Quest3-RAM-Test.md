@@ -12,7 +12,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 4, 2026-12-30 17:12, lens correction and shift | **Right.** One cross at 147 pixels, straight lines, readable text |
 | 5, 2026-12-30 17:18, the graphics chip | **Works.** All 11 checks passed: Turnip on "Adreno (TM) 740v3", Vulkan 1.4, OpenGL ES 3.2 through zink, memory shared with the display. 285 to 690 MHz, 51 °C, no underrun |
 | 6, 2026-12-30 17:40, SteamOS starts | **Works.** SteamOS 0.5.12, multi-user after 21 s, 6.2 of 7.6 GB of memory free. One failed unit, `etc.mount`: Valve's overlay for `/etc`, which cannot lie on our overlay and is not needed |
-| 7, SteamOS's desktop | Not run yet |
+| 7, 2026-12-30 18:04, SteamOS's desktop | **Works.** Sharp, upright, one picture, straight edges; mouse and keyboard through the PC's window. Desktop up after 20 s, no failed unit, 2.9 ms a picture, 52 °C at most. The mouse left traces in the headset (repaired, see test 8) and the backlight stood at 255 (now 102) |
+| 8, Wi-Fi and Steam | Not run yet |
 
 What test 1 answered:
 
@@ -30,6 +31,19 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - The tilt itself cannot be read from the photos: the camera was held at an angle, once 37 and once 28 degrees come out
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
+
+## Test 8: Wi-Fi and Steam
+
+| Part | What it does |
+| --- | --- |
+| `quest3/firmware.py` | Copies the files for graphics, Wi-Fi and Bluetooth from the headset, 25 or so. The headset's own Wi-Fi address (`wlan_mac.bin`) is left out |
+| `quest3/steamos-wifi` | Runs in SteamOS as `quest3-wifi.service`: loads the drivers (`qrtr`, `cnss2`, `wlan`, ...), keeps Bluetooth's half of the chip off, tells `cnss2` that its files can be read, waits for a connection and the right time, then starts Steam. Off: `touch /var/lib/quest3/nosteam` |
+| `wifi` in the terminal | Lists the networks and asks for the password (`quest3/steamos-wifi-choose`) |
+| `quest3/prebuilt/libq3sdirect.so` | The base's `quest3s/q3sdirect.c`: Steam's pictures go to the lenses without the processor. Built as in `BUILDING.md` with Vulkan-Headers 1.4.335 |
+
+The board's calibration is `qca6490/eureka_pvt1.1_bdwlan.elf`: the device tree has the first part of the name (`cal-file-prefix`), and Meta's `cnss2` puts it in front (`cnss_get_bdf_file_name`). The supply of the antenna amplifier is the `sgm62110` buck, which loads with the first 150 drivers.
+
+The mouse's traces: Xvfb draws the pointer into the desktop's picture, and `q2gpuwarp` copied only a square from 4 pixels before to 40 after its tip. Shapes that reach further, and a pointer that moved during the copy, left pieces behind (about 30 in a 6 second test on the PC). On a Quest 3 the pointer is now hidden in the picture and drawn by the GPU.
 
 ## Test 7: SteamOS's desktop
 

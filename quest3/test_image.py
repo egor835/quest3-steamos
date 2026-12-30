@@ -90,6 +90,8 @@ class ImageTest(unittest.TestCase):
         firmware = self.folder / "firmware"
         firmware.mkdir()
         (firmware / "a740v3_sqe.fw").write_bytes(b"fw")
+        (firmware / "qca6490").mkdir()
+        (firmware / "qca6490" / "m3.bin").write_bytes(b"m3")
         mesa = self.folder / "q2gl.tar.gz"
         with tarfile.open(mesa, "w:gz") as archive:
             for name in ("./lib/libGLX_mesa.so.0.0.0", "./lib/libvulkan_lvp.so", "./share/vulkan/icd.d/lvp_icd.aarch64.json", "./include/gbm.h"):
@@ -109,6 +111,10 @@ class ImageTest(unittest.TestCase):
         self.assertIn(b"PANEL_W, PANEL_H, PANEL_PITCH, COLUMNS = (4128, 2208, 16512, 4) if Q3", files["init.q3s"])
         self.assertTrue(files["etc/q3s"].endswith((image.HERE / "steamos-root").read_bytes()))
         self.assertIn("lib/modules/msm_kgsl.ko", files)
+        wifi = files["lib/modules/quest3.wifi"].decode().split()
+        self.assertEqual({"qrtr.ko", "qrtr_mhi.ko", "btpower.ko", "wlan.ko"} - set(wifi), set())
+        self.assertTrue(all(f"lib/modules/{name}" in files for name in wifi) and not set(wifi) & set(order))
+        self.assertEqual(files["lib/firmware/qca6490/m3.bin"], b"m3")
         self.assertIn(b"q3s_rootdev=nbd0", made[44:1580])
         self.assertNotIn(b"q3s_storage", made[44:1580])
         self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])

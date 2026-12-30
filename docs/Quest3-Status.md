@@ -11,10 +11,11 @@ Updated 2026-12-30.
 | Lenses | Works (tests 3 and 4) |
 | Graphics chip | Works (test 5) |
 | SteamOS 0.5.12 starts | Works (test 6) |
-| SteamOS's desktop | Built, not run on the headset yet |
-| Mouse and keyboard through the PC | Built, not run on the headset yet |
-| Wi-Fi, Bluetooth, sound, charging | Not started |
-| Steam, SteamVR | Not started, SteamVR's driver and display layer still have the Quest 2's screen |
+| SteamOS's desktop | Works (test 7) |
+| Mouse and keyboard through the PC | Works (test 7) |
+| Wi-Fi, Steam on the desktop | Built, not run on the headset yet |
+| Bluetooth, sound, charging | Not started |
+| SteamVR | Not started, its driver and display layer still have the Quest 2's screen |
 | Head and controller tracking, cameras | Not started |
 | SteamOS on the headset's own storage | Not planned before everything above works |
 
@@ -26,7 +27,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | --- | --- |
 | Kernel | GitHub workflow `build-quest3-kernel`, unpack its artifact into `quest3/parts` |
 | Mesa | GitHub workflow `build-mesa-gl` with `4e1e46921e19f071437d67caaeaa0aa91da8a536`, put `q2gl.tar.gz` into `quest3/parts` |
-| Graphics firmware, from the headset | `python quest3\firmware.py` |
+| Graphics and Wi-Fi firmware, from the headset in Quest OS | `python quest3\firmware.py` |
 | Image | `python quest3\image.py --steamos` |
 | Into the bootloader | `adb reboot bootloader` |
 | Start | `python quest3\steamos.py`. It runs `fastboot boot quest3\steamos.img` after you type `yes` |
@@ -43,7 +44,9 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | "SteamOS did not start" | The line below it, and `q3s-init: ERROR` in `kernel.log` |
 | The cross stays and no desktop comes | `q3s-desk` and `q3s-kms` in `kernel.log` |
 | Black, light still green | `q3s-display` and `q3s-gpuwarp` in `kernel.log`, and the part after `quest3-status: ==` |
-| It restarts by itself | After 60 minutes on purpose, or the cable or the PC was gone for 90 seconds |
+| No Wi-Fi | `quest3-wifi`, `cnss` and `wlan` in `kernel.log` |
+| No Steam | `q3s-steam` in `kernel.log` |
+| It restarts by itself | After 2 hours on purpose, or the cable or the PC was gone for 90 seconds |
 
 `quest3/logs/steamos-<date>/kernel.log` has everything the headset wrote, up to the moment it stopped.
 

@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import os
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -19,7 +20,8 @@ serve.HEADSET = boot.ADDRESS
 IMAGE, DISK = HERE / "steamos.img", HERE / "steamos" / "rootfs.img"
 SIZE = 10 << 30
 SHOWN = b"quest3", b"q3s-kms:", b"q3s-display:", b"q3s-gpuwarp:", b"btrfstune:"
-ROOM = 5 << 30
+MAC = re.compile(rb"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
+ROOM = 12 << 30
 CHECKSUM = "f03ef918f226eb76ad99222542c5321daeceb7dc01e397ed92b0aa97801d3503"
 
 
@@ -51,7 +53,7 @@ def follow(link, path, serial, show=print):
     with open(path, "wb", buffering=0) as log, link, link.makefile("rb") as records:
         try:
             for record in records:
-                line = serve.log_line(record.rstrip(b"\n")).replace(serial.encode(), b"<hidden>")
+                line = MAC.sub(b"<hidden>", serve.log_line(record.rstrip(b"\n")).replace(serial.encode(), b"<hidden>"))
                 log.write(line)
                 if any(word in line for word in SHOWN):
                     show(line.decode("utf-8", "replace").rstrip())

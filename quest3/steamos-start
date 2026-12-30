@@ -20,12 +20,13 @@ make_writable() {
 
 steamos() {
   tell "Waiting for SteamOS's disk" "keep the window on the PC open"
-  q3nbd usb0 10809 60 || { tell "No disk from the PC" ""; return 1; }
+  q3nbd usb0 10809 120 || { tell "No disk from the PC" ""; return 1; }
   kill $timer
   echo 1 > /proc/sys/kernel/panic_on_oops
   make_writable || { tell "SteamOS's disk cannot be changed" "see the log on the PC"; return 1; }
   tell "Starting SteamOS" "the first start takes longer"
-  rm -f /lib/modules/*.ko /usr/bin/qscreen /bin/qscreen /usr/bin/q3slogo /usr/bin/q3scharge
+  for file in /lib/modules/*.ko; do grep -qx "${file##*/}" /lib/modules/quest3.wifi || rm -f $file; done
+  rm -f /usr/bin/qscreen /bin/qscreen /usr/bin/q3slogo /usr/bin/q3scharge
   ( while :; do getty -L -n -l /bin/bash 115200 ttyGS0 xterm-256color; sleep 1; done ) &
   export CONSOLE=$! _Q2P_DONE=1
   exec sh /init.q3s

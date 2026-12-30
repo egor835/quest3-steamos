@@ -17,7 +17,8 @@ from check_kernel import plain, words
 LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
 OPTIONS = "panic=10 loglevel=7 quest3_ram_test=1"
 USB_IMAGE = ROOT / "boot_steamos_usb.img"
-STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66"
+STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66 q3s_vrauto=0"
+WIFI = "qrtr", "qrtr_mhi", "btpower", "wlan"
 NOT_FOR_US = {"init", "etc/q3s-storage", "etc/q3s-hardware", "etc/q3s-sound", "lib/modules/modules.load.late", "usr/share/q3smesa.tar.gz", "usr/share/q3smodules.tar.gz",
               "usr/share/q3stu.tar.gz", "usr/share/q3saudio.tar.gz", "usr/share/q3sgpu-android.tar.gz", "usr/share/q3sfw/a650_gmu.bin", "usr/share/q3sfw/a650_sqe.fw"}
 HEADER_SIZE = 1584
@@ -65,10 +66,15 @@ def header(kernel, ramdisk, options=OPTIONS, android=14, year=2026, month=10):
 
 
 def graphics(firmware, test=None):
-    files = sorted(firmware.glob("*")) if firmware.is_dir() else []
-    if not any(path.name == "a740v3_sqe.fw" for path in files) or test and not test.is_file():
+    if not (firmware / "a740v3_sqe.fw").is_file() or test and not test.is_file():
         return []
-    found = [("lib/firmware", b"", 0o40755)] + [(f"lib/firmware/{path.name}", path.read_bytes(), 0o100644) for path in files]
+    found = [("lib/firmware", b"", 0o40755)]
+    for path in sorted(firmware.glob("*") if test else firmware.rglob("*")):
+        name = f"lib/firmware/{path.relative_to(firmware).as_posix()}"
+        if path.is_file():
+            found.append((name, path.read_bytes(), 0o100644))
+        elif not test:
+            found.append((name, b"", 0o40755))
     return (port.unpacked(test) if test else []) + found
 
 
@@ -94,6 +100,8 @@ def desktop(mesa):
         if b"\0" not in data:
             files[name] = data.replace(b"Quest 3S", b"Quest 3").replace(b"hostname quest3s", b"hostname quest3"), mode
     files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
+              "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
+              "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
               "usr/share/quest3gl.tar.gz": (lighter(mesa), 0o100644)}
     return [(name, data, mode) for name, (data, mode) in files.items()]
 
@@ -108,12 +116,13 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     depends = dependencies(modules_path)
     order = load_order(names, depends)
     later = load_order(names, depends, ("gpucc_anorak", "msm_kgsl"), order) if extra else []
-    needed = {*order, *later}
+    wifi = load_order(names, depends, WIFI, [*order, *later]) if mesa else []
+    needed = {*order, *later, *wifi}
     own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
     if mesa:
-        own += desktop(mesa)
+        own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644)]
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
@@ -134,8 +143,8 @@ def main():
     mesa = chosen.parts / "q2gl.tar.gz" if chosen.steamos else None
     if mesa and not mesa.is_file():
         return f"{mesa} is missing: it is in the download q2gl-aarch64 of the workflow build-mesa-gl."
-    if mesa and not extra:
-        return "The desktop needs the graphics chip's firmware: python quest3\\firmware.py"
+    if mesa and not (HERE / "firmware" / "qca6490" / "amss20.bin").is_file():
+        return "The files for graphics and Wi-Fi are missing: python quest3\\firmware.py copies them from the headset in Quest OS."
     image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra, mesa)
     out = chosen.out or HERE / ("steamos.img" if chosen.steamos else "ram-test.img")
     out.write_bytes(image)

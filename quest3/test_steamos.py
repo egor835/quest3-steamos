@@ -80,24 +80,28 @@ class SteamosTest(unittest.TestCase):
 
     def test_log(self):
         ours, headset = socket.socketpair()
-        headset.sendall(b"6,1,2500000,-;quest3-status: running SERIAL99\n6,2,2600000,-;usb: other\n")
+        headset.sendall(b"6,1,2500000,-;quest3-status: running SERIAL99 00:03:7f:12:Ab:cd\n6,2,2600000,-;usb: other\n")
         headset.close()
         said = []
         steamos.follow(ours, self.folder / "log", "SERIAL99", said.append)
-        self.assertEqual(said, ["[    2.500000] quest3-status: running <hidden>"])
+        self.assertEqual(said, ["[    2.500000] quest3-status: running <hidden> <hidden>"])
         self.assertIn(b"usb: other", (self.folder / "log").read_bytes())
 
     def test_what_is_different_in_steamos(self):
         here, root = self.folder / "here", self.folder / "new"
         units = root / "etc/systemd/system"
-        for folder in (here / "etc", here / "usr/share", units / "multi-user.target.wants", root / "usr/bin", root / "var/lib/q3s", root / "opt"):
+        for folder in (here / "etc", here / "usr/share", here / "lib/modules", units / "multi-user.target.wants", root / "usr/bin", root / "var/lib/q3s", root / "opt"):
             folder.mkdir(parents=True)
         for name in ("q3s-desktop", "q3s-kmsd", "q3s-remote", "q3s-hardware", "q3s-adb", "q3s-vr"):
             (units / "multi-user.target.wants" / f"{name}.service").touch()
         (here / "etc/quest3").touch()
-        (here / "etc/quest3-status").write_text("x")
+        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose"):
+            (here / "etc" / name).write_text("x")
+        for name in ("wlan.ko", "quest3.wifi"):
+            (here / "lib/modules" / name).write_text(name)
+        (root / "var/lib/q3s/cefmode").write_text("cpu\n")
         archive = here / "usr/share/quest3gl.tar.gz"
-        script = (HERE / "steamos-root").read_text().replace("cp /etc/", f"cp {here}/etc/").replace("/usr/share/", f"{here}/usr/share/")
+        script = (HERE / "steamos-root").read_text().replace("cp /etc/", f"cp {here}/etc/").replace("/usr/share/", f"{here}/usr/share/").replace(" /lib/modules/", f" {here}/lib/modules/")
 
         def run(content):
             (self.folder / "lib").mkdir(exist_ok=True)
@@ -109,17 +113,36 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual(subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout, "")
         self.assertIn("Mesa is in", run("two"))
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "two")
-        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service"})
+        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "quest3-wifi.service"})
+        self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi"})
+        self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
+        self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
         self.assertEqual(str((units / "etc.mount").readlink()), "/dev/null")
         self.assertTrue((root / "etc/q3s-nosteam").exists() and (root / "etc/quest3").exists())
         self.assertTrue(os.access(root / "usr/bin/q3sblit", os.X_OK))
 
     def test_nothing_writes_to_the_headset(self):
-        for name in ("init", "steamos-start", "steamos-root", "steamos-status"):
+        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose"):
             text = (HERE / name).read_text()
             self.assertFalse(re.search(r"mkfs|\bdd\b.*\bof=|by-name|/dev/sd|userdata|/dev/block", text), name)
         start = (HERE / "steamos-start").read_text()
         self.assertEqual(set(re.findall(r"/dev/(?!null)\w+", start)), {"/dev/nbd0"})
+
+    def test_choosing_a_network(self):
+        tools = self.folder / "tools"
+        tools.mkdir()
+        (tools / "nmcli").write_text("#!/bin/bash\ncase \"$*\" in\n  *rescan) ;;\n  '-g SSID,SIGNAL device wifi list') printf 'Home: 5G\\n' | sed 's/:/\\\\:/; s/$/:80/'; echo Home2:70; echo :60; echo Home2:50; echo 'My Net:40' ;;\n  *) printf '<%s>' \"$@\" ;;\nesac\n")
+        (tools / "sleep").write_text("#!/bin/sh\n")
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        script = (HERE / "steamos-wifi-choose").read_text().replace("/sys/class/net/wlan0", str(tools))
+        choose = lambda answer: subprocess.run(["bash", "-c", script], input=answer, capture_output=True, text=True, env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"})
+        said = choose("1\n")
+        self.assertIn("  1  Home: 5G\n  2  Home2\n  3  My Net\n", said.stdout)
+        self.assertIn("<--ask><device><wifi><connect><Home: 5G>", said.stdout)
+        self.assertIn("<connect><My Net>", choose("3\n").stdout)
+        for wrong in ("0", "4", "x", ""):
+            self.assertEqual(choose(wrong + "\n").returncode, 1)
 
 
 if __name__ == "__main__":
