@@ -61,8 +61,8 @@ def receive(seconds):
                     data = bytearray()
                     while piece := link.recv(1 << 16):
                         data += piece
-                    gzip.decompress(data)
-                    return bytes(data)
+                    if gzip.decompress(data):
+                        return bytes(data)
                 except (OSError, EOFError, zlib.error):
                     continue
         time.sleep(1)
