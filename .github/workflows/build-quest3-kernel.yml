@@ -1,0 +1,125 @@
+name: build-quest3-kernel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-quest3-kernel.yml'
+      - 'config/quest3-*'
+      - 'config/quest3.fragment'
+      - 'config/quest3s.fragment'
+      - 'config/steamos.fragment'
+      - 'config/ramonly.fragment'
+      - 'scripts/kernel-config.sh'
+      - 'quest3/check_kernel.py'
+      - 'patches/q3s-*.patch'
+
+concurrency:
+  group: quest3-kernel
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      META_COMMIT: 68d9bc7a4b905ebe1da6ff706206949c2ab827f3
+      MAKEVARS: ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- REAL_CC=clang
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu \
+            git curl cpio rsync kmod device-tree-compiler python3 dwarves
+
+      - name: Get Meta's Quest 3 kernel
+        run: |
+          git init -q src && cd src
+          git remote add origin https://github.com/facebookincubator/oculus-linux-kernel.git
+          git fetch -q --depth 1 origin "$META_COMMIT"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %cd %s'
+          git apply -v ../patches/q3s-*.patch
+
+      - name: Keep the compiler between builds
+        id: compiler
+        uses: actions/cache@v4
+        with:
+          path: toolchain/clang
+          key: clang-r450784e-v1
+
+      - name: Get the compiler that built the stock kernel
+        if: steps.compiler.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p toolchain/clang
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o clang.tar.gz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/master-kernel-build-2022/clang-r450784e.tar.gz"
+          tar -xzf clang.tar.gz -C toolchain/clang
+          rm clang.tar.gz
+
+      - name: Configure
+        shell: bash
+        working-directory: src
+        run: |
+          export PATH="$GITHUB_WORKSPACE/toolchain/clang/bin:$PATH"
+          BASE_CONFIG=../config/quest3-kernel.config bash ../scripts/kernel-config.sh .. ../config/quest3s.fragment ../config/quest3.fragment
+          ./scripts/config --file .config --set-val FRAME_WARN 4096
+          mkdir ../out && mv .config ../out/
+          git clean -qfdx
+          make $MAKEVARS O=../out olddefconfig
+          python3 ../quest3/check_kernel.py config ../out/.config
+
+      - name: Build
+        shell: bash
+        working-directory: src
+        run: |
+          export PATH="$GITHUB_WORKSPACE/toolchain/clang/bin:$PATH"
+          set +e
+          make $MAKEVARS O=../out -k -j"$(nproc)" Image modules > ../kernel-build.log 2>&1
+          result=$?
+          set -e
+          if [ "$result" != 0 ]; then
+            grep -E "error:|\*\*\* |undefined|No such file" ../kernel-build.log | sort -u | head -80
+            exit 1
+          fi
+          make $MAKEVARS O=../out INSTALL_MOD_PATH="$GITHUB_WORKSPACE/stage" INSTALL_MOD_STRIP=1 modules_install > /dev/null
+          rm -f ../stage/lib/modules/*/build ../stage/lib/modules/*/source
+
+      - name: Leave out what could write to the headset, check the rest
+        shell: bash
+        run: |
+          python3 quest3/check_kernel.py modules stage out/modules.builtin
+          mkdir result
+          cp out/arch/arm64/boot/Image result/
+          tar -C stage -czf result/modules.tar.gz lib
+          cp out/include/config/kernel.release result/release.txt
+          (cd result && sha256sum * | tee SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quest3-kernel
+          path: result
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quest3-kernel-debug
+          path: |
+            out/.config
+            out/System.map
+            kernel-build.log
+          include-hidden-files: true
+          if-no-files-found: ignore
