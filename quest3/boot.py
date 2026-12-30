@@ -1,4 +1,5 @@
 import argparse
+import gzip
 import io
 import pathlib
 import re
@@ -7,6 +8,7 @@ import struct
 import sys
 import tarfile
 import time
+import zlib
 
 import probe
 
@@ -57,12 +59,11 @@ def receive(seconds):
                     link.connect((ADDRESS, PORT, 0, index))
                     link.settimeout(10)
                     data = bytearray()
-                    link.shutdown(socket.SHUT_WR)
                     while piece := link.recv(1 << 16):
                         data += piece
-                    if data:
-                        return bytes(data)
-                except OSError:
+                    gzip.decompress(data)
+                    return bytes(data)
+                except (OSError, EOFError, zlib.error):
                     continue
         time.sleep(1)
     return None

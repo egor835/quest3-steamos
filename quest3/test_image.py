@@ -1,11 +1,12 @@
+import gzip
 import io
 import pathlib
+import random
 import re
 import struct
 import sys
 import tarfile
 import tempfile
-import threading
 import unittest
 import zlib
 from unittest import mock
@@ -87,33 +88,36 @@ class ImageTest(unittest.TestCase):
         self.assertNotIn(b"HIDDEN", (self.folder / "log" / "bootconfig.txt").read_bytes())
 
     def test_receive(self):
-        ours, headset = boot.socket.socketpair()
-        self.addCleanup(headset.close)
-        asked = []
+        whole = gzip.compress(random.Random(1).randbytes(300000))
+        tries, asked, half_closed = [whole[:100000], b"", whole], [], []
 
         class Link:
             def __init__(self, *_):
-                pass
+                self.data = io.BytesIO(tries.pop(0))
 
             def __enter__(self):
                 return self
 
             def __exit__(self, *_):
-                ours.close()
+                self.data.close()
+
+            def settimeout(self, _):
+                pass
 
             def connect(self, where):
                 asked.append(where)
 
-            def __getattr__(self, name):
-                return getattr(ours, name)
+            def shutdown(self, _):
+                half_closed.append(True)
 
-        def serve():
-            headset.sendall(b"report" * 50000)
-            headset.close()
-        threading.Thread(target=serve, daemon=True).start()
-        with mock.patch.object(boot.socket, "socket", Link), mock.patch.object(boot.socket, "if_nameindex", lambda: [(7, "usb")]):
-            self.assertEqual(len(boot.receive(5)), 300000)
-        self.assertEqual(asked, [("fe80::51:33ff:fe00:1", 10808, 0, 7)])
+            def recv(self, size):
+                return self.data.read(size)
+
+        with mock.patch.object(boot.socket, "socket", Link), mock.patch.object(boot.socket, "if_nameindex", lambda: [(7, "usb")]), \
+                mock.patch.object(boot.time, "sleep", lambda _: None):
+            self.assertEqual(boot.receive(5), whole)
+        self.assertEqual(asked, [("fe80::51:33ff:fe00:1", 10808, 0, 7)] * 3)
+        self.assertFalse(half_closed)
 
 
 if __name__ == "__main__":
