@@ -56,9 +56,10 @@ class ImageTest(unittest.TestCase):
         self.assertIn(b"quest3: ", files["init"])
         self.assertEqual(files["lib/modules/quest3.order"].decode().split(), order)
         self.assertEqual(order[-1], "msm_drm.ko")
+        self.assertEqual((files["bin/picture"][:4], files["bin/picture"][18]), (b"\x7fELF", 183))
         self.assertLess(order.index("gh_msgq.ko"), order.index("msm_drm.ko"))
         self.assertTrue(all(f"lib/modules/{name}" in files for name in order))
-        self.assertFalse([name for name in files if re.search("ufs_qcom|ufshcd|pdfu|spss|storage", name)])
+        self.assertFalse([name for name in files if re.search("ufs|pdfu|spss|spcom|storage", name)])
         self.assertFalse([name for name in order if re.search("wlan|camera|syncboss|wdt", name)])
         self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])
 

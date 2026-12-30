@@ -1,6 +1,27 @@
-# Quest 3: the first RAM test
+# Quest 3: RAM tests
 
-The smallest system that says whether our kernel runs on a Quest 3: kernel, 130 or so drivers, the light, USB, a report. No SteamOS, no picture on purpose, no access to the headset's storage.
+The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 drivers, the light, USB, a picture, a report. No SteamOS, no access to the headset's storage.
+
+## Results
+
+| Test | Result |
+| --- | --- |
+| 1, 2026-12-30 16:49, kernel run 52842886503 | **Works.** Blue, then green. 150 drivers loaded after 1.7 s, USB after 2.7 s, report received |
+
+What test 1 answered:
+
+- The panels are Sharp's (`meta,eureka_panel_sharp`). One connected screen, 4128x2208, 72 to 240 Hz
+- `display_panel_vsp_en` has one user and is still on after 35 s, with `msm_drm` loaded last
+- No partition of the headset is visible to the kernel
+- `as5510` does not answer on its bus, `ak09973` does
+- Under 50 °C. The battery loses 341 mA without the charger's driver, which waits for the audio processor
+- Not started yet on purpose: GPU, audio processor, Wi-Fi, cameras, motion sensor
+
+## Test 2: a picture
+
+`quest3/src/picture.c` draws a dial with the numbers 0 to 23 for each eye, A on blue in the left half of the picture and B on green in the right half. Meta's driver uses four mixers for this screen (display topology `4 4 2`) and sorts the planes into a left and a right panel only when the commit names the connector (`_sde_crtc_check_plane_layout`). So there are four planes of 1032 pixels, with rising numbers from left to right (`_sde_crtc_validate_src_split_order`), in one commit with connector, mode and pipe.
+
+To note, one eye at a time: the letter and colour, the number at the very top, whether the writing is mirrored, and whether the letter is straight ahead or to one side.
 
 ## What is made where
 
@@ -23,6 +44,8 @@ The headset restarts into Quest OS 10 minutes after the start.
 
 ## What the report has to show
 
+- `picture.txt`: which planes were taken, and `the picture is up`
+- `shown.txt`: pictures per second, and errors of the display engine
 - `dmesg.txt`: how many drivers loaded, which did not
 - `display.txt`: a connected display with the mode 4128x2208
 - `cmdline.txt`: the panel's maker

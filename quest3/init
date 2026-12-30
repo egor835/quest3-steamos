@@ -74,6 +74,7 @@ fi
 
 ip link set lo up
 ip link set usb0 up
+picture > /tmp/picture.txt 2>&1 &
 
 mount -t debugfs debugfs /sys/kernel/debug
 report=/tmp/report
@@ -88,6 +89,9 @@ for name in udc leds drm remoteproc typec block input rfkill iio; do echo "== $n
 cat /sys/kernel/debug/devices_deferred > $report/waiting.txt
 sleep 35
 { echo "after 35 s"; for path in /sys/class/regulator/*; do echo "$(cat $path/name) $(cat $path/state) users=$(cat $path/num_users)"; done; } > $report/regulators-later.txt 2>&1
+cp /tmp/picture.txt $report/picture.txt
+for path in /sys/class/backlight/*; do echo "${path##*/} $(cat $path/brightness) of $(cat $path/max_brightness)"; done > $report/backlight.txt 2>&1
+for path in /sys/class/drm/*/measured_fps /sys/kernel/debug/dri/0/encoder*/status /sys/kernel/debug/dri/0/crtc*/status; do echo "== $path"; timeout 2 cat "$path"; done > $report/shown.txt 2>&1
 dmesg > $report/dmesg.txt
 tar -czf /tmp/report.tgz -C /tmp report
 say "the report is ready"

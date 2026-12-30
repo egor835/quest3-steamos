@@ -20,7 +20,7 @@ PAGE = 4096
 NOT_IN_TEST = re.compile("|".join("""
 wlan cnss mhi cfg80211 mac80211 qrtr btpower bt_fm camera eva video synx ipclite syncboss meta_swd sensorlock smcinvoke qsee snd_
 dlkm hdmi usbip usbvdm usb_f_ wdt core_hang dcc_v2 dload ramdump nautilus vd6281 rndis rtl8150 r8152 cdc_ usbnet mii hid_ exfat
-adsp cdsp q6v5 battery_charger pmic_glink altmode ucsi charging_dock external_battery kgsl gpucc miscfifo powerstate virtual_sensor spss
+adsp cdsp q6v5 battery_charger pmic_glink altmode ucsi charging_dock external_battery kgsl gpucc miscfifo powerstate virtual_sensor spss glink_probe ufs
 """.split()))
 
 
@@ -69,6 +69,7 @@ def build(kernel_path, modules_path):
     order = load_order(names, dependencies(modules_path))
     needed = set(order)
     own = [("init", (HERE / "init").read_bytes().replace(b"\r\n", b"\n"), 0o100755),
+           ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
     archive = b"".join(port.newc(*entry, number) for number, entry in enumerate(own, 0x7001)) + port.newc("TRAILER!!!", b"", 0, 0)
