@@ -1,5 +1,6 @@
 import argparse
 import gzip
+import io
 import pathlib
 import re
 import struct
@@ -15,7 +16,10 @@ from check_kernel import plain, words
 
 LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
 OPTIONS = "panic=10 loglevel=7 quest3_ram_test=1"
-STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0"
+USB_IMAGE = ROOT / "boot_steamos_usb.img"
+STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66"
+NOT_FOR_US = {"init", "etc/q3s-storage", "etc/q3s-hardware", "etc/q3s-sound", "lib/modules/modules.load.late", "usr/share/q3smesa.tar.gz", "usr/share/q3smodules.tar.gz",
+              "usr/share/q3stu.tar.gz", "usr/share/q3saudio.tar.gz", "usr/share/q3sgpu-android.tar.gz", "usr/share/q3sfw/a650_gmu.bin", "usr/share/q3sfw/a650_sqe.fw"}
 HEADER_SIZE = 1584
 PAGE = 4096
 NOT_IN_TEST = re.compile("|".join("""
@@ -60,17 +64,41 @@ def header(kernel, ramdisk, options=OPTIONS, android=14, year=2026, month=10):
     return fields.ljust(PAGE, b"\0")
 
 
-def graphics(parts, firmware):
-    archive = parts / "q3sgputest.tar.gz"
+def graphics(firmware, test=None):
     files = sorted(firmware.glob("*")) if firmware.is_dir() else []
-    if not archive.is_file() or not any(path.name == "a740v3_sqe.fw" for path in files):
+    if not any(path.name == "a740v3_sqe.fw" for path in files) or test and not test.is_file():
         return []
-    found = port.unpacked(archive)
-    found += [("lib/firmware", b"", 0o40755)] + [(f"lib/firmware/{path.name}", path.read_bytes(), 0o100644) for path in files]
-    return found
+    found = [("lib/firmware", b"", 0o40755)] + [(f"lib/firmware/{path.name}", path.read_bytes(), 0o100644) for path in files]
+    return (port.unpacked(test) if test else []) + found
 
 
-def build(kernel_path, modules_path, extra=(), steamos=False):
+def text(name):
+    return (HERE / name).read_bytes().replace(b"\r\n", b"\n")
+
+
+def lighter(archive):
+    small = io.BytesIO()
+    with tarfile.open(archive) as old, tarfile.open(fileobj=small, mode="w", format=tarfile.GNU_FORMAT) as new:
+        for item in old:
+            if not re.search(r"lvp|/include/|/pkgconfig/", item.name):
+                new.addfile(item, old.extractfile(item) if item.isfile() else None)
+    return gzip.compress(small.getvalue(), 6, mtime=0)
+
+
+def desktop(mesa):
+    _, tools = port.alpine(USB_IMAGE.read_bytes())
+    files = {name: (data, mode) for name, data, mode in [*port.tools(tools), *port.steamos(HERE / "prebuilt" / "q3nbd")] if name not in NOT_FOR_US}
+    root, mode = files["etc/q3s"]
+    files["etc/q3s"] = root + b"\n" + text("steamos-root"), mode
+    for name, (data, mode) in files.items():
+        if b"\0" not in data:
+            files[name] = data.replace(b"Quest 3S", b"Quest 3").replace(b"hostname quest3s", b"hostname quest3"), mode
+    files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
+              "usr/share/quest3gl.tar.gz": (lighter(mesa), 0o100644)}
+    return [(name, data, mode) for name, (data, mode) in files.items()]
+
+
+def build(kernel_path, modules_path, extra=(), mesa=None):
     kernel, drivers = port.built(kernel_path, modules_path)
     forbidden = words("quest3-left-out.txt")
     names = [pathlib.PurePosixPath(name).name for name, _, _ in drivers]
@@ -81,13 +109,11 @@ def build(kernel_path, modules_path, extra=(), steamos=False):
     order = load_order(names, depends)
     later = load_order(names, depends, ("gpucc_anorak", "msm_kgsl"), order) if extra else []
     needed = {*order, *later}
-    own = [("init", (HERE / "init").read_bytes().replace(b"\r\n", b"\n"), 0o100755),
+    own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
-    if steamos:
-        text = lambda name: (HERE / name).read_bytes().replace(b"\r\n", b"\n")
-        own += [("etc/steamos-start", text("steamos-start"), 0o100644), ("bin/steamos-status", text("steamos-status"), 0o100755),
-                ("bin/q3nbd", (HERE / "prebuilt" / "q3nbd").read_bytes(), 0o100755)]
+    if mesa:
+        own += desktop(mesa)
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
@@ -95,7 +121,7 @@ def build(kernel_path, modules_path, extra=(), steamos=False):
     linux, _ = port.alpine(LINUX.read_bytes())
     ramdisk = b"\0" * 4 + linux + gzip.compress(archive, 6, mtime=0)
     pages = lambda data: data + b"\0" * (-len(data) % PAGE)
-    return header(len(kernel), len(ramdisk), OPTIONS + (STEAMOS if steamos else "")) + pages(kernel) + pages(ramdisk), order
+    return header(len(kernel), len(ramdisk), OPTIONS + (STEAMOS if mesa else "")) + pages(kernel) + pages(ramdisk), order
 
 
 def main():
@@ -104,12 +130,17 @@ def main():
     options.add_argument("--steamos", action="store_true", help="the image that starts SteamOS, with its disk on the PC (steamos.py)")
     options.add_argument("--out", type=pathlib.Path)
     chosen = options.parse_args()
-    extra = graphics(chosen.parts, HERE / "firmware")
-    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra, chosen.steamos)
+    extra = graphics(HERE / "firmware", None if chosen.steamos else chosen.parts / "q3sgputest.tar.gz")
+    mesa = chosen.parts / "q2gl.tar.gz" if chosen.steamos else None
+    if mesa and not mesa.is_file():
+        return f"{mesa} is missing: it is in the download q2gl-aarch64 of the workflow build-mesa-gl."
+    if mesa and not extra:
+        return "The desktop needs the graphics chip's firmware: python quest3\\firmware.py"
+    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra, mesa)
     out = chosen.out or HERE / ("steamos.img" if chosen.steamos else "ram-test.img")
     out.write_bytes(image)
     print(f"{out}: {len(image) / 2**20:.1f} MiB, {len(order)} drivers, {'with' if extra else 'WITHOUT'} the graphics {'driver' if chosen.steamos else 'test'}")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

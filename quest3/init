@@ -76,7 +76,8 @@ fi
 
 ip link set lo up
 ip link set usb0 up
-picture > /tmp/picture.txt 2>&1 &
+cp /bin/picture /bin/qscreen
+qscreen > /tmp/picture.txt 2>&1 &
 
 tell() { printf '%s\n%s\n' "$1" "$2" > /run/quest3-message.new; mv /run/quest3-message.new /run/quest3-message; }
 load_graphics() { for name in $(cat /lib/modules/quest3.graphics); do insmod /lib/modules/$name || echo "$name did not load"; done; }

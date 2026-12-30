@@ -11,7 +11,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 3, 2026-12-30 17:05, the tilt of the panels | **21.0 degrees**, set by the wearer. The picture was double: it was centred on the panels, not on the lenses |
 | 4, 2026-12-30 17:12, lens correction and shift | **Right.** One cross at 147 pixels, straight lines, readable text |
 | 5, 2026-12-30 17:18, the graphics chip | **Works.** All 11 checks passed: Turnip on "Adreno (TM) 740v3", Vulkan 1.4, OpenGL ES 3.2 through zink, memory shared with the display. 285 to 690 MHz, 51 °C, no underrun |
-| 6, SteamOS starts | Not run yet |
+| 6, 2026-12-30 17:40, SteamOS starts | **Works.** SteamOS 0.5.12, multi-user after 21 s, 6.2 of 7.6 GB of memory free. One failed unit, `etc.mount`: Valve's overlay for `/etc`, which cannot lie on our overlay and is not needed |
+| 7, SteamOS's desktop | Not run yet |
 
 What test 1 answered:
 
@@ -30,19 +31,30 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
-## Test 6: SteamOS starts
+## Test 7: SteamOS's desktop
 
-Only the question whether Valve's SteamOS 0.5.12 starts on this kernel: systemd and its services, no desktop, no Steam.
+`quest3/image.py --steamos` now makes the desktop's image. It uses the base's own start script (`image/src/init/init`) and its Quest 3S settings (`quest3s/steamos-root.sh`), with these differences:
 
 | Part | What it does |
 | --- | --- |
-| `quest3/steamos/rootfs.img` | Valve's disk image, 10 GiB, made by `steamos-install/steamos_fetch.py --raw` and compared with Valve's checksum |
-| `quest3/steamos.py` | Starts `steamos.img` from RAM, then serves the disk over the USB cable. It refuses every write |
-| `quest3/prebuilt/q3nbd` | The headset's end of it, the base's `quest3s/q3nbd.c`, built by `build-quest3-programs`. Restarts the headset after 60 minutes, or when the cable or the PC is gone |
-| `quest3/steamos-start` | Mounts the disk read-only (Linux 5.10 can only read this btrfs), puts a RAM disk over it for all changes, switches off the services for Steam Frame hardware and updates, starts systemd |
-| `quest3/steamos-status` | Shows the state in the headset and writes it, with the reasons of failed services, to the log |
+| `/etc/quest3` in the image | The mark by which the base's programs know a Quest 3 |
+| `quest3/steamos-start` | Takes a btrfs feature that Linux 5.10 cannot write (`block-group-tree`) out of SteamOS's disk with SteamOS's own `btrfstune`, once, then starts `init` |
+| `quest3/steamos-root` | Runs after `quest3s/steamos-root.sh`. Switches off what is not adapted yet: Steam, SteamVR, Wi-Fi, Bluetooth, sound, adb. Unpacks Mesa |
+| `q2kms serve` in `init` | Owns the display. On a Quest 3: 4128x2208, four planes of 1032 pixels, and the connector in every commit |
+| `q2gpuwarp` in `init` | Draws the desktop for the lenses, with the numbers of `quest3/src/lens.h` |
+| `quest3/steamos.py` | Serves the disk. Changes go to `quest3/steamos/rootfs.img.changes`, Valve's image is never changed. Delete that file for a fresh SteamOS |
+| `quest3/window.py` | The desktop in a window on the PC, with mouse and keyboard (the base's `tools/q3s_remote.py`) |
+| `quest3/parts/q2gl.tar.gz` | Mesa for the desktop, workflow `build-mesa-gl` at Mesa `4e1e469`, the version the base was tested with |
 
-The log goes to `quest3/logs/steamos-<date>/kernel.log` on the PC. Nothing is kept: every start is SteamOS's first.
+Why the connector is in every commit: Meta's driver forgets at each commit which plane belongs to which panel (`sde_plane_duplicate_state` sets `layout` to none), and works it out again only when the commit has a connector whose topology uses four mixers (`_sde_crtc_check_plane_layout`, `sde_rm_topology_is_group`). `quest3/test_display.py` holds the display program to that rule.
+
+The desktop is 1832x1920 and 67 degrees wide, about one pixel of it on one pixel of the panel in the middle.
+
+## Test 6: SteamOS starts
+
+Only the question whether Valve's SteamOS 0.5.12 starts on this kernel: systemd and its services, no desktop. The disk was read-only, with a RAM disk over it for all changes. Test 7 replaced that way of starting.
+
+The log goes to `quest3/logs/steamos-<date>/kernel.log` on the PC.
 
 ## Test 5: the graphics chip
 

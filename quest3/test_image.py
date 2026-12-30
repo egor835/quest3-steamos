@@ -70,21 +70,48 @@ class ImageTest(unittest.TestCase):
     def test_graphics(self):
         parts, firmware = self.folder, self.folder / "firmware"
         kernel, modules = kernel_parts(parts)
-        self.assertEqual(image.graphics(parts, firmware), [])
+        self.assertEqual(image.graphics(firmware, parts / "q3sgputest.tar.gz"), [])
         firmware.mkdir()
         (firmware / "a740v3_sqe.fw").write_bytes(b"fw")
-        self.assertEqual(image.graphics(parts, firmware), [])
+        self.assertEqual(image.graphics(firmware, parts / "q3sgputest.tar.gz"), [])
         with tarfile.open(parts / "q3sgputest.tar.gz", "w:gz") as archive:
             item = tarfile.TarInfo("./usr/bin/gpu")
             item.size, item.mode = 2, 0o755
             archive.addfile(item, io.BytesIO(b"#!"))
-        made, order = image.build(kernel, modules, image.graphics(parts, firmware))
+        made, order = image.build(kernel, modules, image.graphics(firmware, parts / "q3sgputest.tar.gz"))
         files = self.contents(made)
         self.assertEqual(files["lib/firmware/a740v3_sqe.fw"], b"fw")
         self.assertEqual(files["usr/bin/gpu"], b"#!")
         self.assertEqual(files["lib/modules/quest3.graphics"].decode().split(), ["gpucc_anorak.ko", "msm_kgsl.ko"])
         self.assertNotIn("msm_kgsl.ko", order)
         self.assertIn("lib/modules/msm_kgsl.ko", files)
+
+    def test_desktop(self):
+        firmware = self.folder / "firmware"
+        firmware.mkdir()
+        (firmware / "a740v3_sqe.fw").write_bytes(b"fw")
+        mesa = self.folder / "q2gl.tar.gz"
+        with tarfile.open(mesa, "w:gz") as archive:
+            for name in ("./lib/libGLX_mesa.so.0.0.0", "./lib/libvulkan_lvp.so", "./share/vulkan/icd.d/lvp_icd.aarch64.json", "./include/gbm.h"):
+                item = tarfile.TarInfo(name)
+                item.size = 2
+                archive.addfile(item, io.BytesIO(b"so"))
+            item = tarfile.TarInfo("./lib/libGLX_mesa.so.0")
+            item.type, item.linkname = tarfile.SYMTYPE, "libGLX_mesa.so.0.0.0"
+            archive.addfile(item)
+        made, order = image.build(*kernel_parts(self.folder), image.graphics(firmware), mesa)
+        files = self.contents(made)
+        with tarfile.open(fileobj=io.BytesIO(files["usr/share/quest3gl.tar.gz"])) as archive:
+            self.assertEqual([item.name for item in archive], ["./lib/libGLX_mesa.so.0.0.0", "./lib/libGLX_mesa.so.0"])
+        self.assertFalse([name for name in files if re.search("ufs|pdfu|spss|spcom|storage|a650|q3slogo|q3scharge", name)])
+        self.assertFalse([name for name, data in files.items() if b"\0" not in data and b"Quest 3S" in data])
+        self.assertIn(b"\nhostname quest3\n", files["init.q3s"])
+        self.assertIn(b"PANEL_W, PANEL_H, PANEL_PITCH, COLUMNS = (4128, 2208, 16512, 4) if Q3", files["init.q3s"])
+        self.assertTrue(files["etc/q3s"].endswith((image.HERE / "steamos-root").read_bytes()))
+        self.assertIn("lib/modules/msm_kgsl.ko", files)
+        self.assertIn(b"q3s_rootdev=nbd0", made[44:1580])
+        self.assertNotIn(b"q3s_storage", made[44:1580])
+        self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])
 
     def test_storage_driver_is_refused(self):
         with self.assertRaises(ValueError):

@@ -1,0 +1,77 @@
+# Quest 3: status, commands, what to do when it fails
+
+Updated 2026-12-30.
+
+## Bring-up status
+
+| Part | State |
+| --- | --- |
+| Kernel, drivers, USB | Works (test 1) |
+| Display, both panels, 90 Hz | Works (test 2) |
+| Lenses | Works (tests 3 and 4) |
+| Graphics chip | Works (test 5) |
+| SteamOS 0.5.12 starts | Works (test 6) |
+| SteamOS's desktop | Built, not run on the headset yet |
+| Mouse and keyboard through the PC | Built, not run on the headset yet |
+| Wi-Fi, Bluetooth, sound, charging | Not started |
+| Steam, SteamVR | Not started, SteamVR's driver and display layer still have the Quest 2's screen |
+| Head and controller tracking, cameras | Not started |
+| SteamOS on the headset's own storage | Not planned before everything above works |
+
+The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
+
+## Build and start, from RAM
+
+| Step | Command |
+| --- | --- |
+| Kernel | GitHub workflow `build-quest3-kernel`, unpack its artifact into `quest3/parts` |
+| Mesa | GitHub workflow `build-mesa-gl` with `4e1e46921e19f071437d67caaeaa0aa91da8a536`, put `q2gl.tar.gz` into `quest3/parts` |
+| Graphics firmware, from the headset | `python quest3\firmware.py` |
+| Image | `python quest3\image.py --steamos` |
+| Into the bootloader | `adb reboot bootloader` |
+| Start | `python quest3\steamos.py`. It runs `fastboot boot quest3\steamos.img` after you type `yes` |
+| Stop | Ctrl+C in that window, or hold Power for 10 seconds. The headset starts Quest OS again |
+
+## When it fails
+
+| What you see | Where to look |
+| --- | --- |
+| No blue light within a minute | The kernel did not start. Hold Power for 10 seconds |
+| Red light | No USB. Another cable or port |
+| "Waiting for SteamOS's disk" stays | `steamos.py` does not reach the headset: is the window open, does Windows show a new network link? |
+| "SteamOS's disk cannot be changed" | Lines with `btrfstune` in `kernel.log` |
+| "SteamOS did not start" | The line below it, and `q3s-init: ERROR` in `kernel.log` |
+| The cross stays and no desktop comes | `q3s-desk` and `q3s-kms` in `kernel.log` |
+| Black, light still green | `q3s-display` and `q3s-gpuwarp` in `kernel.log`, and the part after `quest3-status: ==` |
+| It restarts by itself | After 60 minutes on purpose, or the cable or the PC was gone for 90 seconds |
+
+`quest3/logs/steamos-<date>/kernel.log` has everything the headset wrote, up to the moment it stopped.
+
+## Release flash (DO NOT RUN NOW)
+
+**Forbidden until the owner writes exactly `flash it to the quest for release`.** No tool in `quest3/` can flash: `boot.py` only knows `getvar` and `boot`, and the images contain no storage driver.
+
+There is also nothing to flash yet. Today's image needs the PC for SteamOS's disk, so a headset that starts it by itself would wait for the PC for ever.
+
+What has to exist first:
+
+1. Quest OS's own `boot.img` of build 53145330037100520, saved on the PC and compared with the headset's `boot_a`. It is the way back, and it is **not saved yet**.
+2. An image that finds SteamOS on the headset. Making room for it erases Quest OS's apps and data.
+3. That image, tried many times with `fastboot boot`.
+
+The commands would then be, with the headset in its bootloader and slot `a` active:
+
+```
+fastboot getvar current-slot
+fastboot flash boot_a quest3\release.img
+fastboot reboot
+```
+
+And the way back:
+
+```
+fastboot flash boot_a stock\boot.img
+fastboot reboot
+```
+
+On the Quest 3S `fastboot flash` takes away the slot's mark that it has started successfully, and the bootloader then gives up the slot after 7 starts (`Quest3S-Drivers.md`, "SteamOS without a PC"). The base therefore writes the partition from SteamOS. Whether the Quest 3 does the same has to be checked before any of this.

@@ -1,8 +1,10 @@
 import hashlib
-import mmap
+import importlib.util
 import os
 import pathlib
+import shutil
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -16,26 +18,9 @@ import q3s_serve as serve
 serve.HEADSET = boot.ADDRESS
 IMAGE, DISK = HERE / "steamos.img", HERE / "steamos" / "rootfs.img"
 SIZE = 10 << 30
+SHOWN = b"quest3", b"q3s-kms:", b"q3s-display:", b"q3s-gpuwarp:", b"btrfstune:"
+ROOM = 5 << 30
 CHECKSUM = "f03ef918f226eb76ad99222542c5321daeceb7dc01e397ed92b0aa97801d3503"
-
-
-class ReadOnlyDisk:
-    def __init__(self, path):
-        with open(path, "rb") as file:
-            self.size = os.fstat(file.fileno()).st_size
-            self.image = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
-
-    def valid(self, offset, length):
-        return offset % serve.BLOCK == 0 and length % serve.BLOCK == 0 and offset + length <= self.size
-
-    def read(self, offset, length):
-        return self.image[offset:offset + length]
-
-    def write(self, offset, data):
-        raise OSError("SteamOS's disk is only read in this test")
-
-    def flush(self):
-        pass
 
 
 def problem(path, size=SIZE, checksum=CHECKSUM):
@@ -68,7 +53,7 @@ def follow(link, path, serial, show=print):
             for record in records:
                 line = serve.log_line(record.rstrip(b"\n")).replace(serial.encode(), b"<hidden>")
                 log.write(line)
-                if b"quest3" in line:
+                if any(word in line for word in SHOWN):
                     show(line.decode("utf-8", "replace").rstrip())
         except OSError:
             pass
@@ -80,14 +65,22 @@ def main():
     wrong = problem(DISK)
     if wrong:
         return wrong
-    disk = ReadOnlyDisk(DISK)
+    room = shutil.disk_usage(DISK.parent).free
+    if room < ROOM:
+        return f"Only {room >> 30} GB are free on this PC's drive. SteamOS keeps its changes there and needs at least {ROOM >> 30}."
+    disk = serve.Disk(str(DISK))
+    window = None
     serial = boot.start(IMAGE)
     folder = HERE / "logs" / time.strftime("steamos-%Y%m%d-%H%M%S")
     folder.mkdir(parents=True)
     print("Waiting for the headset. Keep this window open: SteamOS's disk is on this PC.")
     link = serve.find()
     link.sendall(b"Q3SDISK1" + struct.pack(">Q", disk.size))
-    print(f"The headset has its disk. Log: {folder}")
+    print(f"The headset has its disk, {disk.count * serve.BLOCK >> 20} MB of changes from before. Log: {folder}")
+    if importlib.util.find_spec("PIL"):
+        window = subprocess.Popen([sys.executable, str(HERE / "window.py")])
+    else:
+        print("No window with the desktop on this PC: it needs Pillow (python -m pip install pillow).")
     log = threading.Thread(target=lambda: follow(serve.find(serve.PORT + 1), folder / "kernel.log", serial), daemon=True)
     log.start()
     try:
@@ -97,9 +90,12 @@ def main():
         print("Stopping. The headset restarts into Quest OS.")
     except OSError as error:
         print(f"The connection ended: {error}")
+    disk.flush()
     link.close()
     log.join(3)
-    print(f"Finished. Log: {folder}")
+    if window:
+        window.terminate()
+    print(f"Finished, {disk.count * serve.BLOCK >> 20} MB of changes kept in {DISK.name}.changes. Log: {folder}")
     return 0
 
 
