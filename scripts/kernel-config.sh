@@ -20,7 +20,7 @@ done
 make $MAKEVARS olddefconfig
 echo "--- requested options after olddefconfig:"
 for frag in $FRAGS; do
-  grep -E '^CONFIG_[A-Z0-9_]+=y$' "$frag" | while read -r l; do
+  { grep -E '^CONFIG_[A-Z0-9_]+=y$' "$frag" || true; } | while read -r l; do
     opt="${l%%=*}"
     if grep -q "^${opt}=y" .config; then echo "ok       $opt"; else echo "MISSING  $opt"; fi
   done
