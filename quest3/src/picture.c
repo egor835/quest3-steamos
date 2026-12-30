@@ -9,7 +9,7 @@
 #include "../../qscreen/qfont.h"
 #include "lens.h"
 
-enum { WIDTH = 4128, HEIGHT = 2208, EYE = WIDTH / 2, STRIPS = 4, STRIP = WIDTH / STRIPS, VIEW = 4096, PER_TANGENT = 1412, LEAST = 0, MOST = 300, STEP = 7 };
+enum { WIDTH = 4128, HEIGHT = 2208, EYE = WIDTH / 2, STRIPS = 4, STRIP = WIDTH / STRIPS, VIEW = 4096, PER_TANGENT = 1412 };
 
 static int card;
 static uint32_t *views[2];
@@ -124,26 +124,20 @@ static void draw(int right_eye)
 	for (int y = 0; y < VIEW; y++)
 		for (int x = 0; x < VIEW; x++)
 			view[y * VIEW + x] = line[x] | line[y] ? 0x4868a0 : 0x101828;
-	words(view, 0, -330, "Press volume up or down until", 2, 0xffffff);
-	words(view, 0, -250, "there is only one cross", 2, 0xffffff);
 	box(view, -60, -5, 60, 5, 0xffffff);
 	box(view, -5, -60, 5, 60, 0xffffff);
-	words(view, right_eye ? 500 : -500, -48, right_eye ? "R" : "L", 3, right_eye ? 0x40ffff : 0xff70ff);
 }
 
-static void show(unsigned char *shown, uint32_t pitch, int shift)
+static void show(unsigned char *shown, uint32_t pitch, char lines[2][48])
 {
 	static uint32_t line[EYE];
-	char value[] = "shift 000";
-	value[6] += shift / 100;
-	value[7] += shift / 10 % 10;
-	value[8] += shift % 10;
 	for (int right_eye = 0; right_eye < 2; right_eye++) {
 		uint32_t *view = views[right_eye];
-		box(view, -230, 170, 230, 170 + 3 * QF_H, 0x101828);
-		words(view, 0, 170, value, 3, 0xffe040);
+		box(view, -800, 140, 800, 320, 0x101828);
+		words(view, 0, 160, lines[0], 2, 0xffffff);
+		words(view, 0, 240, lines[1], 2, 0xffe040);
 		int left = right_eye ? 0 : EYE;
-		float turn = 0.5f + (right_eye ? LENS_TILT : -LENS_TILT), down = sine(turn), across = sine(turn + 0.25f), aside = right_eye ? shift : -shift;
+		float turn = 0.5f + (right_eye ? LENS_TILT : -LENS_TILT), down = sine(turn), across = sine(turn + 0.25f), aside = right_eye ? LENS_SHIFT : -LENS_SHIFT;
 		for (int y = 0; y < HEIGHT; y++) {
 			float dy = y - HEIGHT / 2 + 0.5f;
 			for (int x = 0; x < EYE; x++) {
@@ -161,29 +155,38 @@ static void show(unsigned char *shown, uint32_t pitch, int shift)
 	}
 }
 
-struct press {
-	long time[2];
-	uint16_t type, code;
-	int32_t value;
-};
-
-static int pressed(void)
+static int message(char lines[2][48])
 {
-	static int files[8], ready;
-	char path[] = "/dev/input/event0";
-	int change = 0;
-	for (int i = 0; i < 8; i++) {
-		if (!ready) {
-			path[sizeof path - 2] = '0' + i;
-			files[i] = os_open(path, 0x800);
-		}
-		struct press one;
-		while (files[i] >= 0 && os_read(files[i], &one, sizeof one) == sizeof one)
-			if (one.type == 1 && one.value && (one.code == 114 || one.code == 115))
-				change += one.code == 115 ? STEP : -STEP;
+	static char before[100];
+	char now[100];
+	for (size_t i = 0; i < sizeof now; i++)
+		now[i] = 0;
+	int file = os_open("/tmp/message", 0);
+	if (file < 0)
+		return 0;
+	long size = os_read(file, now, sizeof now - 1);
+	os_close(file);
+	int changed = 0;
+	for (size_t i = 0; i < sizeof now; i++) {
+		changed |= now[i] != before[i];
+		before[i] = now[i];
 	}
-	ready = 1;
-	return change;
+	if (size <= 0 || !changed)
+		return 0;
+	int row = 0, column = 0;
+	for (long i = 0; i < size && row < 2; i++) {
+		if (now[i] == '\n') {
+			lines[row++][column] = 0;
+			column = 0;
+		} else if (column < 47) {
+			lines[row][column++] = now[i] < 32 || now[i] > 126 ? ' ' : now[i];
+		}
+	}
+	if (row < 2)
+		lines[row++][column] = 0;
+	if (row < 2)
+		lines[row][0] = 0;
+	return 1;
 }
 
 static int number(const char *path)
@@ -345,11 +348,11 @@ static int start(void)
 	views[1] = os_map(-1, (size_t)VIEW * VIEW * 4, 0);
 	if (!shown || !views[0] || !views[1])
 		return stop("mapping the picture buffer", -12);
-	int shift = LENS_SHIFT;
+	char lines[2][48] = { "Quest 3 RAM test", "" };
 	lens_start();
 	draw(0);
 	draw(1);
-	show(shown, buffer.pitch, shift);
+	show(shown, buffer.pitch, lines);
 	struct drm_mode_fb_cmd2 frame = { .width = WIDTH, .height = HEIGHT, .pixel_format = DRM_FORMAT_XRGB8888, .handles = { buffer.handle }, .pitches = { buffer.pitch } };
 	if ((result = drm(DRM_IOCTL_MODE_ADDFB2, &frame)) < 0)
 		return stop("registering the picture", result);
@@ -369,15 +372,9 @@ static int start(void)
 			continue;
 		brightness();
 		say("the picture is up");
-		while (os_wait()) {
-			int change = pressed();
-			if (!change)
-				continue;
-			shift += change;
-			shift = shift < LEAST ? LEAST : shift > MOST ? MOST : shift;
-			show(shown, buffer.pitch, shift);
-			say("shift %d", shift);
-		}
+		while (os_wait())
+			if (message(lines))
+				show(shown, buffer.pitch, lines);
 		return 0;
 	}
 	return stop("showing the picture", result);

@@ -100,8 +100,8 @@ def main():
     if input("Type yes to start it: ").strip().lower() != "yes":
         return "Nothing was sent."
     print(fastboot(program, ready[0], "boot", str(path), seconds=180).strip())
-    print("Waiting up to 3 minutes for the report. The light should turn blue, then green.")
-    data = receive(180)
+    print("Waiting up to 5 minutes for the report. The light should turn blue, then green.")
+    data = receive(300)
     if not data:
         return "No report arrived. Hold Power for 10 seconds to get back to Quest OS, and say which colour the light had."
     folder = HERE / "logs" / time.strftime("ram-test-%Y%m%d-%H%M%S")

@@ -42,10 +42,8 @@ class ImageTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
 
-    def test_image(self):
-        made, order = image.build(*kernel_parts(self.folder))
-        kernel, ramdisk, _, size = struct.unpack_from("<4I", made, 8)
-        self.assertEqual((size, struct.unpack_from("<I", made, 40)[0]), (1584, 4))
+    def contents(self, made):
+        kernel, ramdisk = struct.unpack_from("<2I", made, 8)
         rest = made[4096 + -(-kernel // 4096) * 4096:][:ramdisk]
         self.assertEqual(rest[:4], b"\0" * 4)
         rest, files = rest[4:], {}
@@ -53,6 +51,12 @@ class ImageTest(unittest.TestCase):
             unzip = zlib.decompressobj(31)
             files.update({name: data for name, data, _ in image.port.cpio(unzip.decompress(rest))})
             rest = unzip.unused_data
+        return files
+
+    def test_image(self):
+        made, order = image.build(*kernel_parts(self.folder))
+        self.assertEqual((struct.unpack_from("<I", made, 20)[0], struct.unpack_from("<I", made, 40)[0]), (1584, 4))
+        files = self.contents(made)
         self.assertIn(b"quest3: ", files["init"])
         self.assertEqual(files["lib/modules/quest3.order"].decode().split(), order)
         self.assertEqual(order[-1], "msm_drm.ko")
@@ -62,6 +66,25 @@ class ImageTest(unittest.TestCase):
         self.assertFalse([name for name in files if re.search("ufs|pdfu|spss|spcom|storage", name)])
         self.assertFalse([name for name in order if re.search("wlan|camera|syncboss|wdt", name)])
         self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])
+
+    def test_graphics(self):
+        parts, firmware = self.folder, self.folder / "firmware"
+        kernel, modules = kernel_parts(parts)
+        self.assertEqual(image.graphics(parts, firmware), [])
+        firmware.mkdir()
+        (firmware / "a740v3_sqe.fw").write_bytes(b"fw")
+        self.assertEqual(image.graphics(parts, firmware), [])
+        with tarfile.open(parts / "q3sgputest.tar.gz", "w:gz") as archive:
+            item = tarfile.TarInfo("./usr/bin/gpu")
+            item.size, item.mode = 2, 0o755
+            archive.addfile(item, io.BytesIO(b"#!"))
+        made, order = image.build(kernel, modules, image.graphics(parts, firmware))
+        files = self.contents(made)
+        self.assertEqual(files["lib/firmware/a740v3_sqe.fw"], b"fw")
+        self.assertEqual(files["usr/bin/gpu"], b"#!")
+        self.assertEqual(files["lib/modules/quest3.graphics"].decode().split(), ["gpucc_anorak.ko", "msm_kgsl.ko"])
+        self.assertNotIn("msm_kgsl.ko", order)
+        self.assertIn("lib/modules/msm_kgsl.ko", files)
 
     def test_storage_driver_is_refused(self):
         with self.assertRaises(ValueError):

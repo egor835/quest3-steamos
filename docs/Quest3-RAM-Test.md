@@ -9,7 +9,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 1, 2026-12-30 16:49, kernel run 52842886503 | **Works.** Blue, then green. 150 drivers loaded after 1.7 s, USB after 2.7 s, report received |
 | 2, 2026-12-30 16:56, a picture | **Works.** Sharp in both lenses, 90 pictures a second (3225 in 35.8 s), no underrun |
 | 3, 2026-12-30 17:05, the tilt of the panels | **21.0 degrees**, set by the wearer. The picture was double: it was centred on the panels, not on the lenses |
-| 4, lens correction and shift | Not run yet |
+| 4, 2026-12-30 17:12, lens correction and shift | **Right.** One cross at 147 pixels, straight lines, readable text |
+| 5, the graphics chip | Not run yet |
 
 What test 1 answered:
 
@@ -28,6 +29,12 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 5: the graphics chip
+
+Needs two more things on the PC: `quest3/firmware` (`python quest3\firmware.py` copies 9 files of Qualcomm's from the headset, never put them into the repository) and `q3sgputest.tar.gz` in `quest3/parts` (workflow `build-quest3s-gputest`: the base's Mesa, its test program `tools/q2gputest.c`, `vulkaninfo`). `image.py` says whether both are in the image.
+
+After the picture is up, `init` loads `gpucc-anorak` and `msm_kgsl` and runs the base's checks: Vulkan on the Adreno 740, OpenGL through it, memory shared with the display. The result shows in the headset and is in `graphics.txt`.
+
 ## Test 4: the lenses
 
 `quest3/src/lens.h` has Meta's numbers, read from `/system/etc/xrs-hmdconfig.capnp.bin` of this headset (`probe.py` saves it as `lenses.bin`):
@@ -42,7 +49,7 @@ What test 2 answered (measured in the owner's photos, one per lens):
 
 How the shift was checked: with it and the tilt of 21 degrees, the panel's edge on the nose's side lies at 40 to 41 degrees, as Meta states. Without it at 49. The file has no tilt in it, so whether the shift runs level or along the tilted panel is open. That moves both eyes' pictures up or down together by 2 degrees at most, so it cannot cause double vision. Level is used, because then the panels reach further down than up, as Meta's numbers do.
 
-The picture has a grid with a line every 10 degrees. Seen through the lenses the lines have to be straight, and there has to be one cross. The volume buttons move the shift by 7 pixels.
+The picture has a grid with a line every 10 degrees. Seen through the lenses the lines have to be straight, and there has to be one cross.
 
 ## Test 3: the tilt
 

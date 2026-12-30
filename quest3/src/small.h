@@ -49,7 +49,7 @@ static void *os_map(int file, size_t size, uint64_t offset)
 
 static int os_wait(void)
 {
-	long time[2] = { 0, 40000000 };
+	long time[2] = { 0, 500000000 };
 	call(101, (long)time, 0, 0, 0, 0, 0);
 	return 1;
 }

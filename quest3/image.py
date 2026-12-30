@@ -24,10 +24,10 @@ adsp cdsp q6v5 battery_charger pmic_glink altmode ucsi charging_dock external_ba
 """.split()))
 
 
-def load_order(files, depends):
+def load_order(files, depends, only=(), before=()):
     known = {plain(name): name for name in files}
     needs = {plain(name): [plain(other) for other in others] for name, others in depends.items()}
-    order = []
+    order = [plain(name) for name in before]
 
     def add(name, trail=()):
         if name in order or name not in known:
@@ -39,9 +39,9 @@ def load_order(files, depends):
         order.append(name)
 
     wanted = [name for name in sorted(words("quest3-modules.txt") - words("quest3-left-out.txt")) if not NOT_IN_TEST.search(name)]
-    for name in [name for name in wanted if name != "msm_drm"] + ["msm_drm"]:
+    for name in only or [name for name in wanted if name != "msm_drm"] + ["msm_drm"]:
         add(name)
-    return [known[name] for name in order]
+    return [known[name] for name in order[len(before):]]
 
 
 def dependencies(archive):
@@ -59,18 +59,32 @@ def header(kernel, ramdisk, android=14, year=2026, month=10):
     return fields.ljust(PAGE, b"\0")
 
 
-def build(kernel_path, modules_path):
+def graphics(parts, firmware):
+    archive = parts / "q3sgputest.tar.gz"
+    files = sorted(firmware.glob("*")) if firmware.is_dir() else []
+    if not archive.is_file() or not any(path.name == "a740v3_sqe.fw" for path in files):
+        return []
+    found = port.unpacked(archive)
+    found += [("lib/firmware", b"", 0o40755)] + [(f"lib/firmware/{path.name}", path.read_bytes(), 0o100644) for path in files]
+    return found
+
+
+def build(kernel_path, modules_path, extra=()):
     kernel, drivers = port.built(kernel_path, modules_path)
     forbidden = words("quest3-left-out.txt")
     names = [pathlib.PurePosixPath(name).name for name, _, _ in drivers]
     found = [name for name in names if plain(name) in forbidden]
     if found:
         raise ValueError(f"must not be in the image: {found}")
-    order = load_order(names, dependencies(modules_path))
-    needed = set(order)
+    depends = dependencies(modules_path)
+    order = load_order(names, depends)
+    later = load_order(names, depends, ("gpucc_anorak", "msm_kgsl"), order) if extra else []
+    needed = {*order, *later}
     own = [("init", (HERE / "init").read_bytes().replace(b"\r\n", b"\n"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
+    if extra:
+        own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
     archive = b"".join(port.newc(*entry, number) for number, entry in enumerate(own, 0x7001)) + port.newc("TRAILER!!!", b"", 0, 0)
     linux, _ = port.alpine(LINUX.read_bytes())
@@ -84,9 +98,10 @@ def main():
     options.add_argument("--parts", type=pathlib.Path, default=HERE / "parts", help="folder with Image and modules.tar.gz of the quest3-kernel build")
     options.add_argument("--out", type=pathlib.Path, default=HERE / "ram-test.img")
     chosen = options.parse_args()
-    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz")
+    extra = graphics(chosen.parts, HERE / "firmware")
+    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra)
     chosen.out.write_bytes(image)
-    print(f"{chosen.out}: {len(image) / 2**20:.1f} MiB, {len(order)} drivers")
+    print(f"{chosen.out}: {len(image) / 2**20:.1f} MiB, {len(order)} drivers, {'with' if extra else 'WITHOUT'} the graphics test")
 
 
 if __name__ == "__main__":

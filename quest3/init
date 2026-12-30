@@ -76,7 +76,22 @@ ip link set lo up
 ip link set usb0 up
 picture > /tmp/picture.txt 2>&1 &
 
+tell() { printf '%s\n%s\n' "$1" "$2" > /tmp/message.new; mv /tmp/message.new /tmp/message; }
+graphics() {
+  tell "Testing the graphics chip" "please wait"
+  for name in $(cat /lib/modules/quest3.graphics); do insmod /lib/modules/$name || echo "$name did not load"; done
+  sleep 1
+  cd /sys/class/kgsl/kgsl-3d0 || { tell "The graphics chip does not start" ""; return; }
+  echo "model: $(cat gpu_model)"
+  echo "== q2gputest"; timeout 60 gpu q2gputest; code=$?
+  echo "exit $code"
+  echo "== vulkaninfo"; timeout 60 gpu vulkaninfo --summary
+  echo "== state"; for name in gpuclk max_gpuclk gpu_available_frequencies gpu_busy_percentage temp; do echo "$name $(cat $name)"; done
+  if [ $code = 0 ]; then tell "The graphics chip works" "all checks passed"; else tell "The graphics chip has a problem" "exit code $code"; fi
+}
 mount -t debugfs debugfs /sys/kernel/debug
+[ -e /lib/modules/quest3.graphics ] && graphics > /tmp/graphics.txt 2>&1
+
 report=/tmp/report
 mkdir $report
 cp /sys/firmware/fdt $report/fdt.dtb
@@ -89,7 +104,7 @@ for name in udc leds drm remoteproc typec block input rfkill iio; do echo "== $n
 cat /sys/kernel/debug/devices_deferred > $report/waiting.txt
 sleep 35
 { echo "after 35 s"; for path in /sys/class/regulator/*; do echo "$(cat $path/name) $(cat $path/state) users=$(cat $path/num_users)"; done; } > $report/regulators-later.txt 2>&1
-cp /tmp/picture.txt $report/picture.txt
+cp /tmp/picture.txt /tmp/graphics.txt $report/
 for path in /sys/class/backlight/*; do echo "${path##*/} $(cat $path/brightness) of $(cat $path/max_brightness)"; done > $report/backlight.txt 2>&1
 for path in /sys/class/drm/*/measured_fps /sys/kernel/debug/dri/0/encoder*/status /sys/kernel/debug/dri/0/crtc*/status; do echo "== $path"; timeout 2 cat "$path"; done > $report/shown.txt 2>&1
 dmesg > $report/dmesg.txt
