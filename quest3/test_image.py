@@ -1,0 +1,120 @@
+import io
+import pathlib
+import re
+import struct
+import sys
+import tarfile
+import tempfile
+import threading
+import unittest
+import zlib
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import boot
+import image
+
+
+def kernel_parts(folder, extra=()):
+    version = "5.10.252-test"
+    kernel = bytearray(8192)
+    kernel[56:60] = b"ARMd"
+    title = b"Linux version " + version.encode() + b" test"
+    kernel[100:100 + len(title)] = title
+    (folder / "Image").write_bytes(kernel)
+    names = sorted((image.words("quest3-modules.txt") - image.words("quest3-left-out.txt")) | set(extra))
+    with tarfile.open(folder / "modules.tar.gz", "w:gz") as archive:
+        def add(name, data):
+            item = tarfile.TarInfo(f"lib/modules/{version}/{name}")
+            item.size = len(data)
+            archive.addfile(item, io.BytesIO(data))
+        for name in names:
+            add(f"kernel/{name}.ko", b"vermagic=" + version.encode() + b" SMP\0")
+        lines = [f"kernel/{name}.ko:" + (" kernel/mem_buf.ko kernel/gh_msgq.ko" if name == "msm_drm" else "") for name in names]
+        add("modules.dep", "\n".join(lines).encode())
+    return folder / "Image", folder / "modules.tar.gz"
+
+
+class ImageTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+
+    def test_image(self):
+        made, order = image.build(*kernel_parts(self.folder))
+        kernel, ramdisk, _, size = struct.unpack_from("<4I", made, 8)
+        self.assertEqual((size, struct.unpack_from("<I", made, 40)[0]), (1584, 4))
+        rest = made[4096 + -(-kernel // 4096) * 4096:][:ramdisk]
+        self.assertEqual(rest[:4], b"\0" * 4)
+        rest, files = rest[4:], {}
+        while rest:
+            unzip = zlib.decompressobj(31)
+            files.update({name: data for name, data, _ in image.port.cpio(unzip.decompress(rest))})
+            rest = unzip.unused_data
+        self.assertIn(b"quest3: ", files["init"])
+        self.assertEqual(files["lib/modules/quest3.order"].decode().split(), order)
+        self.assertEqual(order[-1], "msm_drm.ko")
+        self.assertLess(order.index("gh_msgq.ko"), order.index("msm_drm.ko"))
+        self.assertTrue(all(f"lib/modules/{name}" in files for name in order))
+        self.assertFalse([name for name in files if re.search("ufs_qcom|ufshcd|pdfu|spss|storage", name)])
+        self.assertFalse([name for name in order if re.search("wlan|camera|syncboss|wdt", name)])
+        self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])
+
+    def test_storage_driver_is_refused(self):
+        with self.assertRaises(ValueError):
+            image.build(*kernel_parts(self.folder, ["ufs_qcom"]))
+
+    def test_boot_refuses(self):
+        good = {"product": "eureka", "unlocked": "yes", "max-download-size": "8192"}
+        made = image.header(1, 1)
+        self.assertEqual(boot.refusals(made, good.get), [])
+        for name, wrong in (("product", "panther"), ("unlocked", "no"), ("max-download-size", "100")):
+            self.assertEqual(len(boot.refusals(made, {**good, name: wrong}.get)), 1)
+        self.assertEqual(len(boot.refusals(b"ANDROID!" + bytes(4088), good.get)), 1)
+        for verb in ("flash", "erase", "set_active", "oem", "flashing", "format", "reboot"):
+            with self.assertRaises(PermissionError):
+                boot.fastboot("never", "x", verb)
+
+    def test_report_without_serial_number(self):
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w:gz") as archive:
+            data = b'androidboot.serialno = "HIDDEN12345"\nUSB1 and HIDDEN12345'
+            item = tarfile.TarInfo("report/bootconfig.txt")
+            item.size = len(data)
+            archive.addfile(item, io.BytesIO(data))
+        boot.unpack(packed.getvalue(), self.folder / "log", "OTHER123")
+        self.assertNotIn(b"HIDDEN", (self.folder / "log" / "bootconfig.txt").read_bytes())
+
+    def test_receive(self):
+        ours, headset = boot.socket.socketpair()
+        self.addCleanup(headset.close)
+        asked = []
+
+        class Link:
+            def __init__(self, *_):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                ours.close()
+
+            def connect(self, where):
+                asked.append(where)
+
+            def __getattr__(self, name):
+                return getattr(ours, name)
+
+        def serve():
+            headset.sendall(b"report" * 50000)
+            headset.close()
+        threading.Thread(target=serve, daemon=True).start()
+        with mock.patch.object(boot.socket, "socket", Link), mock.patch.object(boot.socket, "if_nameindex", lambda: [(7, "usb")]):
+            self.assertEqual(len(boot.receive(5)), 300000)
+        self.assertEqual(asked, [("fe80::51:33ff:fe00:1", 10808, 0, 7)])
+
+
+if __name__ == "__main__":
+    unittest.main()

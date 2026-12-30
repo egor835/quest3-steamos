@@ -1,0 +1,98 @@
+#!/bin/sh
+export PATH=/usr/bin:/usr/sbin:/bin:/sbin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mount -t tmpfs tmp /tmp
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+exec </dev/null >/dev/kmsg 2>&1
+
+say() { echo "quest3: $*"; }
+light() {
+  for color in red green blue; do
+    value=0
+    [ $color = "$1" ] && value=60
+    echo $value > /sys/class/leds/$color/brightness
+  done 2>/dev/null
+}
+
+( sleep 600; [ -e /tmp/stay ] || { say "10 minutes are over, restarting"; reboot -f; } ) &
+
+cd /lib/modules
+rm -f ufs*.ko phy-qcom-ufs*.ko pdfu*.ko *spss*.ko spcom.ko
+ls | grep -qE 'ufs|pdfu|spss|spcom' && { say "a forbidden driver is still there, restarting"; sleep 3; reboot -f; }
+
+echo 1 > /sys/class/firmware/timeout
+panel=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^msm_drm\.//p')
+left=$(cat quest3.order)
+before=
+while [ -n "$left" ] && [ "$left" != "$before" ]; do
+  before=$left
+  left=
+  for name in $before; do
+    options=
+    [ $name = msm_drm.ko ] && options=$panel
+    insmod $name $options 2>/dev/null || left="$left $name"
+  done
+  left=$(echo $left)
+done
+cd /
+say "$(wc -l < /proc/modules) drivers loaded, not loaded: ${left:-none}"
+light blue
+
+role=/sys/bus/platform/devices/a600000.ssusb/mode
+for second in $(seq 20); do [ -e $role ] && break; sleep 1; done
+echo peripheral > $role
+for second in $(seq 20); do [ -n "$(ls /sys/class/udc)" ] && break; sleep 1; done
+port=$(ls /sys/class/udc | head -n 1)
+
+mount -t configfs configfs /sys/kernel/config
+gadget=/sys/kernel/config/usb_gadget/quest3
+mkdir -p $gadget/strings/0x409 $gadget/configs/c.1/strings/0x409 $gadget/functions/ncm.usb0 $gadget/functions/acm.usb0
+echo 0x1d6b > $gadget/idVendor
+echo 0x0106 > $gadget/idProduct
+echo 0x0200 > $gadget/bcdUSB
+echo 0xEF > $gadget/bDeviceClass
+echo 2 > $gadget/bDeviceSubClass
+echo 1 > $gadget/bDeviceProtocol
+echo quest3-ram-test > $gadget/strings/0x409/serialnumber
+echo "Quest 3 RAM test" > $gadget/strings/0x409/product
+echo test > $gadget/configs/c.1/strings/0x409/configuration
+echo 500 > $gadget/configs/c.1/MaxPower
+echo 02:51:33:00:00:01 > $gadget/functions/ncm.usb0/dev_addr
+echo 02:51:33:00:00:02 > $gadget/functions/ncm.usb0/host_addr
+ln -s $gadget/functions/ncm.usb0 $gadget/configs/c.1/
+ln -s $gadget/functions/acm.usb0 $gadget/configs/c.1/
+if [ -n "$port" ] && echo "$port" > $gadget/UDC; then
+  say "USB works on $port"
+  light green
+else
+  say "no USB"
+  light red
+fi
+
+ip link set lo up
+ip link set usb0 up
+
+mount -t debugfs debugfs /sys/kernel/debug
+report=/tmp/report
+mkdir $report
+cp /sys/firmware/fdt $report/fdt.dtb
+for name in cmdline bootconfig modules interrupts iomem partitions meminfo cpuinfo; do cat /proc/$name > $report/$name.txt; done
+for path in /sys/class/drm/card*-*; do echo "== ${path##*/} $(cat $path/status)"; cat $path/modes; done > $report/display.txt
+for path in /sys/class/regulator/*; do echo "$(cat $path/name) $(cat $path/state) users=$(cat $path/num_users) $(cat $path/microvolts)"; done > $report/regulators.txt 2>&1
+for path in /sys/class/power_supply/*; do echo "== ${path##*/}"; cat $path/uevent; done > $report/power.txt
+for path in /sys/class/thermal/thermal_zone*; do echo "$(cat $path/type) $(cat $path/temp)"; done > $report/heat.txt 2>&1
+for name in udc leds drm remoteproc typec block input rfkill iio; do echo "== $name"; ls -l /sys/bus/$name/devices /sys/class/$name; done > $report/devices.txt 2>&1
+cat /sys/kernel/debug/devices_deferred > $report/waiting.txt
+sleep 35
+{ echo "after 35 s"; for path in /sys/class/regulator/*; do echo "$(cat $path/name) $(cat $path/state) users=$(cat $path/num_users)"; done; } > $report/regulators-later.txt 2>&1
+dmesg > $report/dmesg.txt
+tar -czf /tmp/report.tgz -C /tmp report
+say "the report is ready"
+
+( while :; do nc -l -p 10808 < /tmp/report.tgz; sleep 1; done ) &
+while :; do
+  if [ -c /dev/ttyGS0 ]; then getty -L -n -l /bin/sh 115200 ttyGS0 vt100; else sleep 2; fi
+done

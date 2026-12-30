@@ -59,7 +59,7 @@ The work is in five places: two panels instead of one, the lenses, the sound pat
 | Boot image v2 with a device tree | `tools/inject_boot.py`, `flatten_boot.py`, `rebase_boot.py`, `patch_dtb.py` | Not used, v4 |
 | `boot_a` is written | `flash_boot_a_*.py`, `q1_on_q2/*flash*`, `tools/q2apps/q2update.py` | Forbidden |
 | `userdata` is formatted | `q2install` in `image/src/init/init`, `steamos-install/q2install.sh` | Forbidden |
-| Picture memory at `0x9c000000` | `q2logo`, `q2charge`, `qscreen -S` | **Must never run**: they write to a fixed physical address. The 3S's is `0xbfc00000`, the Quest 3's is not known |
+| Picture memory at `0x9c000000` | `q2logo`, `q2charge`, `qscreen -S` | **Must never run**: they write to a fixed physical address. The Quest 3's is `0xbfc00000`, 111 MB (K), like the 3S's |
 | QCA6390 Wi-Fi and Bluetooth | `patches/q2-bt-*`, Bluetooth part of `init` | QCA6490, as on the 3S |
 
 ## Quest 3S against Quest 3
@@ -106,6 +106,7 @@ These patch or read Meta's programs at fixed addresses. They only fit the build 
 - **`fastboot boot` is not completely free of writes.** On the 3S its one write is clearing the active slot's "unbootable" flag (`docs/Continue-Here.md`, from the bootloader's machine code). The Quest 3's bootloader was not looked at; expect the same.
 - **`--storage copy` and `--storage run`** of `pack_ramtest.py` erase `userdata`, and `quest3s/storage.sh boot` writes the boot partition, all of it from an image that was started with `fastboot boot`. A Quest 3 image must not contain `storage.sh`, must refuse `--storage`, and must not contain `ufs_qcom.ko`.
 - **`q3s-no-mcu-flashing.patch` leaves two doors to the motion chip.** It closes the `update_firmware` file and `/dev/syncboss0`. It does not touch the driver's device file (`META_SWD_DIRECTFD`, which has a chip-erase call) or its debugfs files (`META_SWD_DEBUG`: `erase_chip`, `force_write_all`). Both are off in Meta's Quest 3 configuration. The build has to stop if either is ever on.
+- **Leaving our storage driver out is not enough.** The bootloader puts Meta's `vendor_boot` drivers into the same memory, `ufs_qcom.ko` among them, and with `CONFIG_MODVERSIONS` a stock driver can load into our kernel when its symbols match. `quest3/init` deletes the storage, charger-update and secure-processor drivers before it loads anything, and restarts if one is still there.
 - `persist` holds this headset's calibration and keys. Read only, never mounted for writing.
 
 ## Taken from Quest1-SteamOS
@@ -135,7 +136,7 @@ All of these only read. `quest3/probe.py` runs the `adb` ones together and saves
 | Are GPU, Wi-Fi and sound firmware readable without root? | `adb shell ls -lL /vendor/firmware` | GPU, Wi-Fi, sound |
 | Is the calibration readable without root? | `adb shell ls -l /persist/calibration` | Tracking |
 | Which lens sensor? | `adb shell ls -l /sys/bus/i2c/drivers/as5510 /sys/bus/i2c/drivers/ak09973` | Distance between the eyes |
-| Which panel maker, and where is the picture memory? | Not visible without root: `cmdline`, `iomem` and `fdt` in the first RAM boot's report | Display |
+| Which panel maker? | Not visible without root: `cmdline` in the first RAM boot's report | Display |
 
 ## Order of work
 
