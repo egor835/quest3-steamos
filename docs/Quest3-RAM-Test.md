@@ -31,7 +31,7 @@ What test 2 answered (measured in the owner's photos, one per lens):
 
 ## Test 5: the graphics chip
 
-Needs two more things on the PC: `quest3/firmware` (`python quest3\firmware.py` copies 9 files of Qualcomm's from the headset, never put them into the repository) and `q3sgputest.tar.gz` in `quest3/parts` (workflow `build-quest3s-gputest`: the base's Mesa, its test program `tools/q2gputest.c`, `vulkaninfo`). `image.py` says whether both are in the image.
+Needs two more things on the PC: `quest3/firmware` (`python quest3\firmware.py` copies 8 files of Qualcomm's from the headset, never put them into the repository) and `q3sgputest.tar.gz` in `quest3/parts` (workflow `build-quest3s-gputest`: the base's Mesa, its test program `tools/q2gputest.c`, `vulkaninfo`). `image.py` says whether both are in the image.
 
 After the picture is up, `init` loads `gpucc-anorak` and `msm_kgsl` and runs the base's checks: Vulkan on the Adreno 740, OpenGL through it, memory shared with the display. The result shows in the headset and is in `graphics.txt`.
 
