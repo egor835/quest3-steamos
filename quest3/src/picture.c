@@ -7,8 +7,9 @@
 #include <drm/drm_mode.h>
 #include <drm/drm_fourcc.h>
 #include "../../qscreen/qfont.h"
+#include "lens.h"
 
-enum { WIDTH = 4128, HEIGHT = 2208, EYE = WIDTH / 2, STRIPS = 4, STRIP = WIDTH / STRIPS, VIEW = 2048, LEAST = 100, MOST = 450, STEP = 5 };
+enum { WIDTH = 4128, HEIGHT = 2208, EYE = WIDTH / 2, STRIPS = 4, STRIP = WIDTH / STRIPS, VIEW = 4096, PER_TANGENT = 1412, LEAST = 0, MOST = 300, STEP = 7 };
 
 static int card;
 static uint32_t *views[2];
@@ -111,41 +112,49 @@ static void words(uint32_t *view, int middle, int top, const char *text, int sca
 					box(view, left + (i * QF_W + column) * scale, top + row * scale, left + (i * QF_W + column + 1) * scale, top + (row + 1) * scale, color);
 }
 
-static void draw(int right_eye, int tilt)
+static void draw(int right_eye)
 {
+	static unsigned char line[VIEW];
 	uint32_t *view = views[right_eye];
-	char value[] = "tilt 00.0";
-	value[5] += tilt / 100;
-	value[6] += tilt / 10 % 10;
-	value[8] += tilt % 10;
+	for (int degrees = -50; degrees <= 50; degrees += 10) {
+		int at = VIEW / 2 + (int)(PER_TANGENT * sine(degrees / 360.0f) / sine(degrees / 360.0f + 1.25f));
+		for (int i = -2; i < 2; i++)
+			line[at + i] = 1;
+	}
 	for (int y = 0; y < VIEW; y++)
 		for (int x = 0; x < VIEW; x++)
-			view[y * VIEW + x] = (x % 128) && (y % 128) ? 0x101828 : 0x283444;
+			view[y * VIEW + x] = line[x] | line[y] ? 0x4868a0 : 0x101828;
 	words(view, 0, -330, "Press volume up or down until", 2, 0xffffff);
-	words(view, 0, -250, "both lines make one straight line", 2, 0xffffff);
-	words(view, 0, 170, value, 3, 0xffe040);
-	box(view, -30, -4, 30, 4, 0xffffff);
-	box(view, -4, -30, 4, 30, 0xffffff);
-	if (right_eye)
-		box(view, 90, -4, 700, 4, 0x40ffff);
-	else
-		box(view, -700, -4, -90, 4, 0xff70ff);
-	words(view, right_eye ? 780 : -780, -48, right_eye ? "R" : "L", 3, right_eye ? 0x40ffff : 0xff70ff);
+	words(view, 0, -250, "there is only one cross", 2, 0xffffff);
+	box(view, -60, -5, 60, 5, 0xffffff);
+	box(view, -5, -60, 5, 60, 0xffffff);
+	words(view, right_eye ? 500 : -500, -48, right_eye ? "R" : "L", 3, right_eye ? 0x40ffff : 0xff70ff);
 }
 
-static void show(unsigned char *shown, uint32_t pitch, int tilt)
+static void show(unsigned char *shown, uint32_t pitch, int shift)
 {
 	static uint32_t line[EYE];
+	char value[] = "shift 000";
+	value[6] += shift / 100;
+	value[7] += shift / 10 % 10;
+	value[8] += shift % 10;
 	for (int right_eye = 0; right_eye < 2; right_eye++) {
-		draw(right_eye, tilt);
+		uint32_t *view = views[right_eye];
+		box(view, -230, 170, 230, 170 + 3 * QF_H, 0x101828);
+		words(view, 0, 170, value, 3, 0xffe040);
 		int left = right_eye ? 0 : EYE;
-		float turn = 0.5f + (right_eye ? tilt : -tilt) / 3600.0f, down = sine(turn), across = sine(turn + 0.25f);
+		float turn = 0.5f + (right_eye ? LENS_TILT : -LENS_TILT), down = sine(turn), across = sine(turn + 0.25f), aside = right_eye ? shift : -shift;
 		for (int y = 0; y < HEIGHT; y++) {
 			float dy = y - HEIGHT / 2 + 0.5f;
 			for (int x = 0; x < EYE; x++) {
-				float dx = x - EYE / 2 + 0.5f;
-				int u = (int)(dx * across + dy * down + VIEW / 2 + VIEW) - VIEW, v = (int)(dy * across - dx * down + VIEW / 2 + VIEW) - VIEW;
-				line[x] = u >= 0 && v >= 0 && u < VIEW && v < VIEW ? views[right_eye][v * VIEW + u] : 0;
+				float dx = x - EYE / 2 + 0.5f, a = (dx * across + dy * down + aside) / FOCAL_PIXELS, b = (dy * across - dx * down) / FOCAL_PIXELS, r2 = a * a + b * b;
+				line[x] = 0;
+				if (r2 > 1)
+					continue;
+				float scale = lens_scale(r2) * PER_TANGENT;
+				int u = (int)(a * scale + VIEW / 2 + VIEW) - VIEW, v = (int)(b * scale + VIEW / 2 + VIEW) - VIEW;
+				if (u >= 0 && v >= 0 && u < VIEW && v < VIEW)
+					line[x] = view[v * VIEW + u];
 			}
 			memcpy(shown + (size_t)y * pitch + left * 4, line, sizeof line);
 		}
@@ -336,8 +345,11 @@ static int start(void)
 	views[1] = os_map(-1, (size_t)VIEW * VIEW * 4, 0);
 	if (!shown || !views[0] || !views[1])
 		return stop("mapping the picture buffer", -12);
-	int tilt = 250;
-	show(shown, buffer.pitch, tilt);
+	int shift = LENS_SHIFT;
+	lens_start();
+	draw(0);
+	draw(1);
+	show(shown, buffer.pitch, shift);
 	struct drm_mode_fb_cmd2 frame = { .width = WIDTH, .height = HEIGHT, .pixel_format = DRM_FORMAT_XRGB8888, .handles = { buffer.handle }, .pitches = { buffer.pitch } };
 	if ((result = drm(DRM_IOCTL_MODE_ADDFB2, &frame)) < 0)
 		return stop("registering the picture", result);
@@ -361,10 +373,10 @@ static int start(void)
 			int change = pressed();
 			if (!change)
 				continue;
-			tilt += change;
-			tilt = tilt < LEAST ? LEAST : tilt > MOST ? MOST : tilt;
-			show(shown, buffer.pitch, tilt);
-			say("tilt %d tenths of a degree", tilt);
+			shift += change;
+			shift = shift < LEAST ? LEAST : shift > MOST ? MOST : shift;
+			show(shown, buffer.pitch, shift);
+			say("shift %d", shift);
 		}
 		return 0;
 	}

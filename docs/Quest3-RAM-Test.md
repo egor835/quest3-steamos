@@ -8,7 +8,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | --- | --- |
 | 1, 2026-12-30 16:49, kernel run 52842886503 | **Works.** Blue, then green. 150 drivers loaded after 1.7 s, USB after 2.7 s, report received |
 | 2, 2026-12-30 16:56, a picture | **Works.** Sharp in both lenses, 90 pictures a second (3225 in 35.8 s), no underrun |
-| 3, the tilt of the panels | Not run yet |
+| 3, 2026-12-30 17:05, the tilt of the panels | **21.0 degrees**, set by the wearer. The picture was double: it was centred on the panels, not on the lenses |
+| 4, lens correction and shift | Not run yet |
 
 What test 1 answered:
 
@@ -26,6 +27,22 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - The tilt itself cannot be read from the photos: the camera was held at an angle, once 37 and once 28 degrees come out
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
+
+## Test 4: the lenses
+
+`quest3/src/lens.h` has Meta's numbers, read from `/system/etc/xrs-hmdconfig.capnp.bin` of this headset (`probe.py` saves it as `lenses.bin`):
+
+| Number | Value | Byte in the file |
+| --- | --- | --- |
+| Metres on the panel per tangent, in the middle | 0.0301937 | 100 |
+| Curve, 11 values for squared radius 0 to 1 | 1.0 to 2.3636 | 568 to 608 |
+| Panel, width and height | 43.0344 x 46.0368 mm, so 20.85 um a pixel | 264, 268 |
+| Middle of the panel, from the lens, left eye (right eye: the other sign) | -3.068 mm, 147 pixels towards the ear | 252 |
+| Field of view, left eye | up 44, down 55, out 54, in 40 degrees | 224 to 236 |
+
+How the shift was checked: with it and the tilt of 21 degrees, the panel's edge on the nose's side lies at 40 to 41 degrees, as Meta states. Without it at 49. The file has no tilt in it, so whether the shift runs level or along the tilted panel is open. That moves both eyes' pictures up or down together by 2 degrees at most, so it cannot cause double vision. Level is used, because then the panels reach further down than up, as Meta's numbers do.
+
+The picture has a grid with a line every 10 degrees. Seen through the lenses the lines have to be straight, and there has to be one cross. The volume buttons move the shift by 7 pixels.
 
 ## Test 3: the tilt
 
