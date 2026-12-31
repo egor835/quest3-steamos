@@ -85,3 +85,7 @@ for what in sys.argv[2:]:
             here = text[1] + 4 * k
             if word & 0xFFC00000 in (0xF9000000, 0xF9400000) and (word >> 10 & 0xFFF) * 8 == int(rest, 16):
                 print(f"{here:x} {'load' if word & 0x400000 else 'store'} x{word & 31} at x{word >> 5 & 31}+{rest}")
+            if word & 0xFFC00000 in (0xB9000000, 0xB9400000) and (word >> 10 & 0xFFF) * 4 == int(rest, 16):
+                print(f"{here:x} {'load' if word & 0x400000 else 'store'} w{word & 31} at x{word >> 5 & 31}+{rest}")
+            if word & 0xFFC00000 in (0x39000000, 0x39400000) and (word >> 10 & 0xFFF) == int(rest, 16):
+                print(f"{here:x} {'load' if word & 0x400000 else 'store'} byte w{word & 31} at x{word >> 5 & 31}+{rest}")
