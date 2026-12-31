@@ -15,7 +15,8 @@ Updated 2026-12-30.
 | Mouse and keyboard through the PC | Works (test 7) |
 | Wi-Fi, Steam on the desktop | Works (test 8) |
 | Sound from the speakers | Works, at most 10 % loud on purpose (test 18). Headphone socket and microphones not started |
-| Bluetooth, charging | Not started |
+| Bluetooth, charging current | Written, not run yet (test 19) |
+| Installer for Windows | Starts and downloads, not tried with a headset yet (test 19) |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
 | Head tracking, tracking cameras | Works (test 17) |
 | Controllers, lasers | Work (test 18) |
@@ -24,7 +25,11 @@ Updated 2026-12-30.
 
 The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
 
-## Build and start, from RAM
+## With the installer
+
+`python quest3\installer.py` (needs `python -m pip install pillow zstandard`), or `Quest3-SteamOS.exe` from the workflow `build-quest3-installer`. It does the steps below by itself, shows what is missing, and starts SteamOS from memory after a question. It cannot write to the headset.
+
+## Build and start by hand, from RAM
 
 | Step | Command |
 | --- | --- |
@@ -53,6 +58,8 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | No Steam | `q3s-steam` in `kernel.log` |
 | The picture does not follow the head | `quest3-tracking` in `kernel.log`. Off: `touch /var/lib/quest3/notracking` in SteamOS |
 | The world moves when the head turns | `vr ahead`, see tests 16 and 17 |
+| No Bluetooth | `quest3-bluetooth` in `kernel.log`. Off: `touch /var/lib/quest3/nobluetooth` in SteamOS |
+| The battery drains fast | `quest3-power` in `kernel.log` |
 | No sound | `quest3-sound` in `kernel.log`. Off: `touch /var/lib/quest3/nosound` in SteamOS |
 | No SteamVR | `q3s-vr` in `kernel.log`, and the part after `quest3-status: == vrserver` |
 | It restarts by itself | After 2 hours on purpose, or the cable or the PC was gone for 90 seconds |

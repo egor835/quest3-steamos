@@ -37,10 +37,11 @@ The Quest 3 starts everything from memory: the bootloader loads one image into R
 | Head tracking | Works, with Meta's own tracker |
 | Touch controllers | Work |
 | Sound | Works through the speakers, quiet on purpose |
-| Charging, battery saving, Bluetooth, microphones, passthrough | Not yet. The battery runs down while SteamOS runs |
+| Bluetooth, faster charging | Written, not tested yet. A PC cannot give as much power as SteamVR takes |
+| Headphone socket, microphones, passthrough | Not yet |
 | Installing on the headset | Not possible, on purpose |
 
-How to start it: [docs/Quest3-Status.md](docs/Quest3-Status.md). What each test showed: [docs/Quest3-RAM-Test.md](docs/Quest3-RAM-Test.md). How it differs from the Quest 3S: [docs/Quest3-Gap.md](docs/Quest3-Gap.md).
+**Starting it:** `python quest3\installer.py` on Windows opens a window that downloads and copies what is needed and then starts SteamOS from memory. It never writes to the headset. By hand, and what to do when it fails: [docs/Quest3-Status.md](docs/Quest3-Status.md). What each test showed: [docs/Quest3-RAM-Test.md](docs/Quest3-RAM-Test.md). How it differs from the Quest 3S: [docs/Quest3-Gap.md](docs/Quest3-Gap.md).
 
 ## What this project adds
 
@@ -177,7 +178,7 @@ No code? Trying a build on your headset and writing what happened in its pull re
 - The Linux kernel's [drm/msm](https://gitlab.freedesktop.org/drm/msm) GPU driver (GPL-2.0), the base of `kernel/q2msm`.
 - [Mesa](https://mesa3d.org) (Turnip, freedreno and zink; MIT), built for the boot image.
 - cabextract and libmspack (LGPL-2.1), musl libc (MIT), fuse-overlayfs (GPL-3.0), shipped as prebuilt binaries.
-- nicolas-riera's [Quest1-SteamOS](https://github.com/nicolas-riera/Quest1-SteamOS) (MIT): the Vulkan layer's render pass merge (`image/src/layer/q2rpmerge.c.inc`) is adapted from its `quest1_rpmerge.c`.
+- nicolas-riera's [Quest1-SteamOS](https://github.com/nicolas-riera/Quest1-SteamOS) (MIT): the Vulkan layer's render pass merge (`image/src/layer/q2rpmerge.c.inc`) is adapted from its `quest1_rpmerge.c`, and the Quest 3 installer reads Valve's update bundle with code from its installer (`quest3/bundle.py`).
 
 SteamOS, SteamVR, Steam and Meta's tracking software belong to Valve and Meta. **None of them are in this repository.** SteamOS is downloaded from Valve's servers, and the tracking software is read from the headset's own partitions.
 

@@ -39,6 +39,16 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 19: charging, Bluetooth, the installer
+
+Not run yet.
+
+**Charging.** The log of test 18 says "Charging" while the battery lost 1 % a minute at 2.5 to 2.9 A, so the charger's driver works, and the PC's port gives less than SteamVR takes. On the Quest 3S the charger starts at 100 mA. `quest3/steamos-power` raises that to what USB allows a device on a PC: 500 mA, or 900 mA on a fast (USB 3) link. It only does so when the charger sees a normal PC port. At 3 % it stops SteamOS the way `off` does, so that the headset does not go dark in the middle of writing.
+
+**Bluetooth.** `quest3/steamos-bluetooth` starts the chip's second half once Wi-Fi is connected, as on the 3S. When the chip hangs, Meta's driver collects its memory and hands it to `&hu->serdev->dev`. Here the chip hangs on a serial line without a `serdev`, so that address is nothing and the kernel stops (`qca_controller_memdump` in `drivers/bluetooth/hci_qca.c`). The script ends the link at the first sign of a hang, seconds before that point. `patches/q3s-bluetooth-memory-dump.patch` repairs it in the next kernel.
+
+**The installer** (`quest3/installer.py`, as one program: workflow `build-quest3-installer`). Idea and the reader for Valve's update bundle are from nicolas-riera's [Quest1-SteamOS](https://github.com/nicolas-riera/Quest1-SteamOS) (MIT, `quest3/licences`). Theirs installs on the headset. This one gets the Android tools, the kernel, SteamOS from Valve's server and the files from the headset, builds the image and starts it from memory. It has no command that writes to the headset, and a test makes sure of that. On a clean Windows machine of GitHub it starts, and Valve's server gives the pieces it asks for. The whole way, with a headset, has not been tried.
+
 ## Test 18: lasers and sound
 
 **Result: all three work.** The test tone was heard on the desktop, Steam and SteamVR have sound, and the lasers point where the controllers aim, with `vr aim` at 0. From the log: the audio processor ran 6 s after its drivers were started, the sound card was there at once, SteamVR took all seven points of both controllers, and there were no graphics memory errors. No buffer was refused in the 18 s of sound that were counted. Ten of the amplifiers' settings were refused: eight only because `tinymix` wants 1 and 0 instead of On and Off (corrected, not run yet), two because it does not know the value `-6dBFS`.
