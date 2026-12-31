@@ -86,6 +86,10 @@ class ImageTest(unittest.TestCase):
         self.assertNotIn("msm_kgsl.ko", order)
         self.assertIn("lib/modules/msm_kgsl.ko", files)
 
+    def test_the_programs_need_nothing_that_steamos_lacks(self):
+        for name in ("driver_q2hmd.so", "libq2vrdisplay.so", "libq3sdirect.so"):
+            self.assertNotIn(b"__aarch64_", (image.HERE / "prebuilt" / name).read_bytes(), name)
+
     def test_desktop(self):
         firmware = self.folder / "firmware"
         firmware.mkdir()

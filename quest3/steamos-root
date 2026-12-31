@@ -24,6 +24,7 @@ cp /lib/modules/*.ko /lib/modules/quest3.wifi $NR/opt/quest3/modules/
 cp /etc/quest3-wifi $NR/opt/quest3/wifi
 cp /etc/quest3-wifi-choose $NR/usr/bin/wifi
 cp /etc/quest3-vr $NR/usr/bin/vr
+rm -f $NR/var/lib/q3s/vrlevel2
 printf '[Unit]\nDescription=Quest 3: Wi-Fi, then Steam\nAfter=NetworkManager.service\nWants=NetworkManager.service\n\n[Service]\nExecStart=/opt/quest3/wifi\n' > $W/quest3-wifi.service
 ln -sf ../quest3-wifi.service $W/multi-user.target.wants/
 cp /etc/quest3-status $NR/opt/quest3/status

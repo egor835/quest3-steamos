@@ -44,7 +44,7 @@ jobs:
           mkdir /tmp/layer
           clang --target=aarch64-linux-gnu -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so.6 -o /tmp/layer/libc.so.6 libcstub.c
           clang --target=aarch64-linux-gnu -O2 -fPIC -shared -nostdlib -ffreestanding -fno-stack-protector -fvisibility=hidden -I/tmp/vkh/include -fuse-ld=lld \
-            -Wl,-soname,libq2vrdisplay.so -o ../../../quest3/prebuilt/libq2vrdisplay.so q2vrdisplay.c /tmp/layer/libc.so.6
+            -mno-outline-atomics -Wl,-z,defs -Wl,-soname,libq2vrdisplay.so -o ../../../quest3/prebuilt/libq2vrdisplay.so q2vrdisplay.c /tmp/layer/libc.so.6
       - name: Rebuilding the VR display leaves nothing behind
         run: |
           sed 's/5760 15828480/13056 22769664/; s/1440/3264/g; s/2748/1744/g' tools/test_layer_leak.c > tools/quest3_leak.c
