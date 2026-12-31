@@ -87,14 +87,21 @@ desk() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/steamos 
     sleep 1
   done
   desk pactl set-default-sink quest3_speakers | lines
+  desk pactl set-default-source quest3_microphone | lines
   [ -e $own/volume.1 ] || { desk pactl set-sink-volume quest3_speakers 100% | lines; touch $own/volume.1; }
   desk pactl set-sink-mute quest3_speakers 0 | lines
   say "SteamOS plays to $(desk pactl get-default-sink), $(desk pactl get-sink-volume quest3_speakers | grep -o '[0-9]*%' | head -n 1)"
 ) &
 (
   sleep 30
-  other=
+  other= listened=0
   while sleep 3; do
+    listens=$(desk pactl list short source-outputs | grep -c .)
+    if [ "$listens" != "$listened" ]; then
+      listened=$listens
+      say "$listens programs listen to a microphone"
+      { desk pactl list short sources; desk pactl list short source-outputs; desk pactl list short sink-inputs; desk pw-top -b -n 2 | tail -n 25; } | lines
+    fi
     found=$(desk pactl list short sinks | cut -f2 | grep -m 1 '^bluez_output')
     [ "$found" != "$other" ] || continue
     other=$found

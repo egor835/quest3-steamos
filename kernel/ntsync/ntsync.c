@@ -24,6 +24,7 @@
 #include <linux/sched/signal.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
+#include <linux/version.h>
 #include "ntsync.h"
 
 #ifndef lockdep_assert
@@ -35,10 +36,12 @@
 #define LOCK_STATE_NOT_HELD	0
 #endif
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0)
 static long compat_ptr_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
 	return file->f_op->unlocked_ioctl(file, cmd, (unsigned long)compat_ptr(arg));
 }
+#endif
 
 #define NTSYNC_NAME	"ntsync"
 
@@ -862,10 +865,16 @@ static int ntsync_sleep(ktime_t *expires, clockid_t clock)
 		schedule();
 		return -EINTR;
 	}
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0)
 	hrtimer_init_on_stack(&t.timer, clock, HRTIMER_MODE_ABS);
 	hrtimer_set_expires(&t.timer, *expires);
 	hrtimer_init_sleeper(&t, current);
 	hrtimer_start_expires(&t.timer, HRTIMER_MODE_ABS);
+#else
+	hrtimer_init_sleeper_on_stack(&t, clock, HRTIMER_MODE_ABS);
+	hrtimer_set_expires(&t.timer, *expires);
+	hrtimer_sleeper_start_expires(&t, HRTIMER_MODE_ABS);
+#endif
 	if (likely(t.task))
 		schedule();
 	hrtimer_cancel(&t.timer);

@@ -34,6 +34,15 @@ pictures() {
     shown[$file]=$size
   done
 }
+bindings() {
+  local file=/var/log/q3s/vrlogs/vrserver.txt words='\[Input\].*(steam\.app\.|[Bb]inding.*(error|fail|remap|convert)|compatib)|(steam\.app\.).*([Bb]inding|config)' size
+  size=$(grep -a -c -E "$words" "$file" 2>/dev/null) || return
+  [ "${shown[$file]:-0}" != "$size" ] || return
+  [ "$size" -gt "${shown[$file]:-0}" ] || shown[$file]=0
+  say "== controller settings of games"
+  grep -a -E "$words" "$file" | tail -n +$((${shown[$file]:-0} + 1)) | tail -n 40 | lines
+  shown[$file]=$size
+}
 declare -A ticks work
 clocks() {
   local policy name all=0 sum=0 speed time text=
@@ -94,7 +103,7 @@ for ((round = 0; ; round++)); do
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
-  [ $((round % 5)) -ne 4 ] || { games ""; pictures; }
+  [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; }
   [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)

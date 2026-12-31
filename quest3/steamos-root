@@ -52,7 +52,12 @@ printf '[Unit]\nDescription=Quest 3: audio processor and speakers\nAfter=quest3-
 ln -sf ../quest3-sound.service $W/multi-user.target.wants/
 mkdir -p $NR/etc/pipewire/pipewire-pulse.conf.d
 [ -p /run/q3s-sound ] || mkfifo -m 666 /run/q3s-sound
-printf 'pulse.cmd = [ { cmd = "load-module" args = "module-pipe-sink file=/run/q3s-sound sink_name=quest3_speakers format=s16le rate=48000 channels=2 sink_properties=device.description=Quest3-speakers" flags = [ ] } ]\n' > $NR/etc/pipewire/pipewire-pulse.conf.d/q3s.conf
+cat > $NR/etc/pipewire/pipewire-pulse.conf.d/q3s.conf <<'CONF'
+pulse.cmd = [
+  { cmd = "load-module" args = "module-pipe-sink file=/run/q3s-sound sink_name=quest3_speakers format=s16le rate=48000 channels=2 use_system_clock_for_timing=yes sink_properties='device.description=Quest3-speakers node.group=pipewire.dummy'" flags = [ ] }
+  { cmd = "load-module" args = "module-null-sink sink_name=quest3_microphone media.class=Audio/Source/Virtual rate=48000 channels=1 channel_map=mono sink_properties='device.description=Quest3-microphone-silent node.group=pipewire.dummy'" flags = [ ] }
+]
+CONF
 for name in bluetooth power; do
   cp /etc/quest3-$name $NR/opt/quest3/$name
   printf '[Unit]\nDescription=Quest 3: %s\nAfter=basic.target\n\n[Service]\nExecStart=/opt/quest3/%s\n' $name $name > $W/quest3-$name.service
@@ -65,6 +70,18 @@ for folder in $NR/etc $NR/var/lib/overlays/etc/upper; do
   grep -q '^AlwaysPairable = true' $folder/bluetooth/main.conf || sed -i -e '/^#* *AlwaysPairable *=/d' -e 's/^\[General\]$/[General]\nAlwaysPairable = true/' $folder/bluetooth/main.conf
 done
 mkdir -p $NR/etc/wireplumber/wireplumber.conf.d $NR/etc/udev/rules.d
+cat > $NR/etc/wireplumber/wireplumber.conf.d/50-quest3-sound.conf <<'CONF'
+monitor.alsa.rules = [
+  {
+    matches = [
+      { device.name = "~.*spf_core.*" }
+      { api.alsa.card.name = "~anorak.*" }
+      { alsa.card_name = "~anorak.*" }
+    ]
+    actions = { update-props = { device.disabled = true } }
+  }
+]
+CONF
 printf 'wireplumber.profiles = {\n  main = { monitor.bluez.seat-monitoring = disabled }\n}\n' > $NR/etc/wireplumber/wireplumber.conf.d/50-quest3-bluetooth.conf
 printf '%s\n' 'SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="?*", GROUP="input", MODE="0660"' 'SUBSYSTEM=="hidraw", KERNELS=="*:054C:*|*:057E:*|*:28DE:*|*:2DC8:*|*:045E:*", GROUP="input", MODE="0660"' > $NR/etc/udev/rules.d/99-quest3-gamepads.rules
 cp /etc/quest3-status $NR/opt/quest3/status
