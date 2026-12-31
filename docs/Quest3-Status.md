@@ -15,8 +15,8 @@ Updated 2026-12-30.
 | Mouse and keyboard through the PC | Works (test 7) |
 | Wi-Fi, Steam on the desktop | Works (test 8) |
 | Bluetooth, sound, charging | Not started |
-| SteamVR's picture, without head tracking | Built, not run on the headset yet (test 9) |
-| Head and controller tracking, cameras | Not started |
+| SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
+| Head and controller tracking, cameras | Started: `quest3/tracking.py` copies Meta's tracking programs, their libraries and this headset's calibration to the PC. It only reads. Next: fit the base's helpers to this Quest OS build |
 | SteamOS on the headset's own storage | Not planned before everything above works |
 
 The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
