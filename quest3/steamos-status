@@ -9,6 +9,20 @@ heat() {
   part=$(for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | grep -v '^ ' | sort -n | tail -n 1)
   say "hottest: $part, fan: ${fan:-?} rpm, battery: $(cat /sys/class/power_supply/bq27z561-0/capacity 2>/dev/null) %, $(cat /sys/class/power_supply/bq27z561-0/current_now 2>/dev/null) uA, SteamVR: $(cat /tmp/q3svr/state 2>/dev/null), graphics memory errors: $(dmesg | grep -c 'GPU PAGE FAULT'), drawn ahead: $(cat /var/lib/q3s/aheadms 2>/dev/null || cat /var/lib/q3s/photonms) ms"
 }
+declare -A ticks work
+clocks() {
+  local policy name all=0 sum=0 speed time text=
+  for policy in /sys/devices/system/cpu/cpufreq/policy*; do
+    [ -r "$policy/stats/time_in_state" ] || continue
+    name=${policy##*policy} all=0 sum=0
+    while read -r speed time; do
+      all=$((all + time)) sum=$((sum + speed / 1000 * time))
+    done < "$policy/stats/time_in_state"
+    [ $((all - ${ticks[$name]:-0})) -le 0 ] || text="$text cpu$name $(((sum - ${work[$name]:-0}) / (all - ${ticks[$name]:-0}))) of $(($(cat $policy/cpuinfo_max_freq) / 1000)) MHz ($(cat $policy/scaling_governor)),"
+    ticks[$name]=$all work[$name]=$sum
+  done
+  say "average speed:${text%,}"
+}
 steamvr() {
   local logs=/var/log/q3s/vrlogs file
   for file in vrserver vrcompositor vrserver-stdout vrcompositor-stdout; do
@@ -51,7 +65,7 @@ for ((round = 0; ; round++)); do
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
-  [ $((round % 20)) -ne 19 ] || heat
+  [ $((round % 20)) -ne 19 ] || { heat; clocks; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)
       vr=$((vr + 1))

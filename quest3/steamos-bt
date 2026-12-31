@@ -1,9 +1,9 @@
 #!/bin/bash
 known() { bluetoothctl devices 2>/dev/null | sed -n 's/^Device //p'; }
-state() { bluetoothctl info "$1" 2>/dev/null | grep -q "$2: yes"; }
+state() { bluetoothctl info "$1" 2>/dev/null < /dev/null | grep -q "$2: yes"; }
 paired() {
   known | while read -r address name; do
-    bluetoothctl info "$address" 2>/dev/null | grep -q -E '(Paired|Bonded|Trusted): yes' && echo "$address $name"
+    bluetoothctl info "$address" 2>/dev/null < /dev/null | grep -q -E '(Paired|Bonded|Trusted): yes' && echo "$address $name"
   done
 }
 if ! timeout 5 bluetoothctl show 2>/dev/null | grep -q '^Controller'; then
@@ -41,6 +41,7 @@ nameless='^[0-9A-F:]{17} ([0-9A-F]{2}-){5}[0-9A-F]{2}$'
 while :; do
   if [ "${1:-pair}" = forget ]; then
     list=$(paired)
+    echo "quest3-bluetooth: bt forget sees $(known | grep -c .) devices, $(grep -c . <<< "$list") of them paired" > /dev/kmsg
     [ -n "$list" ] || { echo "Nothing is paired."; exit 0; }
   else
     echo "Switch the device to pairing now. Looking for 15 seconds ..."
@@ -48,7 +49,7 @@ while :; do
     sleep 15
     every=$(known)
     list=$(grep -v -E "$nameless" <<< "$every" | while read -r address name; do
-      kind=$(bluetoothctl info "$address" 2>/dev/null)
+      kind=$(bluetoothctl info "$address" 2>/dev/null < /dev/null)
       grep -q 'Class:' <<< "$kind" && order=0 || order=1
       grep -q "$address (public)" <<< "$kind" || order=$((order + 2))
       echo "$order $address $name"

@@ -41,6 +41,7 @@ case "$1" in
     [ $# -eq 1 ] || { echo "Invalid argument $2"; exit 1; }
     printf 'Device AA:BB:CC:DD:EE:01 AA-BB-CC-DD-EE-01\\nDevice 7B:BB:CC:DD:EE:09 My Pad\\nDevice AA:BB:CC:DD:EE:02 My Pad\\nDevice AA:BB:CC:DD:EE:03 Head Phones 2\\n' ;;
   info)
+    cat > /dev/null
     case "$2" in 7B*) echo "Device $2 (random)" ;; *) echo "Device $2 (public)"; printf '\\tClass: 0x00240404\\n' ;; esac
     [ "$2" = AA:BB:CC:DD:EE:02 ] || exit 0
     [ ! -e "$HOME/paired" ] || printf '\\tPaired: yes\\n'

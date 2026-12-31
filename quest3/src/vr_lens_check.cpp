@@ -14,6 +14,15 @@ int main()
 	set_ipdpos(2);
 	lens_start();
 	Q2Display display;
+	DistortionCoordinates_t plain = display.ComputeDistortion(Eye_Left, 0.2f, 0.3f);
+	FRINGE[0] = -5;
+	FRINGE[2] = 10;
+	DistortionCoordinates_t moved = display.ComputeDistortion(Eye_Left, 0.2f, 0.3f);
+	FRINGE[0] = FRINGE[2] = 0;
+	float middle = T_OUT / (T_OUT + T_IN), far = plain.rfGreen[0] - middle;
+	float red = (moved.rfRed[0] - middle) / far - 0.995f, blue = (moved.rfBlue[0] - middle) / far - 1.01f;
+	bool colours = plain.rfRed[0] == plain.rfGreen[0] && plain.rfBlue[1] == plain.rfGreen[1] && moved.rfGreen[0] == plain.rfGreen[0] && red * red < 1e-8f && blue * blue < 1e-8f;
+	printf("colours %s\n", colours ? "right" : "wrong");
 	double worst = 0, seen[2][4] = {};
 	for (int right_eye = 0; right_eye < 2; right_eye++) {
 		EVREye eye = right_eye ? Eye_Right : Eye_Left;
@@ -43,5 +52,5 @@ int main()
 		printf("panel reaches %.4f %.4f %.4f %.4f\n", seen[right_eye][0], seen[right_eye][1], seen[right_eye][2], seen[right_eye][3]);
 	}
 	printf("largest difference squared %.9f\n", worst);
-	return worst > 1e-8;
+	return worst > 1e-8 || !colours;
 }

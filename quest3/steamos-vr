@@ -25,6 +25,18 @@ case "${1:-start}" in
     [[ ${2:-} =~ ^([0-9]|[1-8][0-9]|90)$ ]] || { echo "SteamVR draws $now ms ahead. 'vr ahead 26' is the calculated value, a change works at once."; exit 1; }
     echo "$2" | sudo tee /var/lib/q3s/aheadms > /dev/null && echo "$2 ms ahead, was $now ms."
     ;;
+  red | blue)
+    now=$(cat /var/lib/q3s/fringe$1 2>/dev/null || echo 0)
+    [[ ${2:-} =~ ^-?([0-9]|[1-3][0-9]|40)$ ]] || { echo "$1 is at $now tenths of a percent. Raise it when $1 sticks out away from the middle, lower it when $1 sticks out towards the middle. 'vr $1 0' is off."; exit 1; }
+    echo "$2" | sudo tee /var/lib/q3s/fringe$1 > /dev/null && echo "$1 $2, was $now."
+    ;;
+  speed)
+    case "${2:-}" in
+      full) sudo touch /var/lib/quest3/fullspeed && echo "The processor stays at full speed, from the next 10 seconds on." ;;
+      auto) sudo rm -f /var/lib/quest3/fullspeed && echo "The processor runs as fast as needed, from the next 10 seconds on." ;;
+      *) echo "vr speed auto|full, now $([ -e /var/lib/quest3/fullspeed ] && echo full || echo auto)"; exit 1 ;;
+    esac
+    ;;
   center)
     sudo touch /run/q2metarecenter && echo "Straight ahead is where you look now."
     ;;
@@ -42,7 +54,7 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
     ;;
   *)
-    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0"
+    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto"
     exit 1
     ;;
 esac

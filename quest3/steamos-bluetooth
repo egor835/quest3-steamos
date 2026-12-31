@@ -16,9 +16,12 @@ kept() {
   say "$number devices are kept from before"
 }
 steps() {
+  local count=0 step
   grep --line-buffered -E '^[<>@] |^ +(LE (Enhanced )?Connection Complete|Status: [^S]|Reason: )' |
-    grep --line-buffered -v -E 'ACL Data|SCO Data|Number of Completed|Command Complete|Advertising|Device Found|Inquiry|LE Meta|Sniff|Mode Change' |
-    head -n 1500 | while read -r step; do say "step ${step:0:90}"; done
+    grep --line-buffered -v -E 'RAW (Open|Close)|Command Status|Class Of Device|Write (Class|Extended)|ACL Data|SCO Data|Number of Completed|Command Complete|Advertising|Device Found|Inquiry|LE Meta|Sniff|Mode Change' |
+    while read -r step; do
+      [ $((count += 1)) -gt 1500 ] || say "step ${step:0:90}"
+    done
 }
 [ ! -e $own/nobluetooth ] || { say "switched off by $own/nobluetooth"; exit 0; }
 [ -s $folder/hpbtfw21.tlv ] && [ -s $folder/hpnv21.bin ] || { say "no files, python quest3\\firmware.py copies them"; exit 0; }

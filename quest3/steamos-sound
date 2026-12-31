@@ -80,7 +80,7 @@ say "amplifiers are set, $wrong settings refused"
 ( in_android /vendor/bin/q3stone 1 0.05 ) 2>&1 | tail -n 12 | lines
 say "that was the test tone"
 
-desk() { runuser -u steamos -- env XDG_RUNTIME_DIR=/run/user/1000 "$@" 2>&1; }
+desk() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/steamos XDG_RUNTIME_DIR=/run/user/1000 "$@" 2>&1; }
 (
   for ((second = 0; second < 180; second++)); do
     desk pactl list short sinks | grep -q quest3_speakers && break

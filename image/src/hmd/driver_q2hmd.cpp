@@ -127,12 +127,30 @@ static void meta_distort(int eye, float cx, float cy, float uv[3][2])
 static bool Q3 = false;
 static const float LA3[11] = {1.0f,1.048f,1.1061f,1.1757f,1.2621f,1.3728f,1.5371f,1.7883f,2.0173f,2.2049f,2.3636f};
 static const float EW3 = 2064.0f, EH3 = 2208.0f, FOCAL3 = 0.0301937f / (0.0430344f / 2064.0f), SHIFT3 = 147.0f, SIN21 = 0.35836795f, COS21 = 0.93358043f;
+static int FRINGE[3] = { 0, 0, 0 };
+static int tenths(const char *file)
+{
+	int fd = open(file, 0), v = 0;
+	if (fd < 0) return 0;
+	char b[8] = { 0 };
+	if (read(fd, b, 7) > 0) { int i = b[0] == '-'; while (b[i] >= '0' && b[i] <= '9') v = v * 10 + (b[i++] - '0'); if (b[0] == '-') v = -v; }
+	close(fd);
+	return v > 40 ? 40 : v < -40 ? -40 : v;
+}
+static bool fringe_read()
+{
+	int red = tenths("/var/lib/q2/fringered"), blue = tenths("/var/lib/q2/fringeblue");
+	if (red == FRINGE[0] && blue == FRINGE[2]) return false;
+	FRINGE[0] = red; FRINGE[2] = blue;
+	Log("q2hmd: lens colours: red %d, blue %d tenths of a percent\n", red, blue);
+	return true;
+}
 static void quest3(int eye, float u, float v, float uv[3][2])
 {
 	float dx = (u - 0.5f) * EW3, dy = (v - 0.5f) * EH3, down = eye ? -SIN21 : SIN21, across = -COS21;
 	float x = (dx * across + dy * down + (eye ? SHIFT3 : -SHIFT3)) / FOCAL3, y = (dy * across - dx * down) / FOCAL3;
 	float s = cr10(x * x + y * y, LA3), l = eye == 0 ? -T_OUT : -T_IN, r = eye == 0 ? T_IN : T_OUT;
-	for (int c = 0; c < 3; c++) { uv[c][0] = (x * s - l) / (r - l); uv[c][1] = (y * s + T_UP) / (T_UP + T_DN); }
+	for (int c = 0; c < 3; c++) { float k = s * (1.0f + FRINGE[c] * 0.001f); uv[c][0] = (x * k - l) / (r - l); uv[c][1] = (y * k + T_UP) / (T_UP + T_DN); }
 }
 static int OLDLENS = 0;
 
@@ -1691,6 +1709,7 @@ public:
 		}
 		Log("q2hmd: lens model %s, IPD slider position %d: FOV inner %.3f outer %.3f up %.3f down %.3f (tan), lens %.1f mm in\n",
 		    OLDLENS ? "old" : Q3 ? "Meta Quest 3" : "Meta Quest 2", IPDPOS, T_IN, T_OUT, T_UP, T_DN, LENS_IN * 1000);
+		if (Q3) fringe_read();
 		Log("q2hmd: Init (host %p props %p)\n", (void *)g_host, (void *)g_props);
 		hmd = new Q2Hmd();
 		bool ok = g_host->TrackedDeviceAdded("Q2HMD-0001", TrackedDeviceClass_HMD, hmd);
@@ -1710,7 +1729,7 @@ public:
 #if Q2HMD_EXPERIMENTAL_ROOM_CALIBRATION
 		if (frames % 10 == 0 && hmd) hmd->RoomPoll();
 #endif
-		if (frames % 30 == 0 && hmd) { hmd->PollIpd(); hmd->PollHz(); hmd->PollPage(); pred_poll(); vel_poll(); ahead_poll(); if (Q3) for (int h = 0; h < 2; h++) if (g_ctldev[h] && g_ctldev[h]->npoints) g_ctldev[h]->Points(); }
+		if (frames % 30 == 0 && hmd) { hmd->PollIpd(); hmd->PollHz(); hmd->PollPage(); pred_poll(); vel_poll(); ahead_poll(); if (Q3 && hmd->id != k_unTrackedDeviceIndexInvalid && fringe_read()) { VREvent_Data_t none = {}; g_host->VendorSpecificEvent(hmd->id, VREvent_LensDistortionChanged, none, 0); } if (Q3) for (int h = 0; h < 2; h++) if (g_ctldev[h] && g_ctldev[h]->npoints) g_ctldev[h]->Points(); }
 		if (frames % 90 == 0 && hmd) hmd->PollWorn();
 		// q2vrtest touches /dev/shm/q2ctl-go once vrserver has answered Steam's SetActionManifestPath (fallback: ~90 s)
 		bool go = false;

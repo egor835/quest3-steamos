@@ -39,7 +39,26 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 25: the processor's speed, and coloured edges
+
+**Speed.** The bootloader starts the kernel with `cpufreq.default_governor=performance` (Kernel command line in `kernel.log`), so all cores ran at their highest speed all the time. The base changes that in `quest3s/hardware.sh`, which the Quest 3's image leaves out. `quest3/steamos-power` now does it: `schedutil`, and at least 40 % of the highest speed while SteamVR runs, a chosen value against late pictures. `vr speed full` goes back for comparing. `average speed` in `kernel.log` says every minute how fast the cores really ran.
+
+To compare with, in SteamVR before the change: 73 to 83 degrees, fan 4400 to 5000 rpm, 1.7 to 2.2 A out of the battery, 900 pictures in 10 s. Meta's device tree raises the fan at 60, 75, 80 and 85 degrees and slows the cores at 110.
+
+**Colours.** `xrs-hmdconfig.capnp.bin` has no colour numbers: all its fields are the names, the panel, the field of view, five refresh rates, the curve, its inverse and three picture sizes. So red and blue are set by eye, in tenths of a percent of green's size, 0 at the start:
+
+| Colour that sticks out away from the middle | Key | Command |
+| --- | --- | --- |
+| Red | Ctrl+Alt+Right (back: Left) | `vr red 5` |
+| Blue | Ctrl+Alt+Page Up (back: Page Down) | `vr blue 5` |
+
+The driver sends SteamVR `LensDistortionChanged`. Whether SteamVR then redraws at once has to be seen, otherwise the numbers count from its next start.
+
+The check for a Bluetooth sound output every 3 s no longer opens a login session each time.
+
 ## Test 24: what happens when known headphones connect
+
+**Result.** No stop. The key was stored, the headphones connected 0.5 s after the request, the sound followed 2 s later, no error in the kernel. The stop of test 23 did not come back, its cause stays unknown. `bt forget` said that nothing was paired. Whether they had been removed in SteamVR before is not known, `bt forget` now logs how many devices it sees. SteamVR's own Bluetooth page did everything that was asked of it.
 
 In test 23 SteamOS stopped when headphones from an earlier start were clicked in SteamVR. The log ends without an error 442 s after the start, so the cause is not known. `bt` had said that nothing was paired, SteamVR that they were.
 
