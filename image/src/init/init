@@ -1868,6 +1868,7 @@ while [ \$k -lt 30 ]; do
   # its overlay Vulkan setup and Steam quit (desk-186/187: every ~15 s).  So Steam gets the layer too while VR runs.
   LAY=""; [ -n "\$VRA" ] && [ ! -e /var/lib/q2/nosteamlayer ] && LAY="Q2VR_LAYER=1 Q2VR_LOGDIR=1 Q2VR_STATUS=0 Q2VR_EXTTRACE=\$( [ -e /var/lib/q2/exttrace ] && echo 1 || echo 0 ) Q2VR_EXTLINEAR=\$( [ -e /var/lib/q2/extlinear ] && echo 1 || echo 0 )"
   # desk-439: a game's eye images are shared with SteamVR in the plain layout SteamVR uses (else: coloured lines)
+  [ -n "\$LAY" ] && [ -e /etc/quest3 ] && LAY="\$LAY Q2VR_GAMELINEAR=2"
   [ -n "\$LAY" ] && [ -e /var/lib/q2/nogamelinear ] && LAY="\$LAY Q2VR_GAMELINEAR=0"
   # desk-439: VR games render in tiles (Beat Saber 39.5 -> 14.7 ms GPU per frame)
   [ -n "\$LAY" ] && [ -e /var/lib/q2/nogamegmem ] && LAY="\$LAY Q2VR_GAMEGMEM=0"

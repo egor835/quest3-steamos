@@ -1845,6 +1845,45 @@ static void game_tu_vr(void)
 	long n = write(f, "gmem", 4); close(f);
 	qlog("VR game: tiled rendering %s (Q2VR_GAMEGMEM=0 to turn off)", n == 4 ? "on" : "could not be turned on");
 }
+static struct { VkImage im; uint64_t need; int kind, plain; } g_sh[32]; static unsigned g_sh_i;
+static signed char g_sh_plain[2] = { -1, -1 };
+static void share_file(char *p, unsigned long n, int kind) { snprintf(p, n, "/tmp/q2share-%s-%d", getenv("SteamGameId"), kind); }
+static int share_kind(const VkImageCreateInfo *ci) { return ci->flags & VK_IMAGE_CREATE_EXTENDED_USAGE_BIT ? 1 : 0; }
+static int share_plain(int kind)
+{
+	if (g_sh_plain[kind] < 0) {
+		char p[64], c = 0; share_file(p, sizeof p, kind);
+		int f = open(p, 0); if (f >= 0) { if (read(f, &c, 1) != 1) c = 0; close(f); }
+		g_sh_plain[kind] = c == '0' || c == '1' ? c - '0' : kind;
+		qlog("shared images of kind %d: %s layout%s", kind, g_sh_plain[kind] ? "plain" : "the driver's", c ? ", learned earlier" : "");
+	}
+	return g_sh_plain[kind];
+}
+static void share_made(struct dev *d, VkImage im, int kind, int plain)
+{
+	VkMemoryRequirements mr = { 0, 0, 0 }; d->GetImageMemoryRequirements(d->dev, im, &mr);
+	unsigned k = g_sh_i++ & 31; g_sh[k].im = im; g_sh[k].need = mr.size; g_sh[k].kind = kind; g_sh[k].plain = plain;
+}
+static void share_check(const VkMemoryAllocateInfo *ai)
+{
+	int imp = 0; VkImage im = 0;
+	for (const VkBaseInStructure *p = ai->pNext; p; p = p->pNext) {
+		if (p->sType == VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR) imp = 1;
+		if (p->sType == VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO) im = ((const VkMemoryDedicatedAllocateInfo *)p)->image;
+	}
+	if (!imp || !im) return;
+	for (unsigned i = 1; i <= 32; i++) {
+		unsigned k = (g_sh_i - i) & 31;
+		if (g_sh[k].im != im) continue;
+		if (g_sh[k].need == ai->allocationSize || g_sh_plain[g_sh[k].kind] != g_sh[k].plain) return;
+		char p[64], c = g_sh[k].plain ? '0' : '1'; g_sh_plain[g_sh[k].kind] = c - '0';
+		share_file(p, sizeof p, g_sh[k].kind);
+		int f = open(p, 01 | 0100 | 01000, 0644); if (f >= 0) { (void)!write(f, &c, 1); close(f); }
+		qlog("shared images of kind %d: SteamVR's side has %llu bytes, ours %llu - %s layout from the next one on", g_sh[k].kind,
+		     (unsigned long long)ai->allocationSize, (unsigned long long)g_sh[k].need, c == '1' ? "plain" : "the driver's");
+		return;
+	}
+}
 static int g_xt_n;
 static struct { VkImage im; uint32_t w, h, fmt; uint64_t need; } g_xt[64]; static unsigned g_xt_i;
 static int g_xt_all;   // Q2VR_EXTTRACE=2: every image of 8 MB or more too, not only the shared ones
@@ -1863,7 +1902,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_CreateImage(VkDevice dv, const VkImageCr
 	// desk-439: with it off, SteamVR still creates a game's eye images uncompressed, while the game's side (Proton: with a
 	// format list) came out compressed: 18382848 bytes needed, 18137088 given -> Beat Saber showed coloured lines.  So in
 	// a game's own process the OPAQUE_FD images it shares with SteamVR stay plain.  Q2VR_GAMELINEAR=0 turns that off.
-	int norm = 0, all = envi("Q2VR_EXTLINEAR", 1), plain = all || (is_game() && envi("Q2VR_GAMELINEAR", 1));
+	int norm = 0, all = envi("Q2VR_EXTLINEAR", 1), mode = is_game() ? envi("Q2VR_GAMELINEAR", 1) : 0, plain = all || mode, kind = -1;
 	if (plain || is_game()) {
 		uint32_t ht = 0; int mod = 0;
 		for (const VkBaseInStructure *p = ci->pNext; p; p = p->pNext) {
@@ -1874,6 +1913,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_CreateImage(VkDevice dv, const VkImageCr
 		int compressed = ci->format >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && ci->format <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK;
 		if ((ht & (VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT | (all ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT : 0))) && !mod && !depth && !compressed
 		    && ci->tiling == VK_IMAGE_TILING_OPTIMAL && ci->samples == VK_SAMPLE_COUNT_1_BIT) {
+			if (!all && mode == 2) { kind = share_kind(ci); plain = share_plain(kind); }
 			norm = plain; if (is_game() && (ht & VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT)) game_tu_vr();
 		}
 	}
@@ -1905,7 +1945,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_CreateImage(VkDevice dv, const VkImageCr
 			r = d->CreateImage(dv, &c, a, im);
 		}
 	} else r = d->CreateImage(dv, &c, a, im);
-	if (xt_on()) {
+	if (kind >= 0 && r == VK_SUCCESS) share_made(d, *im, kind, plain);
+	if (xt_on() && ci->extent.width >= 256) {
 		uint32_t ht = 0; int ext = 0, mod = 0, fl = 0;
 		for (const VkBaseInStructure *p = ci->pNext; p; p = p->pNext) {
 			if (p->sType == VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO) { ext = 1; ht = ((const VkExternalMemoryImageCreateInfo *)p)->handleTypes; }
@@ -2062,7 +2103,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_AllocateMemory(VkDevice dv, const VkMemo
 	if (g_fm_idx != 0xffffffffu && ai->memoryTypeIndex == g_fm_idx) { fmc = *ai; fmc.memoryTypeIndex = g_fm_base; ai = &fmc; }   // facetmem: the extra type is the coherent type underneath
 	VkResult r = d->AllocateMemory(dv, ai, a, m);
 	if (!r) rb_note_alloc(d, *m, ai);   // desk-296
-	if (xt_on()) {
+	if (!r && g_sh_i) share_check(ai);
+	if (xt_on() && ai->allocationSize >= 1048576) {
 		int imp = -1, expo = 0; uint32_t iht = 0, eht = 0; VkImage ded = 0; char tgt[96] = "";
 		for (const VkBaseInStructure *p = ai->pNext; p; p = p->pNext) {
 			if (p->sType == VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR) { imp = ((const VkImportMemoryFdInfoKHR *)p)->fd; iht = ((const VkImportMemoryFdInfoKHR *)p)->handleType; }
@@ -2097,8 +2139,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_GetMemoryFdKHR(VkDevice dv, const VkMemo
 {
 	struct dev *d = dev_of(dv);
 	VkResult r = d->GetMemoryFdKHR(dv, gi, fd);
-	if (xt_on()) { char pth[48], tgt[96]; long n = -1; if (r == VK_SUCCESS) { snprintf(pth, sizeof pth, "/proc/self/fd/%d", *fd); n = readlink(pth, tgt, sizeof tgt - 1); } tgt[n > 0 ? n : 0] = 0;
-		g_xt_n++; qlog("ext-memory EXPORT fd: handle 0x%x -> %d (%s)", gi->handleType, (int)r, tgt); }
+	static int told; if (xt_on() && told < 24) { char pth[48], tgt[96]; long n = -1; if (r == VK_SUCCESS) { snprintf(pth, sizeof pth, "/proc/self/fd/%d", *fd); n = readlink(pth, tgt, sizeof tgt - 1); } tgt[n > 0 ? n : 0] = 0;
+		told++; qlog("ext-memory EXPORT fd: handle 0x%x -> %d (%s)", gi->handleType, (int)r, tgt); }
 	return r;
 }
 static VKAPI_ATTR VkResult VKAPI_CALL q_CreateBuffer(VkDevice dv, const VkBufferCreateInfo *ci, const VkAllocationCallbacks *a, VkBuffer *b)

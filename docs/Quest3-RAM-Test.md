@@ -179,6 +179,19 @@ Not started on the Quest 3 yet. The base ran it on a Quest 2 (`HISTORY.md` 439, 
 | The controllers always have a second stick name, not only when an installed game asks for it | A game installed while SteamVR runs was not seen | `controller inputs` |
 | Proton's log of a game, if its start options have `PROTON_LOG=1 %command%` | A first start may crash | `== steam-620980.log` |
 
+**Result, 07:52.** Beat Saber starts. Its picture is stripes of coloured noise, and tracking had gaps while it was being downloaded.
+
+**The stripes.** The game gives SteamVR one image with two layers, 1440x1556. SteamVR's side is 18325504 bytes large, the game's side needs 18571264. The first number is exactly 2 x 1556 rows of 5888 bytes, rounded up to pages: plain rows. The second is tiles with compression data. In Mesa a changeable image without a list of formats becomes plain rows (`format_list_has_swaps()` in `tu_image.cc`). The game also wrote beyond the end of the memory: page faults of the graphics chip, block CCU, from 286 s on. With Gorilla Tag both sides are compressed, so `nogamelinear` was right for it and wrong here. What differs is the flag for extended usage (0x100), and two layers instead of one. Gorilla Tag talks to SteamVR directly, Beat Saber through OpenXR.
+
+**Tracking during the download.** The tracker's memory stayed (272 MB, nothing swapped), but it stood still for 292 ms at once, and the cameras dropped pictures five times between 131 and 176 s. Steam was writing the game to the disk at that time. Linux makes every program that writes to a disk wait when too much is waiting to be written, up to 200 ms at a time. The tracker's own logs were on that disk. That this was the reason is a conclusion, not a measurement.
+
+## Test 36: Beat Saber's picture, logs in memory
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| The layer decides for each shared image how the game stores it: plain rows with the flag for extended usage, the driver's choice without it. If the sizes of both sides differ, it takes the other way from the next image on and remembers it until the restart (`quest3/src/share_check.c` tests this) | `shared images of kind 1: plain layout`, both sizes equal |
+| `/var/log/q3s` is in memory, 96 MB at most | `log folder: tmpfs`, `biggest gap` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
