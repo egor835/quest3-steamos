@@ -101,6 +101,9 @@ def desktop(mesa):
             files[name] = data.replace(b"Quest 3S", b"Quest 3").replace(b"hostname quest3s", b"hostname quest3"), mode
     files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
               "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
+              "etc/quest3-vr": (text("steamos-vr"), 0o100755),
+              "usr/share/q3svr/driver_q2hmd.so": (port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes()).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
+              "usr/share/q3svr/libq2vrdisplay.so": ((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes(), 0o100644),
               "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
               "usr/share/quest3gl.tar.gz": (lighter(mesa), 0o100644)}
     return [(name, data, mode) for name, (data, mode) in files.items()]

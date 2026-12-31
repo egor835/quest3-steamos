@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/build-quest3-programs.yml'
       - 'quest3s/q3nbd.c'
+      - 'image/src/hmd/**'
+      - 'image/src/layer/**'
 
 permissions:
   contents: write
@@ -17,19 +19,45 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Tools
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-          aarch64-linux-gnu-gcc -D_GNU_SOURCE -O2 -static -s -Wl,--build-id=none -o quest3/prebuilt/q3nbd quest3s/q3nbd.c
-          file quest3/prebuilt/q3nbd
-          sha256sum quest3/prebuilt/q3nbd
-      - name: Put it into the repository
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross clang lld glslang-tools
+          git clone --depth 1 --branch v1.4.335 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/vkh
+      - name: The program for the disk on the PC
+        run: aarch64-linux-gnu-gcc -D_GNU_SOURCE -O2 -static -s -Wl,--build-id=none -o quest3/prebuilt/q3nbd quest3s/q3nbd.c
+      - name: The lenses in SteamVR's driver are the ones that were checked in the headset
         run: |
+          clang++ -w -O1 -fno-exceptions -fno-rtti -std=c++17 -isystem image/src/hmd/stub -Iimage/src/hmd -o /tmp/check quest3/src/vr_lens_check.cpp
+          /tmp/check
+      - name: SteamVR's driver
+        run: |
+          clang --target=aarch64-linux-gnu -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so.6 -o /tmp/libc.so.6 image/src/hmd/libcstub.c
+          clang++ --target=aarch64-linux-gnu -O2 -fPIC -shared -nostdlib -ffreestanding -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-math-errno \
+            -fno-stack-protector -fvisibility=hidden -std=c++17 -isystem image/src/hmd/stub -Iimage/src/hmd -fuse-ld=lld -Wl,--version-script=image/src/hmd/exports.map \
+            -mno-outline-atomics -Wl,-z,defs -Wl,-soname,driver_q2hmd.so -o quest3/prebuilt/driver_q2hmd.so image/src/hmd/driver_q2hmd.cpp /tmp/libc.so.6
+          python3 -B tools/test_driver_load.py quest3/prebuilt/driver_q2hmd.so
+      - name: SteamVR's display layer
+        run: |
+          cd image/src/layer
+          glslangValidator -V --target-env vulkan1.1 --vn q2warp_spv -o q2warp_spv.h q2warp.comp
+          mkdir /tmp/layer
+          clang --target=aarch64-linux-gnu -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so.6 -o /tmp/layer/libc.so.6 libcstub.c
+          clang --target=aarch64-linux-gnu -O2 -fPIC -shared -nostdlib -ffreestanding -fno-stack-protector -fvisibility=hidden -I/tmp/vkh/include -fuse-ld=lld \
+            -Wl,-soname,libq2vrdisplay.so -o ../../../quest3/prebuilt/libq2vrdisplay.so q2vrdisplay.c /tmp/layer/libc.so.6
+      - name: Rebuilding the VR display leaves nothing behind
+        run: |
+          sed 's/5760 15828480/13056 22769664/; s/1440/3264/g; s/2748/1744/g' tools/test_layer_leak.c > tools/quest3_leak.c
+          clang -w -g -Iimage/src/layer -I/tmp/vkh/include tools/test_layer_leak.c -lpthread -o /tmp/leak0
+          clang -w -g -Iimage/src/layer -I/tmp/vkh/include tools/quest3_leak.c -lpthread -o /tmp/leak1
+          for quest3 in 0 1; do Q2VR_QUEST3=$quest3 timeout 60 /tmp/leak$quest3 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }; done
+      - name: Put them into the repository
+        run: |
+          sha256sum quest3/prebuilt/*
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add quest3/prebuilt/q3nbd
+          git add quest3/prebuilt/q3nbd quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so
           git diff --cached --quiet && exit 0
-          git commit -m "Quest 3: q3nbd, built from quest3s/q3nbd.c [skip ci]"
+          git commit -m "Quest 3: programs built from the sources [skip ci]"
           git pull --rebase
           git push

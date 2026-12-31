@@ -3,8 +3,24 @@ tell() { printf '%s\n%s\n' "$1" "$2" > /run/quest3-message.new; mv /run/quest3-m
 say() { echo "quest3-status: $*" > /dev/kmsg; }
 lines() { cut -c1-220 | while IFS= read -r line; do say "| $line"; done; }
 . /etc/os-release
+heat() {
+  local zone fan part
+  fan=$(cat /sys/class/hwmon/hwmon*/rpm 2>/dev/null | head -n 1)
+  part=$(for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | grep -v '^ ' | sort -n | tail -n 1)
+  say "hottest: $part, fan: ${fan:-?} rpm, battery: $(cat /sys/class/power_supply/bq27z561-0/capacity 2>/dev/null) %, $(cat /sys/class/power_supply/bq27z561-0/current_now 2>/dev/null) uA, SteamVR: $(cat /tmp/q3svr/state 2>/dev/null)"
+}
+steamvr() {
+  local logs=/var/log/q3s/vrlogs file
+  for file in vrserver vrcompositor vrserver-stdout vrcompositor-stdout; do
+    [ -s "$logs/$file.txt" ] || continue
+    say "== $file"
+    grep -a -i -E 'q2hmd|q2vrdisplay|error|fail|abort|assert|distort|swapchain|frames|platform' "$logs/$file.txt" | grep -a -v '= NULL' | tail -n 40 | lines
+  done
+  say "== SteamVR's programs: $(pgrep -a 'vr(server|compositor|webhelper|monitor|dashboard)' | cut -d' ' -f2 | xargs -r -n 1 basename | sort | uniq -c | xargs)"
+}
 before=
 told=
+vr=0
 up=
 for ((round = 0; ; round++)); do
   state=$(systemctl is-system-running 2>/dev/null)
@@ -33,6 +49,13 @@ for ((round = 0; ; round++)); do
     say "== heat"
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
+  fi
+  [ $((round % 20)) -ne 19 ] || heat
+  if [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ]; then
+    vr=$((vr + 1))
+    [ $vr -ne 12 ] && [ $vr -ne 60 ] || steamvr
+  else
+    vr=0
   fi
   sleep 3
 done

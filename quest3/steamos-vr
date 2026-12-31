@@ -1,0 +1,20 @@
+#!/bin/bash
+case "${1:-start}" in
+  start)
+    [ -x /opt/steamvr/bin/linuxarm64/vrserver ] || { echo "SteamVR is not on this disk."; exit 1; }
+    /usr/bin/q3svr start
+    echo "SteamVR is starting. The headset shows it in about a minute. 'vr stop' brings the desktop back."
+    ;;
+  stop)
+    /usr/bin/q3svr stop
+    echo "SteamVR is stopping, the desktop comes back."
+    ;;
+  size)
+    [[ ${2:-} =~ ^(50|60|65|70|80|90|100)$ ]] || { echo "vr size 50|60|65|70|80|90|100"; exit 1; }
+    echo "$2" | sudo tee /var/lib/q3s/panelscale > /dev/null && echo "$2 % from the next start on."
+    ;;
+  *)
+    echo "vr, vr stop, vr size 80"
+    exit 1
+    ;;
+esac

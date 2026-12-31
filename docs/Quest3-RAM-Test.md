@@ -13,7 +13,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 5, 2026-12-30 17:18, the graphics chip | **Works.** All 11 checks passed: Turnip on "Adreno (TM) 740v3", Vulkan 1.4, OpenGL ES 3.2 through zink, memory shared with the display. 285 to 690 MHz, 51 °C, no underrun |
 | 6, 2026-12-30 17:40, SteamOS starts | **Works.** SteamOS 0.5.12, multi-user after 21 s, 6.2 of 7.6 GB of memory free. One failed unit, `etc.mount`: Valve's overlay for `/etc`, which cannot lie on our overlay and is not needed |
 | 7, 2026-12-30 18:04, SteamOS's desktop | **Works.** Sharp, upright, one picture, straight edges; mouse and keyboard through the PC's window. Desktop up after 20 s, no failed unit, 2.9 ms a picture, 52 °C at most. The mouse left traces in the headset (repaired, see test 8) and the backlight stood at 255 (now 102) |
-| 8, Wi-Fi and Steam | Not run yet |
+| 8, 2026-12-30 18:17, Wi-Fi and Steam | **Works.** The mouse's traces are gone, brightness is comfortable. `wlan0` after 2 s, 55 networks, Steam up to its sign-in window at about 90 pictures a second. Up to 80 °C while Steam unpacked and started |
+| 9, SteamVR's picture | Not run yet |
 
 What test 1 answered:
 
@@ -31,6 +32,22 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - The tilt itself cannot be read from the photos: the camera was held at an angle, once 37 and once 28 degrees come out
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
+
+## Test 9: SteamVR's picture
+
+Only the picture. Nothing tells SteamVR yet how the head moves, so the world is fixed to the head, and there are no controllers. Type `vr` in the terminal, `vr stop` ends it.
+
+| Part | What is different on a Quest 3 (`Q2VR_QUEST3=1`) |
+| --- | --- |
+| SteamVR's driver, `image/src/hmd/driver_q2hmd.cpp` | The eyes lie side by side, the left eye in the right half. Lens correction with the numbers of `quest3/src/lens.h`: curve, tilt, shift. Field of view 44/55/54/40 degrees as in Meta's file, drawn 10 % larger as on the Quest 2 |
+| Display layer, `image/src/layer/q2vrdisplay.c` | Accepts pictures up to 4128x2208. Its own late correction (`Q2VR_TW`) stays off, it only knows the Quest 2's lenses |
+| `q2vrtest` in `image/src/init/init` | SteamVR draws 3264x1744 (80 %) at 90 Hz, the display hardware enlarges it. `vr size 100` draws every pixel |
+| `quest3/steamos-root` | SteamVR's service runs again but starts nothing by itself. `stayawake` is set: without head tracking SteamVR would take the headset for unused after a minute |
+| `quest3/steamos-status` | Every minute heat, fan and battery, and the important lines of SteamVR's logs while it runs |
+
+`quest3/src/vr_lens_check.cpp` compares the driver with the formula that drew the picture of test 4, for 97x97 points in each eye. The workflow `build-quest3-programs` runs it before it puts driver and layer into `quest3/prebuilt`.
+
+Open: the lens file must also have the colour correction (red and blue bend differently), the numbers for it are not identified. Until then edges far from the middle can have coloured fringes. The distance between the eyes is 63 mm for SteamVR until the wheel's sensor is read.
 
 ## Test 8: Wi-Fi and Steam
 

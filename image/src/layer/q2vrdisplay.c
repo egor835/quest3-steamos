@@ -661,7 +661,7 @@ static void *kms_reader(void *arg)
 // Q2VR_TW=2: shader as a plain copy (no lens math).  Unset: the CmdCopyImageToBuffer path as before.
 #include "q2warp_spv.h"   // const uint32_t q2warp_spv[] = SPIR-V of q2warp.comp (glslangValidator -V --vn q2warp_spv)
 struct twp { float rot[6][4]; int32_t dim[4]; float lens[4]; int32_t flags[4]; float canvas[4]; };   // std140, as in q2warp.comp
-static int tw_mode(void) { static int v = -1; if (v < 0) v = envi("Q2VR_TW", 0); return v; }
+static int tw_mode(void) { static int v = -1; if (v < 0) v = envi("Q2VR_QUEST3", 0) ? 0 : envi("Q2VR_TW", 0); return v; }
 static int fmt_is_srgb(VkFormat f) { return f == VK_FORMAT_B8G8R8A8_SRGB || f == VK_FORMAT_R8G8B8A8_SRGB || f == VK_FORMAT_A8B8G8R8_SRGB_PACK32; }
 // The lens curve for the shader's tables (Oculus SDK CatmullRom10, driver_q2hmd.cpp cr10).  The shader looked it up per
 // pixel and solved the inverse with 8 fixed-point steps - half the frame rate; now both come from a 2048-float table.
@@ -1060,7 +1060,8 @@ static void kms_setup(struct dev *d, struct swapchain *c)
 	if (!envi("Q2VR_ZEROCOPY", 1)) return;
 	if (!d->dmabuf || !d->GetMemoryFdPropertiesKHR) { qlog("zero-copy: no dma-buf import in the GPU driver - copy path"); return; }
 	const uint32_t SW = c->ext.width, SH = c->ext.height;   // desk-161: may be smaller than the panel (the display engine scales up)
-	if (SW < 64 || SH < 64 || SW > 1920 || SH > 3664 || (SW & 3) || (SH & 1)) { qlog("zero-copy: swapchain %ux%u unusable - copy path", SW, SH); return; }
+	const uint32_t PANW = envi("Q2VR_QUEST3", 0) ? 4128 : 1920, PANH = envi("Q2VR_QUEST3", 0) ? 2208 : 3664;
+	if (SW < 64 || SH < 64 || SW > PANW || SH > PANH || (SW & 3) || (SH & 1)) { qlog("zero-copy: swapchain %ux%u unusable - copy path", SW, SH); return; }
 	int s = socket(1 /*AF_UNIX*/, 1 /*SOCK_STREAM*/ | 02000000 /*CLOEXEC*/, 0);
 	if (s < 0) return;
 	struct { unsigned short fam; char path[108]; } sa; memset(&sa, 0, sizeof sa); sa.fam = 1;
@@ -1173,7 +1174,7 @@ static void kms_setup(struct dev *d, struct swapchain *c)
 	c->kn = nb;
 	pthread_create(&c->kreader, 0, kms_reader, c);
 	qlog("zero-copy: ON - %ux%u frames are copied on the GPU into %d display scanout buffers and page-flipped by q2kmsd (no CPU copy, no q2blit)%s",
-	     SW, SH, nb, (SW != 1920 || SH != 3664) ? "; the display engine scales them up to the 1920x3664 panel" : "");
+	     SW, SH, nb, (SW != PANW || SH != PANH) ? "; the display engine scales them up to the panel" : "");
 }
 
 // desk-374: direct scanout.  The compositor draws straight into q2kmsd's scanout buffers: the swapchain images become

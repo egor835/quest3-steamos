@@ -3867,11 +3867,14 @@ if [ "$LVL" -lt 5 ] && [ -e /run/q2kms.scale ] && [ "$PSCALE" -ge 40 ] && [ "$PS
   # desk-374: height a multiple of 4 too - turnip pads a linear image to 4 rows, and the direct scanout (layer) draws
   # into q2kmsd's buffers as linear images: 2930 rows needed 2 rows more than the buffer had (copy path again)
   PW=$(( 1920 * PSCALE / 100 / 4 * 4 )); PH=$(( 3664 * PSCALE / 100 / 4 * 4 ))
+  [ ! -e /etc/quest3 ] || { PW=$(( 4128 * PSCALE / 100 / 64 * 64 )); PH=$(( 2208 * PW / 4128 / 4 * 4 )); }
   DISPENV="export Q2VR_DISPLAY_W=$PW Q2VR_DISPLAY_H=$PH"
   L "display: compositor output ${PW}x${PH} (${PSCALE}%), scaled to the 1920x3664 panel by the display engine (echo 100 > /var/lib/q2/panelscale = full size)"
 else
   L "display: compositor output 1920x3664 (panel size)"
+  [ ! -e /etc/quest3 ] || DISPENV="export Q2VR_DISPLAY_W=4128 Q2VR_DISPLAY_H=2208"
 fi
+[ ! -e /etc/quest3 ] || { EYESWAP=0; VRDIRECT=0; DISPENV="$DISPENV Q2VR_QUEST3=1 Q2VR_MESHRES=97"; }
 # desk-162, from the Steam Frame's own setup (Quest1-SteamOS notes, steamframe-stack.md): SteamVR starts the compositor
 # through vrcompositor-launcher, which gives it CAP_SYS_NICE (real-time threads + a high-priority GPU queue, so it keeps
 # its frame deadlines when the app is slow).  On the Frame the launcher carries that file capability; here it did not

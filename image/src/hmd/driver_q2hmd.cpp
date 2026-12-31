@@ -96,11 +96,11 @@ static void set_ipdpos(int p)
 	// or the picture lags a head turn, move out of sight.  Same number of pixels, so the middle gets that much coarser.
 	float k = envi("Q2VR_FOV", 110) / 100.0f; k = k < 1.0f ? 1.0f : k > 1.3f ? 1.3f : k;
 	T_IN = tin[IPDPOS - 1] * k; T_OUT = tout[IPDPOS - 1] * k; T_UP = 1.1106f * k; T_DN = 1.1918f * k;
+	if (envi("Q2VR_QUEST3", 0)) { T_IN = 0.8391f * k; T_OUT = 1.3764f * k; T_UP = 0.9657f * k; T_DN = 1.4281f * k; }
 	LENS_IN = (0.06340085f - iad[IPDPOS - 1]) * 0.5f;
 }
-static float cr10(float rsq)
+static float cr10(float rsq, const float *K = LA)
 {
-	const float *K = LA;
 	float f = 10.0f * rsq; int k = (int)f; if (k < 0) k = 0; if (k > 10) k = 10; float t = f - (float)k;
 	float p0, m0, p1, m1;
 	if (k == 0) { p0 = 1; m0 = K[1] - K[0]; p1 = K[1]; m1 = 0.5f * (K[2] - K[0]); }
@@ -123,6 +123,16 @@ static void meta_distort(int eye, float cx, float cy, float uv[3][2])
 		uv[c][0] = (tx - l) / (r - l);
 		uv[c][1] = (T_UP - ty) / (T_UP + T_DN);               // v = 0 at the top of the eye render
 	}
+}
+static bool Q3 = false;
+static const float LA3[11] = {1.0f,1.048f,1.1061f,1.1757f,1.2621f,1.3728f,1.5371f,1.7883f,2.0173f,2.2049f,2.3636f};
+static const float EW3 = 2064.0f, EH3 = 2208.0f, FOCAL3 = 0.0301937f / (0.0430344f / 2064.0f), SHIFT3 = 147.0f, SIN21 = 0.35836795f, COS21 = 0.93358043f;
+static void quest3(int eye, float u, float v, float uv[3][2])
+{
+	float dx = (u - 0.5f) * EW3, dy = (v - 0.5f) * EH3, down = eye ? -SIN21 : SIN21, across = -COS21;
+	float x = (dx * across + dy * down + (eye ? SHIFT3 : -SHIFT3)) / FOCAL3, y = (dy * across - dx * down) / FOCAL3;
+	float s = cr10(x * x + y * y, LA3), l = eye == 0 ? -T_OUT : -T_IN, r = eye == 0 ? T_IN : T_OUT;
+	for (int c = 0; c < 3; c++) { uv[c][0] = (x * s - l) / (r - l); uv[c][1] = (y * s + T_UP) / (T_UP + T_DN); }
 }
 static int OLDLENS = 0;
 
@@ -165,6 +175,7 @@ public:
 	void GetEyeOutputViewport(EVREye e, uint32_t *x, uint32_t *y, uint32_t *w, uint32_t *h) override
 	{   // Quest 2: left eye on the lower panel half (Q2VR_EYESWAP=1, set by q2vrtest).
 		static int sw = envi("Q2VR_EYESWAP", 0);
+		if (Q3) { *x = ((e == Eye_Left) != (sw != 0)) ? DW / 2 : 0; *y = 0; *w = DW / 2; *h = DH; return; }
 		*x = 0; *y = ((e == Eye_Left) != (sw != 0)) ? 0 : DH / 2; *w = DW; *h = DH / 2; }
 	void GetProjectionRaw(EVREye e, float *l, float *r, float *t, float *b) override
 	{
@@ -179,7 +190,9 @@ public:
 			d.rfRed[0] = d.rfGreen[0] = d.rfBlue[0] = ou; d.rfRed[1] = d.rfGreen[1] = d.rfBlue[1] = ov; return d;
 		}
 		float cx = (float)(EW - 1) - v * (float)EW, cy = u * (float)EH;    // undo the 270-degree rotation (as q2blit)
-		float uv[3][2]; meta_distort(e == Eye_Left ? 0 : 1, cx, cy, uv);
+		float uv[3][2];
+		if (Q3) quest3(e == Eye_Left ? 0 : 1, u, v, uv);
+		else meta_distort(e == Eye_Left ? 0 : 1, cx, cy, uv);
 		d.rfRed[0] = uv[0][0]; d.rfRed[1] = uv[0][1]; d.rfGreen[0] = uv[1][0]; d.rfGreen[1] = uv[1][1];
 		d.rfBlue[0] = uv[2][0]; d.rfBlue[1] = uv[2][1];
 		return d;
@@ -1619,7 +1632,8 @@ public:
 		g_set = (IVRSettings *)ctx->GetGenericInterface(IVRSettings_Version, &e);
 		if (!g_host || !g_props) return VRInitError_Init_InterfaceNotFound;
 		TMAX = envi("Q2VR_TMAX", 240) / 100.0f; TPROJ = envi("Q2VR_TPROJ", 130) / 100.0f; DCTR = (float)envi("Q2VR_DCTR", 0);
-		OLDLENS = envi("Q2VR_OLDLENS", 0); DW = (uint32_t)envi("Q2VR_DISPLAY_W", 1920); DH = (uint32_t)envi("Q2VR_DISPLAY_H", 3664); set_ipdpos(envi("Q2VR_IPDPOS", 2));   // desk-161: DW/DH smaller than the panel when the display engine scales up
+		Q3 = envi("Q2VR_QUEST3", 0) != 0;
+		OLDLENS = Q3 ? 0 : envi("Q2VR_OLDLENS", 0); DW = (uint32_t)envi("Q2VR_DISPLAY_W", 1920); DH = (uint32_t)envi("Q2VR_DISPLAY_H", 3664); set_ipdpos(envi("Q2VR_IPDPOS", 2));   // desk-161: DW/DH smaller than the panel when the display engine scales up
 		{   // fine lens-centre adjustment, 0.1 mm steps toward the nose (Ctrl+Alt+; / Ctrl+Alt+'), signed
 			const char *v = getenv("Q2VR_LENSADJ"); int sg = 1, n = 0;
 			if (v && *v == '-') { sg = -1; v++; }
@@ -1628,7 +1642,7 @@ public:
 			if (n) Log("q2hmd: lens centre adjusted %+.1f mm toward the nose\n", sg * n * 0.1f);
 		}
 		Log("q2hmd: lens model %s, IPD slider position %d: FOV inner %.3f outer %.3f up %.3f down %.3f (tan), lens %.1f mm in\n",
-		    OLDLENS ? "old" : "Meta Quest 2", IPDPOS, T_IN, T_OUT, T_UP, T_DN, LENS_IN * 1000);
+		    OLDLENS ? "old" : Q3 ? "Meta Quest 3" : "Meta Quest 2", IPDPOS, T_IN, T_OUT, T_UP, T_DN, LENS_IN * 1000);
 		Log("q2hmd: Init (host %p props %p)\n", (void *)g_host, (void *)g_props);
 		hmd = new Q2Hmd();
 		bool ok = g_host->TrackedDeviceAdded("Q2HMD-0001", TrackedDeviceClass_HMD, hmd);
