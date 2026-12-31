@@ -350,6 +350,17 @@ The microphones are on only while a program listens, `vr mic off` keeps them off
 
 **Screenshots and recordings** are upside down, too bright, and show what is further down than the eyes look. The headset's own picture is right. One screenshot was measured. It is turned by 180 degrees and the 21 by which the Quest 3's screens are mounted, so it shows the picture as it goes to the screens, not as the eye sees it. The colour `#0E141B` of Steam's menu came out as 66, 78, 90, which is that colour with the brightness curve applied once too often (66, 79, 92). SteamVR's own picture for screenshots ("Headset View") should be drawn from the straight picture of each eye, so either another program takes the picture or SteamVR draws it differently here. Open. `quest3/probes/read.py` reads single functions of SteamVR's compositor on GitHub.
 
+## Test 44: what a screenshot is made from
+
+A screenshot from Gorilla Tag is 960x1080, half of 1920x1080: one eye cut out of a picture with both, as SteamVR's "Headset View" does it. The laser, a straight line, bends by 10 pixels in it, so the lenses' correction is in the picture. With the way the right eye's screen is mounted all lines of the menu come out level within about 2 degrees, with the left eye's they are off by 45. So it is a part of the finished picture for the screens. Which part, one screenshot does not tell.
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| The display layer (`image/src/layer/q3watch.c.inc`) writes down one whole frame of SteamVR when SteamVR draws a picture for others: into which picture, from which pictures, with which shaders and numbers. Three frames at most, 45 s apart. It changes nothing in the picture | `what SteamVR draws`, `one frame of SteamVR` |
+| New screenshots are listed with their size, and Steam's overlay libraries inside SteamVR's compositor | `screenshots`, `programs in the compositor` |
+
+`python3 quest3/probes/read.py` with `hashes:` lists the shaders by the numbers in the log (workflow `probe-steamvr-view`).
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
