@@ -12,6 +12,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "quest3s"))
 import pack_ramtest as port
 
+import check_module
 from check_kernel import plain, words
 
 LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
@@ -137,6 +138,14 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
+    waits = HERE / "prebuilt" / "kernel" / "ntsync.ko"
+    if mesa and waits.is_file():
+        module = waits.read_bytes()
+        wrong = check_module.problems(module, modules_path)[0]
+        if wrong:
+            print(f"The faster waiting for Windows games is left out: {'; '.join(wrong)}.")
+        else:
+            own.append((f"usr/share/q3svr/ntsync-{check_module.release(module)}.ko", module, 0o100644))
     if mesa:
         own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644), ("lib/modules/quest3.tracking", ("\n".join(tracking) + "\n").encode(), 0o100644),
                 ("lib/modules/quest3.sound", ("\n".join(sound) + "\n").encode(), 0o100644)]

@@ -40,6 +40,7 @@ The Quest 3 starts everything from memory: the bootloader loads one image into R
 | Charging | Works with the 500 mA a PC gives, SteamVR takes more than that |
 | Bluetooth | Works, best through SteamVR's own Bluetooth page. SteamOS stopped once while headphones connected, cause unknown |
 | Recentering, floor height | Work |
+| Windows VR games | Gorilla Tag runs, not at full speed |
 | Headphone socket, microphones, passthrough | Not yet |
 | Installing on the headset | Not possible, on purpose |
 

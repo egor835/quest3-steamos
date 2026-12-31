@@ -65,6 +65,16 @@ SteamOS's disk had 10 GB, 3 of them free, too little for a game together with Pr
 
 There is no way back to an older version of this program once the file system has grown: it would show a disk that is too small.
 
+## Test 29: Gorilla Tag's sound, sticks and speed
+
+**Third try, 02:22.** With `nogamelinear` the game's picture is right, and it let the wearer into an online room. `kernel.log` has both sides: 1204x1300, 6426624 bytes needed, 6426624 given. So on the Adreno 740 SteamVR's side is compressed, as the driver's source says.
+
+| What was wrong | Found so far | Change |
+| --- | --- | --- |
+| No sound at all while the game runs, back when it closed | The speakers' program got nothing from SteamOS from 15 s after the game's start. The game opens a microphone for its voice chat. SteamOS's sound server puts outputs that have no clock of their own on the clock of an active device, here the sound card's microphone, which never delivers. This is concluded from PipeWire's source, not measured | The speakers and a silent microphone `quest3_microphone` run on the system clock (`pipewire.dummy`), the sound card itself is hidden from SteamOS. `kernel.log` lists what is connected when a program listens |
+| The stick does not turn the player | Not known. The controllers present themselves as the Steam Frame's, and SteamVR translates the game's Touch settings | `== controller settings of games` in `kernel.log` |
+| Fewer than 90 pictures a second | The four fast cores ran at 2336 of 2361 MHz, the graphics chip was busy 41 to 72 % | `ntsync`: threads of a Windows game wait for each other in the kernel instead of through one process. The base's module for 4.19, with three changes for 5.10. 33 of its 35 functions have the versions that the headset's drivers use, no other driver uses the other two |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
