@@ -49,6 +49,7 @@ jobs:
           cd image/src/layer
           glslangValidator -V --target-env vulkan1.1 --vn q2warp_spv -o q2warp_spv.h q2warp.comp
           glslangValidator -V --target-env vulkan1.1 --vn q3steady_spv -o q3steady_spv.h q3steady.comp
+          glslangValidator -V --target-env vulkan1.1 --vn q3view_spv -o q3view_spv.h q3view.frag
           mkdir /tmp/layer
           clang --target=aarch64-linux-gnu -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so.6 -o /tmp/layer/libc.so.6 libcstub.c
           clang --target=aarch64-linux-gnu -O2 -fPIC -shared -nostdlib -ffreestanding -fno-stack-protector -fvisibility=hidden -I/tmp/vkh/include -fuse-ld=lld \
@@ -65,8 +66,8 @@ jobs:
           clang -w -O2 -Iimage/src/layer -I/tmp/vkh/include quest3/src/steady_check.c -lpthread -lm -o /tmp/steady
           /tmp/steady
           clang -w -g -Iimage/src/layer -I/tmp/vkh/include quest3/src/steady_run.c -lpthread -lm -o /tmp/run
-          clang -w -g -Iimage/src/layer -I/tmp/vkh/include quest3/src/watch_check.c -lpthread -o /tmp/watch
-          Q2VR_WATCH=1 timeout 60 /tmp/watch 2>/dev/null
+          clang -w -g -Iimage/src/layer -I/tmp/vkh/include quest3/src/view_check.c -lpthread -o /tmp/view
+          Q2VR_VIEW=1 timeout 60 /tmp/view 2>/dev/null
           timeout 60 /tmp/run 2>/tmp/run.txt || { tail -5 /tmp/run.txt; exit 1; }
           PLAIN=1 timeout 60 /tmp/run 2>/tmp/run.txt || { tail -5 /tmp/run.txt; exit 1; }
           Q2VR_STEADY=1 Q2VR_QUEST3=1 timeout 60 /tmp/leak1 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }

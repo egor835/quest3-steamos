@@ -15,6 +15,7 @@ image/out/
 release-files/
 image/src/layer/q2warp_spv.h
 image/src/layer/q3steady_spv.h
+image/src/layer/q3view_spv.h
 tools/quest3_leak.c
 
 # local build artifacts, pulled device logs, VM disks and Meta-proprietary binaries

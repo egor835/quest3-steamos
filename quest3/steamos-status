@@ -34,15 +34,6 @@ pictures() {
     shown[$file]=$size
   done
 }
-watched() {
-  local file=/var/log/q3s/vrlogs/vrcompositor-stdout.txt size
-  size=$(grep -a -c 'watch: ' "$file" 2>/dev/null) || return
-  [ "${shown[watch]:-0}" != "$size" ] || return
-  [ "$size" -gt "${shown[watch]:-0}" ] || shown[watch]=0
-  say "== what SteamVR draws"
-  grep -a 'watch: ' "$file" | tail -n +$((${shown[watch]:-0} + 1)) | head -n 500 | sed 's/.*watch: //' | lines
-  shown[watch]=$size
-}
 bindings() {
   local file=/var/log/q3s/vrlogs/vrserver.txt words='\[Input\].*(steam\.app\.|[Bb]inding.*(error|fail|remap|convert)|compatib)|(steam\.app\.).*([Bb]inding|config)' size
   size=$(grep -a -c -E "$words" "$file" 2>/dev/null) || return
@@ -160,8 +151,8 @@ screenshots() {
   [ "$now" != "$shots" ] || return
   shots=$now
   say "== $now screenshots"
-  say "programs in the compositor: $(grep -o '[^/ ]*overlay[^/ ]*\.so[^/ ]*' /proc/$(pgrep -x -o vrcompositor)/maps 2>/dev/null | sort -u | xargs)"
-  grep -a -h -i 'screenshot' "$logs"/vrcompositor*.txt "$logs"/vrserver*.txt 2>/dev/null | tail -n 12 | lines
+  grep -a -h 'q2vrdisplay: screenshots:' "$logs/vrcompositor-stdout.txt" 2>/dev/null | tail -n 12 | lines
+  grep -a -h 'Screenshot: ' "$logs"/vrcompositor*.txt "$logs"/vrserver*.txt 2>/dev/null | tail -n 12 | lines
   find /home/steamos/.local/share/Steam/user*/ -path '*/screenshots/*' -name '*.jpg' -not -path '*/thumbnails/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 4 | cut -d' ' -f2- | python3 -c '
 import struct, sys
 for name in sys.stdin.read().splitlines():
@@ -207,7 +198,7 @@ for ((round = 0; ; round++)); do
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
-  [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; watched; screenshots; }
+  [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; screenshots; }
   [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)

@@ -42,7 +42,7 @@ The Quest 3 starts everything from memory: the bootloader loads one image into R
 | Recentering, floor height | Work |
 | Windows VR games | Gorilla Tag runs, not at full speed |
 | Headphone socket, microphones | Work. The microphone of a wired headset does not |
-| Screenshots, recordings | Upside down and too bright |
+| Screenshots, recordings | Were upside down and too bright, corrected but not tested on a headset yet |
 | Passthrough | Not yet |
 | Installing on the headset | Not possible, on purpose |
 

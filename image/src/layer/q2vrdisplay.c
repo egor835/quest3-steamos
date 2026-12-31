@@ -3413,7 +3413,7 @@ static const struct fn instance_fns[] = {
 static void *lookup(const struct fn *t, size_t n, const char *name)
 { for (size_t i = 0; i < n; i++) if (!strcmp(t[i].name, name)) return t[i].fn; return 0; }
 
-#include "q3watch.c.inc"
+#include "q3view.c.inc"
 static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL layer_proc(VkDevice dv, const char *name)
 {
 	struct dev *d = dv ? dev_of(dv) : 0;
@@ -3461,7 +3461,7 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL layer_proc(VkDevice dv, const ch
 EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL q2vr_GetDeviceProcAddr(VkDevice dv, const char *name)
 {
 	if (!strcmp(name, "vkGetDeviceProcAddr")) return (PFN_vkVoidFunction)q2vr_GetDeviceProcAddr;
-	return w_proc(name, layer_proc(dv, name));
+	return v_proc(name, layer_proc(dv, name));
 }
 EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL q2vr_GetInstanceProcAddr(VkInstance inst, const char *name)
 {
