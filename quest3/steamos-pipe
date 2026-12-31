@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+import array
+import fcntl
+import os
+import sys
+import termios
+import time
+
+SET, GET = 1031, 1032
+SIZE = 8192
+BYTES_PER_MS = 192
+
+
+def shorten(pipe):
+    if fcntl.fcntl(pipe, GET) == SIZE:
+        return False
+    try:
+        while os.read(pipe, 65536):
+            pass
+    except BlockingIOError:
+        pass
+    try:
+        fcntl.fcntl(pipe, SET, SIZE)
+    except OSError:
+        return False
+    return True
+
+
+def waiting(pipe):
+    count = array.array("i", [0])
+    fcntl.ioctl(pipe, termios.FIONREAD, count)
+    return count[0] / BYTES_PER_MS
+
+
+def main(path, rounds=None):
+    pipe = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+    told, number = None, 0
+    while rounds is None or number < rounds:
+        before = fcntl.fcntl(pipe, GET)
+        if shorten(pipe):
+            print(f"queue to the speakers: {before // BYTES_PER_MS} ms at most before, {fcntl.fcntl(pipe, GET) // BYTES_PER_MS} ms now", flush=True)
+        level = waiting(pipe)
+        if number % 60 == 59 and (told is None or abs(level - told) > 10):
+            told = level
+            print(f"sound waits {level:.0f} ms in the queue and up to 80 ms at the audio processor", flush=True)
+        number += 1
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

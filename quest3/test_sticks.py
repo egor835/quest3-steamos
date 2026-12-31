@@ -75,7 +75,7 @@ class SticksTest(unittest.TestCase):
 
     def test_nothing_to_change(self):
         text, inputs = self.choose("/input/thumbstick", self.game("/input/thumbstick"))
-        self.assertNotIn("/input/joystick", inputs)
+        self.assertIn("/input/joystick", inputs)
         self.assertIn("unknown to the controllers: none", text)
         for broken in ("{", '{"controller_type": "frame_controller", "bindings": 5}', '["controller_type"]'):
             text, inputs = self.choose("/input/thumbstick", broken)

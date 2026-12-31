@@ -3736,6 +3736,8 @@ if pick:
                     print('LOG game %s: the controllers now also have %s' % (title, x))
         except Exception as e:
             print('LOG game settings %s: %s' % (g, e))
+    if pick == 'frame_controller' and '/input/thumbstick' in own and '/input/joystick' not in own:
+        own['/input/joystick'] = dict(own['/input/thumbstick'])
     # desk-402: SteamVR's generated OpenXR bindings use /pose/grip and /pose/tip; frame_controller's profile has no
     # /pose/grip, so OpenXR apps (Open Brush via Lepton) got an unbound grip pose = controllers on the floor at the
     # origin.  Ship a copy of the profile in our driver with /pose/grip added (same point as openxr_grip).

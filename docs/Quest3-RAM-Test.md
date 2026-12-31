@@ -165,6 +165,20 @@ In the room the main thread was busy 2920 of 4000 ms with its own code and gave 
 
 Turning off `TSOEnabled` in the translator is not an option: its own description says that this very likely breaks programs with several threads.
 
+**Result, 07:41.** Tracking no longer jitters: 276 MB of the tracker stayed in memory, nothing of it was swapped, and the cameras dropped no picture. The picture is sharper (1440x1556 for each eye), the speed the same, about 34 pictures a second in a room.
+
+The translator is not where the time goes. Its own work takes 6 % of the main thread, no block had to be translated anew, and there were no slow detours (signals, unaligned access, rewritten code). What is left is the game's code in its translated form. Gorilla Tag stays as it is for now.
+
+## Test 35: Beat Saber
+
+Not started on the Quest 3 yet. The base ran it on a Quest 2 (`HISTORY.md` 439, 446, 448).
+
+| Change | Why | What to look for in `kernel.log` |
+| --- | --- | --- |
+| The queue between SteamOS and the speakers holds 42 ms at most, 341 ms before | SteamOS fills it before the speakers start, and both run equally fast, so it stays full. By calculation the sound was up to 0.4 s late. 80 ms more are at the audio processor | `queue to the speakers`, `sound waits` |
+| The controllers always have a second stick name, not only when an installed game asks for it | A game installed while SteamVR runs was not seen | `controller inputs` |
+| Proton's log of a game, if its start options have `PROTON_LOG=1 %command%` | A first start may crash | `== steam-620980.log` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

@@ -12,14 +12,14 @@ heat() {
 declare -A shown
 games() {
   local file now
-  for file in /home/steamos/.local/share/Steam/logs/gameprocess_log.txt /var/log/q3s/proton-fix.txt /var/log/q3s/proton-log.txt; do
+  for file in /home/steamos/.local/share/Steam/logs/gameprocess_log.txt /var/log/q3s/proton-fix.txt /var/log/q3s/proton-log.txt /home/steamos/steam-[0-9]*.log; do
     now=$(stat -c %s-%Y "$file" 2>/dev/null) || continue
     [ "${shown[$file]:-$1}" != "$now" ] || continue
     shown[$file]=$now
     [ -z "$1" ] || continue
     say "== ${file##*/}"
     case "$file" in
-      *proton-log*) { head -n 15 "$file"; echo ...; grep -a -i -E 'err:|error|fail|crash|exception|abort|not found|vulkan|openvr|openxr' "$file" | tail -n 60; } | lines ;;
+      *proton-log*|*/steam-*) { head -n 15 "$file"; echo ...; grep -a -i -E 'err:|error|fail|crash|exception|abort|not found|vulkan|openvr|openxr' "$file" | tail -n 60; } | lines ;;
       *) tail -n 12 "$file" | lines ;;
     esac
   done

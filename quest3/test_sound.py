@@ -1,5 +1,8 @@
 import contextlib
+import importlib.machinery
+import importlib.util
 import io
+import os
 import pathlib
 import re
 import sys
@@ -9,12 +12,32 @@ from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
 import sound
 import test_tracking
 
 
 @unittest.skipUnless(sys.platform == "linux", "needs Linux")
 class SoundTest(unittest.TestCase):
+    def test_queue_is_short(self):
+        loader = importlib.machinery.SourceFileLoader("pipe", str(HERE / "steamos-pipe"))
+        keeper = importlib.util.module_from_spec(importlib.util.spec_from_loader("pipe", loader))
+        loader.exec_module(keeper)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = f"{folder.name}/sound"
+        os.mkfifo(path)
+        writer = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, writer)
+        self.assertEqual(os.write(writer, bytes(100000)), 65536)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), mock.patch("time.sleep"):
+            keeper.main(path, 60)
+        self.assertEqual(said.getvalue(), "queue to the speakers: 341 ms at most before, 42 ms now\nsound waits 0 ms in the queue and up to 80 ms at the audio processor\n")
+        self.assertEqual(os.write(writer, bytes(100000)), keeper.SIZE)
+        self.assertEqual(round(keeper.waiting(writer)), 43)
+        self.assertFalse(keeper.shorten(writer))
+
     def test_copying(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

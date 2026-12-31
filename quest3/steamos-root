@@ -76,6 +76,7 @@ cp /etc/quest3-bt $NR/usr/bin/bt
 cp /etc/quest3-floor $NR/opt/quest3/floor
 cp /etc/quest3-sticks $NR/opt/quest3/sticks
 cp /etc/quest3-translator $NR/opt/quest3/translator
+cp /etc/quest3-pipe $NR/opt/quest3/pipe
 for folder in $NR/etc $NR/var/lib/overlays/etc/upper; do
   [ -f $folder/bluetooth/main.conf ] || continue
   grep -q '^AlwaysPairable = true' $folder/bluetooth/main.conf || sed -i -e '/^#* *AlwaysPairable *=/d' -e 's/^\[General\]$/[General]\nAlwaysPairable = true/' $folder/bluetooth/main.conf
