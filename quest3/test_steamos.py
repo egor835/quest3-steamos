@@ -116,6 +116,7 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "quest3-wifi.service"})
         self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi"})
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
+        self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
         self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
         self.assertEqual(str((units / "etc.mount").readlink()), "/dev/null")
         self.assertTrue((root / "etc/q3s-nosteam").exists() and (root / "etc/quest3").exists())

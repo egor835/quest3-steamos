@@ -14,7 +14,7 @@ steamvr() {
   for file in vrserver vrcompositor vrserver-stdout vrcompositor-stdout; do
     [ -s "$logs/$file.txt" ] || continue
     say "== $file"
-    grep -a -i -E 'q2hmd|q2vrdisplay|error|fail|abort|assert|distort|swapchain|frames|platform' "$logs/$file.txt" | grep -a -v '= NULL' | tail -n 40 | lines
+    grep -a -i -E 'q2hmd|q2vrdisplay|error|fail|abort|assert|distort|swapchain|frames|platform|queue|async|vulkan' "$logs/$file.txt" | grep -a -v '= NULL' | tail -n 40 | lines
   done
   say "== SteamVR's programs: $(pgrep -a 'vr(server|compositor|webhelper|monitor|dashboard)' | cut -d' ' -f2 | xargs -r -n 1 basename | sort | uniq -c | xargs)"
 }
@@ -51,11 +51,18 @@ for ((round = 0; ; round++)); do
     say "report finished"
   fi
   [ $((round % 20)) -ne 19 ] || heat
-  if [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ]; then
-    vr=$((vr + 1))
-    [ $vr -ne 12 ] && [ $vr -ne 60 ] || steamvr
-  else
-    vr=0
-  fi
+  case "$(cat /tmp/q3svr/state 2>/dev/null)" in
+    running)
+      vr=$((vr + 1))
+      [ $vr -ne 12 ] && [ $vr -ne 60 ] || steamvr
+      ;;
+    stopping)
+      [ $vr -eq -1 ] || steamvr
+      vr=-1
+      ;;
+    *)
+      vr=0
+      ;;
+  esac
   sleep 3
 done

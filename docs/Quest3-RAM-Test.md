@@ -15,7 +15,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 7, 2026-12-30 18:04, SteamOS's desktop | **Works.** Sharp, upright, one picture, straight edges; mouse and keyboard through the PC's window. Desktop up after 20 s, no failed unit, 2.9 ms a picture, 52 °C at most. The mouse left traces in the headset (repaired, see test 8) and the backlight stood at 255 (now 102) |
 | 8, 2026-12-30 18:17, Wi-Fi and Steam | **Works.** The mouse's traces are gone, brightness is comfortable. `wlan0` after 2 s, 55 networks, Steam up to its sign-in window at about 90 pictures a second. Up to 80 °C while Steam unpacked and started |
 | 9, 2026-12-30 20:26, SteamVR's picture | **Not shown.** SteamVR started and found the display, then `vrcompositor` ended: the display layer was built with a newer compiler and needed a function that is not there (`__aarch64_swp4_acq_rel`). The build now refuses that. The fan works: off at 59 °C, 4990 rpm at 80 °C |
-| 10, the same again | Not run yet |
+| 10, 2026-12-30 20:33, the same again | **Not shown.** SteamVR took the panel at 3264x1744, then `vrcompositor` ended at `pComputeQueue != VK_NULL_HANDLE`. The base's start script asks SteamVR for the graphics chip's separate compute queue (`enableLinuxVulkanAsync`) only when it finds its older driver `/opt/q2tu`, which the Quest 3 image leaves out. The driver in use, `/opt/q2gpu`, has that queue as well |
+| 11, with the compute queue asked for (`vrasync`) | Not run yet |
 
 What test 1 answered:
 
