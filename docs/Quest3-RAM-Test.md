@@ -89,6 +89,19 @@ The stick works in SteamVR's menus and not in the game, every other button works
 
 It is not known yet whether the name is the cause. If the game's settings leave the stick out altogether, these lines show it, and the repair is another one.
 
+**Result, 06:46.** `ntsync` is loaded. The game feels a little smoother or the same. The right stick still does not turn the player. The sticks deliver -1 to 1 on both axes, so their values are right. Gorilla Tag has no settings for the Steam Frame's controller. SteamVR took the ones for the Touch controllers, which ask for `/input/joystick`. The Frame's controller calls it `/input/thumbstick`.
+
+## Test 31: Touch settings of games, and all six cores
+
+| Finding | Change |
+| --- | --- |
+| SteamVR translates such settings with a table named in the controller's profile (`remapping`, Valve's Driver API documentation). The base gives SteamVR a copy of the Frame's profile in its own folder. If the table's name is relative, the copy points to nothing. Not confirmed yet | The files that the profile names are copied with it. `kernel.log` shows the table's name, whether it was there, and its lines for the stick |
+| Settings that SteamVR takes over untranslated ask for a stick that the controllers do not have | The controllers answer to both names if an installed game's Touch settings ask for `joystick` |
+| A second way to test: `vr controller touch` shows games real Touch controllers, `vr controller frame` goes back. Steam's own menu has no settings for Touch | |
+| All six cores are the same kind (Cortex-A78C, `0x410fd4b2` in `kernel.log`), two of them limited to 2054 instead of 2361 MHz. The base's numbers are for the Quest 2, whose slow cores really are slow, and kept games away from cores 0 and 1. The other four ran at 98 % of their highest speed | Games may use all six |
+| The base's program that puts SteamVR's compositor and the game before Steam's interface did not run here, because its core numbers are for eight cores | It runs with numbers for the Quest 3: Steam's interface on cores 0 to 3, the game's three busiest threads and the compositor on 2 to 5. Meta's tracker still goes before all of them |
+| How many pictures the game really makes was not in the log | `== frames of the game` and `== threads of the game's processes` once a minute |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

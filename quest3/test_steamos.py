@@ -121,7 +121,7 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual(subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout.replace(run_disk, ""), "")
         self.assertIn("Mesa is in", run("two"))
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "two")
-        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "q3s-wear.service", "quest3-wifi.service", "quest3-tracking.service", "quest3-sound.service", "quest3-bluetooth.service", "quest3-power.service"})
+        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "q3s-vraffinity.service", "q3s-wear.service", "quest3-wifi.service", "quest3-tracking.service", "quest3-sound.service", "quest3-bluetooth.service", "quest3-power.service"})
         self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"})
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")

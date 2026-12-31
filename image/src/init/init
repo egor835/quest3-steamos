@@ -1941,6 +1941,7 @@ while [ \$k -lt 30 ]; do
   # 2-7, the Frame uses 0xf8 (desk-446: was 2-6, without the fastest core; q2vraffinity keeps the busiest threads on 4-7); Proton may use the OpenXR runtime inside its container).  Off: /var/lib/q2/noframeargs
   FRA=""; if [ -n "\$VRA" ] && [ ! -e /var/lib/q2/noframeargs ]; then FRA="-deckard -steamdeck -steamos3"
     export STEAM_LAUNCH_WRAPPER_AFFINITY_LIST=0xfc STEAM_LAUNCH_WRAPPER_SCOPE=true PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1 PRESSURE_VESSEL_IMPORT_OPENXR_1_LAYERS=1
+    [ ! -e /etc/quest3 ] || export STEAM_LAUNCH_WRAPPER_AFFINITY_LIST=0x3f
   fi
   # desk-448: Proton starts Xalia (gamepad control for launcher windows, with a .NET of its own: 53 MB next to Beat Saber) with every game
   [ -e /var/lib/q2/xalia ] || export PROTON_USE_XALIA=0
@@ -3729,7 +3730,7 @@ if pick:
                 for source in part.get('sources') or []:
                     if re.search('stick|trackpad', source.get('path', '')):
                         print('LOG game %s: %s %s as %s -> %s %s' % (title, name, source.get('path'), source.get('mode'), json.dumps(source.get('inputs'))[:260], json.dumps(source.get('parameters'))[:80]))
-            for x in seen if kind == pick else ():
+            for x in seen if kind == pick or pick == 'frame_controller' else ():
                 if x not in own and twins.get(x) in own:
                     own[x] = dict(own[twins[x]])
                     print('LOG game %s: the controllers now also have %s' % (title, x))
@@ -3750,6 +3751,20 @@ if pick:
                     b['binding_url'] = base + '/' + u
             od = '/var/lib/q2/vr/q2hmd/resources/input'; os.makedirs(od, exist_ok=True)
             name = 'q2_' + os.path.basename(f)
+            for key, value in j.items():
+                if not isinstance(value, str) or not value.endswith('.json'): continue
+                m = re.match(r'\{(\w+)\}/(.+)', value)
+                there = '/opt/steamvr/drivers/%s/resources/%s' % m.groups() if m else os.path.join(os.path.dirname(f), value)
+                there = there if os.path.isfile(there) else ''
+                print('LOG profile: %s = %s (%s)' % (key, value, 'found' if there else 'missing'))
+                if there and not m and not value.startswith('/'):
+                    here = os.path.join(od, value); os.makedirs(os.path.dirname(here), exist_ok=True)
+                    open(here, 'wb').write(open(there, 'rb').read())
+                if there and key == 'remapping':
+                    for layout in json.load(open(there, encoding='utf-8-sig')).get('layouts') or []:
+                        rules = [json.dumps(x) for kind in ('autoremappings', 'remappings') for x in layout.get(kind) or []]
+                        print('LOG translation from %s: %d rules; stick: %s' % (layout.get('from_controller_type'), len(rules), ' '.join(x for x in rules if 'stick' in x)[:700]))
+            if 'remapping' not in j: print('LOG profile: no translation from other controllers')
             json.dump(j, open(os.path.join(od, name), 'w'), indent=3)
             prof = '{q2hmd}/input/' + name
             print('LOG added /pose/grip to %s -> %s' % (f, prof))
@@ -9930,6 +9945,9 @@ cat > "$NR/usr/bin/q2vraffinity" <<'Q2VRAFF'
 import os, sys, time
 STEAM, COMP, WEB, UI, SMALL = range(0, 6), range(6, 8), range(2, 7), range(4, 7), range(0, 4)
 GAME, FAST = range(2, 8), range(4, 8); MOST = 3; BUSY = 0.15       # BUSY = part of a core
+FREE = set(range(2, 7))
+if os.path.exists('/etc/quest3'):
+    STEAM, COMP, WEB, UI, SMALL, GAME, FAST, FREE = range(0, 4), range(2, 6), range(0, 4), range(0, 6), range(0, 2), range(0, 6), range(2, 6), set(range(2, 6))
 FIRST = {'comp': -10, 'server': -5, 'game': -4}
 def kind(cmd):
     """what a program is, by its command line (bytes) -> CPUs of its threads, or None: not ours"""
@@ -10001,7 +10019,7 @@ class Places:
         for t in (want ^ s.fast) if used else ():
             try:
                 if t in s.fast: s.fast.discard(t); s.put(t, GAME)
-                elif set(s.get(t)) >= set(range(2, 7)): s.put(t, FAST); s.fast.add(t)      # else: the game chose its cores itself
+                elif set(s.get(t)) >= FREE: s.put(t, FAST); s.fast.add(t)      # else: the game chose its cores itself
             except OSError: pass
 class Doze:
     """the kernel keeps to the limit for as long as the file is open (microseconds; dozing takes 43 to 51, the next step 531)"""

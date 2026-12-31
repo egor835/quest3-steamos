@@ -28,19 +28,24 @@ def picker(root):
 
 
 class SticksTest(unittest.TestCase):
-    def choose(self, source, game):
+    def choose(self, source, game, table=None):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
             profile = root / "opt/steamvr/drivers/frame_controller/resources/input/frame_controller_profile.json"
             profile.parent.mkdir(parents=True)
             stick = {"type": "joystick", "click": True, "touch": True}
-            profile.write_text(json.dumps({"controller_type": "frame_controller", "input_source": {source: stick, "/input/a": {"type": "button", "click": True}, "/pose/raw": {"type": "pose"}}}))
+            more = {"remapping": "translate.json"} if table else {}
+            if table:
+                (profile.parent / "translate.json").write_text(json.dumps(table))
+            profile.write_text(json.dumps({**more, "controller_type": "frame_controller", "input_source": {source: stick, "/input/a": {"type": "button", "click": True}, "/pose/raw": {"type": "pose"}}}))
             settings = root / "home/steamos/.local/share/Steam/steamapps/common/Some Game/Some Game_Data/StreamingAssets/SteamVR/bindings_frame.json"
             settings.parent.mkdir(parents=True)
             settings.write_text(game if isinstance(game, str) else json.dumps(game))
             result = subprocess.run([sys.executable, "-", str(root)], input=picker(root), capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             made = root / "var/lib/q2/vr/q2hmd/resources/input/q2_frame_controller_profile.json"
+            if table:
+                self.assertEqual(json.loads((made.parent / "translate.json").read_text()), table)
             return result.stdout, json.loads(made.read_text())["input_source"]
 
     def game(self, path):
@@ -53,6 +58,20 @@ class SticksTest(unittest.TestCase):
             for name in (source, wanted):
                 self.assertIn(f"{name}/x=sx,{name}/y=sy", text.split("\nTYPE ")[1])
             self.assertIn("/actions/main/in/turn", text)
+
+    def test_touch_settings(self):
+        game = self.game("/input/joystick")
+        game["controller_type"] = "oculus_touch"
+        text, inputs = self.choose("/input/thumbstick", game)
+        self.assertIn("/input/joystick/x=sx,/input/joystick/y=sy", text.split("\nTYPE ")[1])
+
+    def test_translation(self):
+        rule = {"from": "/user/hand/right/input/joystick", "to": "/user/hand/right/input/thumbstick"}
+        table = {"to_controller_type": "frame_controller", "layouts": [{"from_controller_type": "oculus_touch", "autoremappings": [rule]}]}
+        text, _ = self.choose("/input/thumbstick", self.game("/input/thumbstick"), table)
+        self.assertIn("LOG profile: remapping = translate.json (found)", text)
+        self.assertIn("LOG translation from oculus_touch: 1 rules; stick: {", text)
+        self.assertIn("no translation", self.choose("/input/thumbstick", self.game("/input/thumbstick"))[0])
 
     def test_nothing_to_change(self):
         text, inputs = self.choose("/input/thumbstick", self.game("/input/thumbstick"))

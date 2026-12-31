@@ -37,6 +37,13 @@ case "${1:-start}" in
       *) echo "vr speed auto|full, now $([ -e /var/lib/quest3/fullspeed ] && echo full || echo auto)"; exit 1 ;;
     esac
     ;;
+  controller)
+    case "${2:-}" in
+      touch) echo oculus_touch | sudo tee /var/lib/q3s/vrctltype > /dev/null && echo "Games see Touch controllers from the next start of SteamVR on: 'vr stop', then 'vr'. Steam's own menu may not react to them." ;;
+      frame) sudo rm -f /var/lib/q3s/vrctltype && echo "Games see the Steam Frame's controllers from the next start of SteamVR on: 'vr stop', then 'vr'." ;;
+      *) echo "vr controller frame|touch, now $(grep -q oculus_touch /var/lib/q3s/vrctltype 2>/dev/null && echo touch || echo frame)"; exit 1 ;;
+    esac
+    ;;
   center)
     sudo touch /run/q2metarecenter && echo "Straight ahead is where you look now."
     ;;
@@ -54,7 +61,7 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
     ;;
   *)
-    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto"
+    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr controller frame"
     exit 1
     ;;
 esac

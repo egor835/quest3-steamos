@@ -17,6 +17,9 @@
 import os, sys, time
 STEAM, COMP, WEB, UI, SMALL = range(0, 6), range(6, 8), range(2, 7), range(4, 7), range(0, 4)
 GAME, FAST = range(2, 8), range(4, 8); MOST = 3; BUSY = 0.15       # BUSY = part of a core
+FREE = set(range(2, 7))
+if os.path.exists('/etc/quest3'):
+    STEAM, COMP, WEB, UI, SMALL, GAME, FAST, FREE = range(0, 4), range(2, 6), range(0, 4), range(0, 6), range(0, 2), range(0, 6), range(2, 6), set(range(2, 6))
 FIRST = {'comp': -10, 'server': -5, 'game': -4}
 def kind(cmd):
     """what a program is, by its command line (bytes) -> CPUs of its threads, or None: not ours"""
@@ -88,7 +91,7 @@ class Places:
         for t in (want ^ s.fast) if used else ():
             try:
                 if t in s.fast: s.fast.discard(t); s.put(t, GAME)
-                elif set(s.get(t)) >= set(range(2, 7)): s.put(t, FAST); s.fast.add(t)      # else: the game chose its cores itself
+                elif set(s.get(t)) >= FREE: s.put(t, FAST); s.fast.add(t)      # else: the game chose its cores itself
             except OSError: pass
 class Doze:
     """the kernel keeps to the limit for as long as the file is open (microseconds; dozing takes 43 to 51, the next step 531)"""
