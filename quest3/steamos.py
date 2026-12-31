@@ -11,6 +11,7 @@ import threading
 import time
 
 import boot
+import probe
 import tracking
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -82,7 +83,7 @@ def send(link, archive, version):
         print(f"The files for head tracking did not arrive: {error}")
 
 
-def main():
+def main(confirm=boot.typed, opened=lambda link: None):
     if not IMAGE.is_file():
         return f"{IMAGE} is missing: run python quest3\\image.py --steamos first."
     wrong = problem(DISK)
@@ -101,15 +102,16 @@ def main():
         print("Sound is left out: python quest3\\sound.py copies its files from the headset in Quest OS.")
     disk = serve.Disk(str(DISK))
     window = None
-    serial = boot.start(IMAGE)
+    serial = boot.start(IMAGE, confirm)
     folder = HERE / "logs" / time.strftime("steamos-%Y%m%d-%H%M%S")
     folder.mkdir(parents=True)
     print("Waiting for the headset. Keep this window open: SteamOS's disk is on this PC.")
     link = serve.find()
+    opened(link)
     link.sendall(b"Q3SDISK1" + struct.pack(">Q", disk.size))
     print(f"The headset has its disk, {disk.count * serve.BLOCK >> 20} MB of changes from before. Log: {folder}")
     if importlib.util.find_spec("PIL"):
-        window = subprocess.Popen([sys.executable, str(HERE / "window.py")])
+        window = subprocess.Popen([*probe.python(), str(HERE / "window.py")])
     else:
         print("No window with the desktop on this PC: it needs Pillow (python -m pip install pillow).")
     log = threading.Thread(target=lambda: follow(serve.find(serve.PORT + 1), folder / "kernel.log", serial), daemon=True)

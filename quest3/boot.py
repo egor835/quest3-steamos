@@ -82,7 +82,12 @@ def unpack(data, folder, serial):
         (folder / name).write_bytes(content)
 
 
-def start(path):
+def typed(text):
+    print(text)
+    return input("Type yes to start it: ").strip().lower() == "yes"
+
+
+def start(path, confirm=typed):
     program = probe.locate("fastboot")
     if not program:
         raise SystemExit("fastboot was not found.")
@@ -93,8 +98,7 @@ def start(path):
     problems = refusals(image, lambda name: answer(fastboot(program, ready[0], "getvar", name), name))
     if problems:
         raise SystemExit("Nothing was sent: " + "; ".join(problems))
-    print(f"This runs: fastboot boot {path}\nIt loads the image into the headset's memory and starts it. No partition is flashed.")
-    if input("Type yes to start it: ").strip().lower() != "yes":
+    if not confirm(f"This runs: fastboot boot {path}\nIt loads the image into the headset's memory and starts it. No partition is flashed."):
         raise SystemExit("Nothing was sent.")
     said = fastboot(program, ready[0], "boot", str(path), seconds=180).strip()
     print(said)

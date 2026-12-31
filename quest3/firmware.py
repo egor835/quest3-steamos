@@ -34,7 +34,7 @@ def main():
         for name in shell(f"ls {source}").split():
             if name == PRIVATE or not wanted.fullmatch(name):
                 continue
-            data = subprocess.run([adb, "-s", ready[0], "exec-out", f"cat {source}/{name}"], capture_output=True, timeout=120).stdout
+            data = subprocess.run([adb, "-s", ready[0], "exec-out", f"cat {source}/{name}"], capture_output=True, timeout=120, **probe.QUIET).stdout
             size = shell(f"stat -L -c %s {source}/{name}").strip()
             path = str(pathlib.PurePosixPath(folder) / name)
             if str(len(data)) != size:

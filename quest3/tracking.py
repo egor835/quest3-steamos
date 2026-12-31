@@ -85,7 +85,7 @@ class Headset:
         if target.is_file() and target.stat().st_size == size:
             return target.read_bytes()
         try:
-            data = subprocess.run([*self.adb, "exec-out", f"cat '{path}'"], capture_output=True, timeout=300).stdout
+            data = subprocess.run([*self.adb, "exec-out", f"cat '{path}'"], capture_output=True, timeout=300, **probe.QUIET).stdout
         except subprocess.TimeoutExpired:
             data = b""
         if len(data) != size:

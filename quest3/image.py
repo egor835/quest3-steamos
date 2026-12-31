@@ -150,12 +150,12 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     return header(len(kernel), len(ramdisk), OPTIONS + (STEAMOS if mesa else "")) + pages(kernel) + pages(ramdisk), order
 
 
-def main():
+def main(arguments=None):
     options = argparse.ArgumentParser(description="Makes the Quest 3's RAM test image. It is for fastboot boot only.")
     options.add_argument("--parts", type=pathlib.Path, default=HERE / "parts", help="folder with Image and modules.tar.gz of the quest3-kernel build")
     options.add_argument("--steamos", action="store_true", help="the image that starts SteamOS, with its disk on the PC (steamos.py)")
     options.add_argument("--out", type=pathlib.Path)
-    chosen = options.parse_args()
+    chosen = options.parse_args(arguments)
     extra = graphics(HERE / "firmware", None if chosen.steamos else chosen.parts / "q3sgputest.tar.gz")
     mesa = chosen.parts / "q2gl.tar.gz" if chosen.steamos else None
     if mesa and not mesa.is_file():

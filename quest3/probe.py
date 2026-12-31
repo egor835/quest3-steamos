@@ -9,6 +9,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 PLATFORM_TOOLS = pathlib.Path.home() / "Downloads" / "platform-tools-latest-windows" / "platform-tools"
+QUIET = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
 MAC = re.compile(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
 
 PROPERTIES = """
@@ -65,13 +66,20 @@ class Report:
 
 
 def locate(program):
-    bundled = PLATFORM_TOOLS / f"{program}.exe"
-    return str(bundled) if bundled.is_file() else shutil.which(program)
+    for folder in (HERE / "platform-tools", PLATFORM_TOOLS):
+        for name in (f"{program}.exe", program):
+            if (folder / name).is_file():
+                return str(folder / name)
+    return shutil.which(program)
+
+
+def python():
+    return [sys.executable, "--run"] if getattr(sys, "frozen", False) else [sys.executable]
 
 
 def ask(program, *words, seconds=45):
     try:
-        answer = subprocess.run([program, *words], capture_output=True, timeout=seconds)
+        answer = subprocess.run([program, *words], capture_output=True, timeout=seconds, **QUIET)
     except subprocess.TimeoutExpired:
         return "(no answer in time)"
     return (answer.stdout + answer.stderr).decode("utf-8", "replace")
