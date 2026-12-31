@@ -38,17 +38,17 @@ case "$1" in
   show) echo "Controller 00:11:22:33:44:55 quest3" ;;
   scan) echo $$ > "$HOME/scan"; exec sleep 60 ;;
   devices)
-    [ $# -eq 1 ] || [ "$2" = Paired ] || { echo "Invalid argument $2"; exit 1; }
-    [ "$2" = Paired ] && { [ ! -e "$HOME/paired" ] || echo "Device AA:BB:CC:DD:EE:02 My Pad"; exit; }
+    [ $# -eq 1 ] || { echo "Invalid argument $2"; exit 1; }
     printf 'Device AA:BB:CC:DD:EE:01 AA-BB-CC-DD-EE-01\\nDevice 7B:BB:CC:DD:EE:09 My Pad\\nDevice AA:BB:CC:DD:EE:02 My Pad\\nDevice AA:BB:CC:DD:EE:03 Head Phones 2\\n' ;;
   info)
     case "$2" in 7B*) echo "Device $2 (random)" ;; *) echo "Device $2 (public)"; printf '\\tClass: 0x00240404\\n' ;; esac
     [ "$2" = AA:BB:CC:DD:EE:02 ] || exit 0
     [ ! -e "$HOME/paired" ] || printf '\\tPaired: yes\\n'
+    [ ! -e "$HOME/trusted" ] || printf '\\tTrusted: yes\\n'
     [ ! -e "$HOME/connected" ] || printf '\\tConnected: yes\\n' ;;
   pair) kill -0 "$(cat "$HOME/scan")" 2>/dev/null && [ "$2" = AA:BB:CC:DD:EE:02 ] && touch "$HOME/paired" || { echo "Device $2 not available"; exit 1; } ;;
   connect) [ -e "$HOME/paired" ] && [ ! -e "$HOME/stale" ] && touch "$HOME/connected" || { echo "Failed to connect"; exit 1; } ;;
-  remove) rm -f "$HOME/paired" "$HOME/connected" "$HOME/stale" ;;
+  remove) rm -f "$HOME/trusted" "$HOME/paired" "$HOME/connected" "$HOME/stale" ;;
 esac
 """
         with tempfile.TemporaryDirectory() as folder:
@@ -77,6 +77,29 @@ esac
             self.assertIn("My Pad is connected.", bt("2\ny\n"))
             self.assertIn("My Pad is removed.", bt("1\n", "forget"))
             self.assertNotIn("Pairing", bt("\n"))
+            self.assertIn("Nothing is paired.", bt("", "forget"))
+            (folder / "trusted").touch()
+            self.assertIn("My Pad (known, but its key is missing", bt("", "list"))
+            self.assertIn("My Pad is removed.", bt("1\n", "forget"))
+
+    def test_steps(self):
+        text = (HERE / "steamos-bluetooth").read_text()
+        part = text[text.index("steps() {"):text.index("[ ! -e $own/nobluetooth ]")]
+        said = subprocess.run(["bash", "-c", 'say() { echo "$*"; }\n' + part + "steps"], capture_output=True, text=True, input="""Bluetooth monitor ver 5.79
+< HCI Command: Create Connection (0x01|0x0005) plen 13     #1 [hci0] 1.0
+        Address: AA:BB:CC:DD:EE:02 (Someone)
+> HCI Event: Connect Complete (0x03) plen 11     #2 [hci0] 1.1
+        Status: Success (0x00)
+> HCI Event: Auth Complete (0x06) plen 3     #3 [hci0] 1.2
+        Status: PIN or Key Missing (0x06)
+> HCI Event: LE Meta Event (0x3e) plen 40     #4 [hci0] 1.3
+      LE Extended Advertising Report (0x0d)
+      LE Enhanced Connection Complete (0x0a)
+> ACL Data RX: Handle 3 flags 0x02 dlen 12     #5 [hci0] 1.4
+""").stdout
+        self.assertEqual(said.count("step "), 5, said)
+        self.assertIn("PIN or Key Missing", said)
+        self.assertNotIn("AA:BB", said)
 
 
 if __name__ == "__main__":

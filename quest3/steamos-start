@@ -22,7 +22,7 @@ steamos() {
   tell "Waiting for SteamOS's disk" "keep the window on the PC open"
   q3nbd usb0 10809 120 || { tell "No disk from the PC" ""; return 1; }
   kill $timer
-  echo 1 > /proc/sys/kernel/panic_on_oops
+  echo 0 > /proc/sys/kernel/panic_on_oops
   make_writable || { tell "SteamOS's disk cannot be changed" "see the log on the PC"; return 1; }
   tell "Starting SteamOS" "the first start takes longer"
   for file in /lib/modules/*.ko; do grep -qx "${file##*/}" /lib/modules/quest3.wifi /lib/modules/quest3.tracking /lib/modules/quest3.sound || rm -f $file; done

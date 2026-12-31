@@ -1,6 +1,11 @@
 #!/bin/bash
-known() { bluetoothctl devices ${1:+"$1"} 2>/dev/null | sed -n 's/^Device //p'; }
+known() { bluetoothctl devices 2>/dev/null | sed -n 's/^Device //p'; }
 state() { bluetoothctl info "$1" 2>/dev/null | grep -q "$2: yes"; }
+paired() {
+  known | while read -r address name; do
+    bluetoothctl info "$address" 2>/dev/null | grep -q -E '(Paired|Bonded|Trusted): yes' && echo "$address $name"
+  done
+}
 if ! timeout 5 bluetoothctl show 2>/dev/null | grep -q '^Controller'; then
   echo "Bluetooth is not ready. It starts about 15 seconds after Wi-Fi is connected."
   exit 1
@@ -8,8 +13,14 @@ fi
 case "${1:-pair}" in
   list)
     while read -r address name; do
-      state "$address" Connected && echo "  $name (connected)" || echo "  $name"
-    done < <(known Paired)
+      if state "$address" Connected; then
+        echo "  $name (connected)"
+      elif state "$address" Paired; then
+        echo "  $name"
+      else
+        echo "  $name (known, but its key is missing: bt forget, then bt)"
+      fi
+    done < <(paired)
     exit 0
     ;;
   pair | forget) ;;
@@ -29,7 +40,7 @@ trap rest EXIT
 nameless='^[0-9A-F:]{17} ([0-9A-F]{2}-){5}[0-9A-F]{2}$'
 while :; do
   if [ "${1:-pair}" = forget ]; then
-    list=$(known Paired)
+    list=$(paired)
     [ -n "$list" ] || { echo "Nothing is paired."; exit 0; }
   else
     echo "Switch the device to pairing now. Looking for 15 seconds ..."
@@ -90,6 +101,7 @@ state "$address" Connected || tell 20 connect "$address"
 sleep 2
 if state "$address" Connected; then
   echo "$name is connected."
+  sync
   echo "quest3-bluetooth: a device is paired and connected" > /dev/kmsg
 elif state "$address" Paired; then
   echo "$name is paired, but not connected. Switch it off and on, or put it into pairing mode and run bt again."

@@ -6,6 +6,20 @@ folder=/opt/q3s/firmware/qca
 tries=0
 line=/sys/class/tty/ttyHS0/device/power
 radio() { for item in /sys/class/rfkill/*; do [ "$(cat "$item/name" 2>/dev/null)" != bt_power ] || echo "$1" > "$item/soft"; done; }
+kept() {
+  local info number=0
+  for info in /var/lib/bluetooth/*/??:??:??:??:??:??/info; do
+    [ -f "$info" ] || continue
+    number=$((number + 1))
+    say "kept device $number: $(grep -E '^(\[[A-Za-z]+\]|(Trusted|SupportedTechnologies|AddressType|Class)=)' "$info" | tr '\n' ' ')"
+  done
+  say "$number devices are kept from before"
+}
+steps() {
+  grep --line-buffered -E '^[<>@] |^ +(LE (Enhanced )?Connection Complete|Status: [^S]|Reason: )' |
+    grep --line-buffered -v -E 'ACL Data|SCO Data|Number of Completed|Command Complete|Advertising|Device Found|Inquiry|LE Meta|Sniff|Mode Change' |
+    head -n 1500 | while read -r step; do say "step ${step:0:90}"; done
+}
 [ ! -e $own/nobluetooth ] || { say "switched off by $own/nobluetooth"; exit 0; }
 [ -s $folder/hpbtfw21.tlv ] && [ -s $folder/hpnv21.bin ] || { say "no files, python quest3\\firmware.py copies them"; exit 0; }
 if [ -e $own/bluetooth.try ]; then
@@ -21,6 +35,8 @@ done
 [ $second -lt 90 ] && say "Wi-Fi is connected, Bluetooth is next" || say "Wi-Fi is not connected, Bluetooth starts without it"
 systemctl start --no-block bluetooth 2>/dev/null
 
+kept
+[ "$(cat /proc/sys/kernel/panic_on_oops)" = 0 ] || echo 0 > /proc/sys/kernel/panic_on_oops
 ln -sf hpbtfw21.tlv $folder/htbtfw21.tlv
 wifi=$(sed -n 's/.*=00037f//p' $own/wlan_mac.bin 2>/dev/null)
 rm -f $folder/htnv21.bin
@@ -64,6 +80,7 @@ while [ $tries -lt 4 ]; do
       rm -f $own/bluetooth.try
       systemctl start bluetooth 2>/dev/null
       say "ready after $((second / 4)) s, pair in Steam's settings"
+      [ -z "$(command -v btmon)" ] || pgrep -x btmon > /dev/null || stdbuf -oL btmon 2>/dev/null | steps &
       timeout 5 bluetoothctl show 2>&1 | grep -E 'Name|Powered|Pairable|Discovering' | lines
       (
         sleep 6

@@ -39,7 +39,22 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 24: what happens when known headphones connect
+
+In test 23 SteamOS stopped when headphones from an earlier start were clicked in SteamVR. The log ends without an error 442 s after the start, so the cause is not known. `bt` had said that nothing was paired, SteamVR that they were.
+
+| Change | Why |
+| --- | --- |
+| `panic_on_oops` is 0 | `quest3/steamos-start` had set it to 1: the first error in the kernel stopped everything before the log left the headset. Meta's own setting is 0 |
+| `quest3-bluetooth: step ...` in `kernel.log` | The steps of a connection from `btmon`, without addresses and names |
+| `quest3-bluetooth: kept device ...` | Which kinds of keys are stored for each known device, never the keys |
+| `bt list` and `bt forget` | Also show devices that are trusted but have no key, which `bluetoothctl devices Paired` leaves out |
+
+Crash records in the headset's memory do not help: `pstore` was empty at each start so far.
+
 ## Test 23: recentering and the floor
+
+**Result.** Recentering works when the headset is put on and with the button. The floor measured with the left controller matches the real one, eyes at 1.49 m. SteamOS stopped when known headphones were connected, see test 24.
 
 Until now the tracking's start decided where straight ahead is, and put the eyes at 1.6 m whatever the headset lay on.
 
@@ -49,7 +64,7 @@ Until now the tracking's start decided where straight ahead is, and put the eyes
 | Floor | Ctrl+Alt+F in VR or `vr floor`: both controllers buzz, lay one on the floor and squeeze its side button for a second, two short buzzes say that it is set |
 | Height | The next 70 s after that measure how high the eyes are, `/var/lib/q3s/eyeheight` keeps it for later starts. By hand: `vr height 165` |
 
-`q2metapose` does both: `/run/q2metarecenter` is the base's way for the Quest 3S (`quest3s/wear.py`), `/run/q2metafloor` is new and puts the lower controller 3 cm above the floor. The 3 cm are an estimate of how high a lying controller's tracked point is, not measured yet. Recentering keeps a measured floor.
+`q2metapose` does both: `/run/q2metarecenter` is the base's way for the Quest 3S (`quest3s/wear.py`), `/run/q2metafloor` is new and puts the lower controller 3 cm above the floor. The 3 cm are an estimate of how high a lying controller's tracked point is, and matched the real floor. Recentering keeps a measured floor.
 
 `bt` keeps searching while it pairs, shows a name once and prefers the entry with a device class: headphones announce themselves twice, and the Low Energy entry of test 22 had already vanished when it was chosen.
 
