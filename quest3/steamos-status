@@ -100,7 +100,7 @@ worker() {
 letters() {
   local file now
   for file in /home/steamos/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/LocalLow/*/*/Player.log /home/steamos/.local/share/Steam/logs/*[xX][rR]*.txt /home/steamos/.local/share/Steam/logs/vrclient_*.txt /home/steamos/.local/share/Steam/config/chaperone_info.vrchap; do
-    [ -f "$file" ] && [ "$file" -nt /proc/1/stat ] || { [ "${file##*.}" = vrchap ] && [ -f "$file" ]; } || continue
+    [ -f "$file" ] && [ -n "$(find "$file" -mmin -20 2>/dev/null)" ] || { [ "${file##*.}" = vrchap ] && [ -f "$file" ]; } || continue
     now=$(stat -c %s "$file")
     [ "${shown[$file]:-0}" != "$now" ] || continue
     say "== ${file#/home/steamos/.local/share/Steam/}, $now bytes"

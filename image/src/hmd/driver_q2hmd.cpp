@@ -1395,15 +1395,16 @@ public:
 	void PlayArea(int m, double x, double z)
 	{
 		static char j[900]; unsigned long id = 1000 + mono_ns() / 1000000;
+		int mm = Q3 ? numfile("/var/lib/q2/eyeheight") : -1; double eye = !Q3 ? 1.6 : mm >= 700 && mm <= 2200 ? -mm / 1000.0 : -1.6;
 		double r = m > 0 ? m / 2.0 : 10, a = x - r, b = x + r, c = z - r, d = z + r, p = m > 0 ? m : 1;   // off = walls 10 m away
 		snprintf(j, sizeof j, "{\"jsonid\":\"chaperone_info\",\"version\":5,\"universes\":[{\"universeID\":\"%lu\",\"time\":\"Tue Dec 29 12:00:00 2026\","
-			"\"play_area\":[%.1f,%.1f],\"standing\":{\"translation\":[0.0,0.0,0.0],\"yaw\":0.0},\"seated\":{\"translation\":[0.0,1.6,0.0],\"yaw\":0.0},\"collision_bounds\":["
+			"\"play_area\":[%.1f,%.1f],\"standing\":{\"translation\":[0.0,0.0,0.0],\"yaw\":0.0},\"seated\":{\"translation\":[0.0,%.3f,0.0],\"yaw\":0.0},\"collision_bounds\":["
 			"[[%.2f,0.0,%.2f],[%.2f,2.43,%.2f],[%.2f,2.43,%.2f],[%.2f,0.0,%.2f]],[[%.2f,0.0,%.2f],[%.2f,2.43,%.2f],[%.2f,2.43,%.2f],[%.2f,0.0,%.2f]],"
-			"[[%.2f,0.0,%.2f],[%.2f,2.43,%.2f],[%.2f,2.43,%.2f],[%.2f,0.0,%.2f]],[[%.2f,0.0,%.2f],[%.2f,2.43,%.2f],[%.2f,2.43,%.2f],[%.2f,0.0,%.2f]]]}]}", id, p, p,
+			"[[%.2f,0.0,%.2f],[%.2f,2.43,%.2f],[%.2f,2.43,%.2f],[%.2f,0.0,%.2f]],[[%.2f,0.0,%.2f],[%.2f,2.43,%.2f],[%.2f,2.43,%.2f],[%.2f,0.0,%.2f]]]}]}", id, p, p, eye,
 			a, c, a, c, a, d, a, d, a, d, a, d, b, d, b, d, b, d, b, d, b, c, b, c, b, c, b, c, a, c, a, c);
 		setStr(cont, Prop_DriverProvidedChaperoneJson_String, j);
 		setVal<uint64_t>(cont, Prop_CurrentUniverseId_Uint64, id, k_unUint64PropertyTag);
-		Log("q2hmd: play area %d m around %.2f, %.2f\n", m, x, z);
+		Log("q2hmd: play area %d m around %.2f, %.2f, seated eyes at %.2f\n", m, x, z, eye);
 	}
 	static int numfile(const char *path)
 	{
@@ -1575,7 +1576,7 @@ public:
 		setVal<int32_t>(c, Prop_EdidVendorID_Int32, 0xD222, k_unInt32PropertyTag);   // "VLV": first entry of SteamVR's direct-mode list
 		setVal<int32_t>(c, Prop_EdidProductID_Int32, 0xAA01, k_unInt32PropertyTag);
 		pcvr_props(c); WornInit(c);
-		if (!pcvr && (area = cfg("playArea")) > 0) PlayArea(area, 0, 0);
+		if (!pcvr && ((area = cfg("playArea")) > 0 || Q3)) PlayArea(area, 0, 0);
 #if Q2HMD_EXPERIMENTAL_ROOM_CALIBRATION
 		RoomInit();
 #endif

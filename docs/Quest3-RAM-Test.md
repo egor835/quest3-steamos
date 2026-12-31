@@ -210,6 +210,19 @@ Not started on the Quest 3 yet. The base ran it on a Quest 2 (`HISTORY.md` 439, 
 
 The last two only collect facts for the upside-down menu.
 
+**Result, 08:25.** Everything in Beat Saber is upside down, looking around and the hands go the right way. The photos: the menu's writing is turned by 180 degrees, not mirrored, and the footprints on the floor are the right way round. So the picture is drawn correctly, and the game believes the head to be upside down below the floor. Sleep was not tested.
+
+`kernel.log` has the head's place `standing` and `raw`, and they are right and equal. `seated` is missing every time: SteamVR has no such place, because nobody has set up a room and the driver tells it about none (`chaperone_info.vrchap` does not exist). An OpenXR game's "local" space is SteamVR's seated one. That a missing one ends up as half a turn is a conclusion, not a measurement.
+
+The game's own log was not in `kernel.log`: the script compared its age with a file in `/proc`, which is always new.
+
+## Test 38: a room for OpenXR games
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| The driver tells SteamVR about a room as soon as it starts: floor at 0, walls 10 m away, seated origin at the eye height of `vr height` (1.60 m). The base did this only for the setting "Play area", with the seated origin 1.6 m below the floor. SteamVR's room files of other headsets show the sign: with the origin on the floor, their seated value is negative | `measured head, seated`: the height is 1.6 m less than `standing`. `play area 0 m around` |
+| `Player.log` is picked by its age in minutes | `Player.log` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
