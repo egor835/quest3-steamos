@@ -18,7 +18,7 @@ LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
 OPTIONS = "panic=10 loglevel=7 quest3_ram_test=1"
 USB_IMAGE = ROOT / "boot_steamos_usb.img"
 STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66 q3s_vrauto=0"
-TRACKING = ("qcom_q6v5_pas", "cdsp_loader", "frpc_adsprpc", "ipclite", "synx_driver_v2", "msm_eva", "miscfifo", "dmabuf_reorder", "powerstate_mgr", "virtual_sensor", "meta_swd",
+TRACKING = ("qrtr", "qrtr_smd", "videocc_anorak", "qcom_q6v5_pas", "cdsp_loader", "frpc_adsprpc", "ipclite", "synx_driver_v2", "msm_eva", "miscfifo", "dmabuf_reorder", "powerstate_mgr", "virtual_sensor", "meta_swd",
             "syncboss_miscfifo", "syncboss_powerstate", "syncboss_direct_channel", "syncboss_timesync", "syncboss_spi", "vd6281_adapter", "camera")
 GUARDED, GUARD = {"syncboss_spi", "meta_swd"}, b"refused (Quest 3S SteamOS port)"
 WIFI = "qrtr", "qrtr_mhi", "btpower", "wlan"

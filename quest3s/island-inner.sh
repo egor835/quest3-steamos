@@ -152,7 +152,8 @@ for s in 'syncboss packet' syncboss_{input_update_firmware,input_unpair,update_f
   # fw_update_complete: "no update is pending" (Meta's fw_init, which would do one, does not exist here)
   printf '%s\n' ro.hardware=$HEADSET ro.boot.hardware=$HEADSET sys.boot_completed=1 dev.bootcomplete=1 vendor.syncbosshal.fw_update_complete=true \
     persist.vendor.syncbosshal.disable_fw_version_check=false vendor.syncbosshal.wait_for_service=false vendor.syncboss_consumers_ctl_stop=false \
-    persist.vendor.ovr.tracking.ocal.rgb=0 log.tag=D persist.log.tag=D q3s.guard=yes; } > $R/q2/props
+    persist.vendor.ovr.tracking.ocal.rgb=0 log.tag=D persist.log.tag=D q3s.guard=yes
+  [ $HEADSET = panther ] || for f in /sys/bus/i2c/drivers/ak09973/*/iio:device*/in_magn_z_raw; do echo "ro.iad.sysfs_nodes=$f"; done; } > $R/q2/props
 chmod 666 $R/q2/props
 # The answer can only come from the preload library: Android's real property store is not here.
 [ "$(tool "$SYSTEM" /system/bin/getprop q3s.guard 2>$O/guard.txt)" = yes ] || abort "the preload library does not work, so updates would not be refused: $(tail -n 3 $O/guard.txt)"

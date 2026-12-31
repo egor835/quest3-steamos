@@ -18,7 +18,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 10, 2026-12-30 20:33, the same again | **Not shown.** SteamVR took the panel at 3264x1744, then `vrcompositor` ended at `pComputeQueue != VK_NULL_HANDLE`. The base's start script asks SteamVR for the graphics chip's separate compute queue (`enableLinuxVulkanAsync`) only when it finds its older driver `/opt/q2tu`, which the Quest 3 image leaves out. The driver in use, `/opt/q2gpu`, has that queue as well |
 | 11, 2026-12-30 20:38, with the compute queue asked for (`vrasync`) | **SteamVR runs.** 89.9 pictures a second at 3264x1744, drawn straight into the display's buffers, 898 of 899 on time in the last 10 s, GPU 59 % busy, 75 °C. Steam connected to it after 15 s. Stopped after 34 s on request, and the desktop came back. The wearer has not judged lenses and edges yet |
 | 12, 2026-12-30 20:57, head tracking | **Not reached.** The files arrived (176 MB packed, 13 s) and the motion chip's drivers loaded, but the desktop did not come. Its self-test compares the middle of the screen, where the mouse pointer was: grey against black and white (repaired and reproduced on the PC). Four of 18 drivers were missing: `qcom_ramdump` is shared with Wi-Fi and was not there yet. The wheel's sensor works: 1625, which is 63 mm |
-| 13, the same again | Not run yet |
+| 13, 2026-12-30 21:28, the same again | **Partly.** Desktop up after 13 s, all 19 drivers loaded, the tracking processor started, the motion chip's firmware check passed, SteamVR ran beside it. Meta's sensor service ended: it did not find the wheel's sensor. The headset's setting `ro.iad.sysfs_nodes` names two files, 118 characters, and the base's helper keeps 91; besides, the sensor is another `iio:device` here. Also missing: `/dev/cvp` (its clocks come from `videocc_anorak`, which was not in the image) and the memory of `fastrpc` (its driver started before `qrtr`, and cannot be started twice) |
+| 14, with these three repaired | Not run yet |
 
 What test 1 answered:
 
@@ -44,7 +45,7 @@ Meta's own tracking service runs beside SteamOS, the way the base does it on a Q
 | Part | What it does |
 | --- | --- |
 | `quest3/tracking.py` | Copies 691 files (369 MB) and the calibration from the headset, only reading. `quest3/steamos.py` packs them and sends them to SteamOS over the cable when SteamOS does not have them yet |
-| `quest3/steamos-tracking` | Runs in SteamOS as `quest3-tracking.service`: receives the files, loads 18 drivers (cameras, motion chip, tracking processor), sets the distance between the eyes from the wheel's sensor, writes the tracker's report into the log. If SteamOS stops while the drivers load, the next start leaves them out once |
+| `quest3/steamos-tracking` | Runs in SteamOS as `quest3-tracking.service`: receives the files, loads 22 drivers (cameras, motion chip, tracking processor), sets the distance between the eyes from the wheel's sensor, writes the tracker's report into the log. If SteamOS stops while the drivers load, the next start leaves them out once |
 | `q3svrtest` | Starts the tracking together with SteamVR, as on the 3S |
 
 Values for this Quest OS build (53145330037100520), read from this headset's files:
