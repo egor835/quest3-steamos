@@ -75,6 +75,20 @@ There is no way back to an older version of this program once the file system ha
 | The stick does not turn the player | Not known. The controllers present themselves as the Steam Frame's, and SteamVR translates the game's Touch settings | `== controller settings of games` in `kernel.log` |
 | Fewer than 90 pictures a second | The four fast cores ran at 2336 of 2361 MHz, the graphics chip was busy 41 to 72 % | `ntsync`: threads of a Windows game wait for each other in the kernel instead of through one process. The base's module for 4.19, with three changes for 5.10. 33 of its 35 functions have the versions that the headset's drivers use, no other driver uses the other two |
 
+**Result, 06:30.** Game sound works. The game felt a little smoother, but `ntsync` cannot be the reason: it was never loaded. Its file stood before its folder in the image's archive, and the kernel does not unpack such a file. The test of the image now looks for this mistake.
+
+The stick works in SteamVR's menus and not in the game, every other button works. SteamVR loads the game's own settings for the Steam Frame controller. Which stick those settings name was cut off in the log.
+
+## Test 30: the stick's name, and ntsync
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| `ntsync` is packed after its folder | `thread waits: in the kernel (ntsync)`, `waits of Windows games: in the kernel` |
+| At SteamVR's start the settings of installed Unity games for the Steam Frame's and the Touch controllers are read and logged. If a game asks the Frame's controller for `/input/joystick` and it only has `/input/thumbstick` (or the other way round), it gets both names | `controllers: game Gorilla Tag ...` |
+| The highest and lowest value of both sticks, once a minute while they are moved | `sticks reached ...` |
+
+It is not known yet whether the name is the cause. If the game's settings leave the stick out altogether, these lines show it, and the repair is another one.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

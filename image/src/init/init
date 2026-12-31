@@ -3679,7 +3679,7 @@ fi
 # Steam's VR dashboard has bindings for (Steam's action manifest lists them) and that SteamVR has an input profile for;
 # the input components are taken from that profile, so every button it has gets fed by the nearest Touch control
 CTL=$(python3 - "$SD" <<'PYEOF' 2>/dev/null
-import glob, json, os, sys
+import glob, json, os, re, sys
 sd = sys.argv[1]
 man = os.path.join(sd, 'public', 'steamvr_action_manifest.json')
 types = []
@@ -3712,6 +3712,29 @@ for t in ([want] if want else []) + ['oculus_touch', 'frame_controller', 'knuckl
         pick = t; break
 if pick:
     prof, f, j = profiles[pick]
+    twins = {'/input/joystick': '/input/thumbstick', '/input/thumbstick': '/input/joystick'}
+    own = j.get('input_source') if isinstance(j.get('input_source'), dict) else {}
+    for g in sorted(glob.glob('/home/steamos/.local/share/Steam/steamapps/common/*/*_Data/StreamingAssets/**/*.json', recursive=True)):
+        try:
+            if os.path.getsize(g) > 1000000: continue
+            text = open(g, encoding='utf-8-sig').read()
+            if '"controller_type"' not in text: continue
+            settings = json.loads(text)
+            kind = settings.get('controller_type')
+            if kind not in (pick, 'oculus_touch'): continue
+            title = '%s for %s' % (g.split('/common/')[1].split('/')[0], kind)
+            seen = set(re.findall(r'/user/hand/(?:left|right)(/input/[a-z_0-9]+)', text))
+            print('LOG game %s (%s) uses %s; unknown to the controllers: %s' % (title, os.path.basename(g), ' '.join(sorted(x[7:] for x in seen)), ' '.join(sorted(x for x in seen if x not in own)) or 'none'))
+            for name, part in (settings.get('bindings') or {}).items():
+                for source in part.get('sources') or []:
+                    if re.search('stick|trackpad', source.get('path', '')):
+                        print('LOG game %s: %s %s as %s -> %s %s' % (title, name, source.get('path'), source.get('mode'), json.dumps(source.get('inputs'))[:260], json.dumps(source.get('parameters'))[:80]))
+            for x in seen if kind == pick else ():
+                if x not in own and twins.get(x) in own:
+                    own[x] = dict(own[twins[x]])
+                    print('LOG game %s: the controllers now also have %s' % (title, x))
+        except Exception as e:
+            print('LOG game settings %s: %s' % (g, e))
     # desk-402: SteamVR's generated OpenXR bindings use /pose/grip and /pose/tip; frame_controller's profile has no
     # /pose/grip, so OpenXR apps (Open Brush via Lepton) got an unbound grip pose = controllers on the floor at the
     # origin.  Ship a copy of the profile in our driver with /pose/grip added (same point as openxr_grip).

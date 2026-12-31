@@ -1,0 +1,40 @@
+#!/usr/bin/python3
+import os
+import struct
+import time
+
+KEYS = "/dev/shm/q2ctl"
+NAMES = ("left", "right")
+
+
+def sticks(data):
+    return [struct.unpack_from("<2d", data, 8 + 128 * hand + 80) for hand in (0, 1)]
+
+
+def reach(samples):
+    parts = []
+    for hand, name in enumerate(NAMES):
+        x, y = ([sample[hand][axis] for sample in samples] for axis in (0, 1))
+        parts.append(f"{name} x {min(x):.2f} to {max(x):.2f}, y {min(y):.2f} to {max(y):.2f}")
+    return "; ".join(parts)
+
+
+def main():
+    while True:
+        samples = []
+        for _ in range(3000):
+            time.sleep(0.02)
+            try:
+                with open(KEYS, "rb") as file:
+                    data = file.read(264)
+            except OSError:
+                continue
+            if len(data) == 264 and not data[0] & 1:
+                samples.append(sticks(data))
+        if samples and any(abs(value) > 0.2 for sample in samples for hand in sample for value in hand):
+            with open("/dev/kmsg", "w") as log:
+                log.write(f"quest3-status: sticks reached {reach(samples)}\n")
+
+
+if __name__ == "__main__":
+    main()

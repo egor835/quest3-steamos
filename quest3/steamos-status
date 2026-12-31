@@ -99,6 +99,7 @@ for ((round = 0; ; round++)); do
       grep -a -E -v '^( |connector|plane|encoder|crtc)' "$file" | tail -n 25 | lines
     done
     say "disk: $(df -h --output=size,used,avail / | tail -n 1 | xargs) (size, used, free)"
+    say "waits of Windows games: $([ -e /dev/ntsync ] && echo in the kernel || echo through wineserver)"
     say "== heat"
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
@@ -108,7 +109,7 @@ for ((round = 0; ; round++)); do
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)
       vr=$((vr + 1))
-      [ $vr -ne 1 ] || [ -e /run/quest3-motion.done ] || { touch /run/quest3-motion.done; /opt/quest3/motion & }
+      [ $vr -ne 1 ] || [ -e /run/quest3-motion.done ] || { touch /run/quest3-motion.done; /opt/quest3/motion & /opt/quest3/sticks & }
       [ $vr -ne 12 ] && [ $vr -ne 60 ] || steamvr
       ;;
     stopping)

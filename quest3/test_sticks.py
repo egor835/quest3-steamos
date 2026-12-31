@@ -1,0 +1,74 @@
+import importlib.machinery
+import importlib.util
+import json
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+
+
+def program():
+    loader = importlib.machinery.SourceFileLoader("sticks", str(HERE / "steamos-sticks"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("sticks", loader))
+    loader.exec_module(module)
+    return module
+
+
+def picker(root):
+    text = (HERE.parent / "image" / "src" / "init" / "init").read_text()
+    code = text.split("CTL=$(python3 - \"$SD\" <<'PYEOF' 2>/dev/null\n", 1)[1].split("\nPYEOF\n", 1)[0]
+    for place in ("/opt/steamvr", "/home/steamos", "/var/lib/q2"):
+        code = code.replace(f"'{place}/", f"'{root}{place}/")
+    return code
+
+
+class SticksTest(unittest.TestCase):
+    def choose(self, source, game):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            profile = root / "opt/steamvr/drivers/frame_controller/resources/input/frame_controller_profile.json"
+            profile.parent.mkdir(parents=True)
+            stick = {"type": "joystick", "click": True, "touch": True}
+            profile.write_text(json.dumps({"controller_type": "frame_controller", "input_source": {source: stick, "/input/a": {"type": "button", "click": True}, "/pose/raw": {"type": "pose"}}}))
+            settings = root / "home/steamos/.local/share/Steam/steamapps/common/Some Game/Some Game_Data/StreamingAssets/SteamVR/bindings_frame.json"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(game if isinstance(game, str) else json.dumps(game))
+            result = subprocess.run([sys.executable, "-", str(root)], input=picker(root), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            made = root / "var/lib/q2/vr/q2hmd/resources/input/q2_frame_controller_profile.json"
+            return result.stdout, json.loads(made.read_text())["input_source"]
+
+    def game(self, path):
+        return {"controller_type": "frame_controller", "bindings": {"/actions/main": {"sources": [{"path": f"/user/hand/right{path}", "mode": "joystick", "inputs": {"position": {"output": "/actions/main/in/turn"}}}]}}}
+
+    def test_other_name(self):
+        for source, wanted in (("/input/thumbstick", "/input/joystick"), ("/input/joystick", "/input/thumbstick")):
+            text, inputs = self.choose(source, self.game(wanted))
+            self.assertIn(wanted, inputs)
+            for name in (source, wanted):
+                self.assertIn(f"{name}/x=sx,{name}/y=sy", text.split("\nTYPE ")[1])
+            self.assertIn("/actions/main/in/turn", text)
+
+    def test_nothing_to_change(self):
+        text, inputs = self.choose("/input/thumbstick", self.game("/input/thumbstick"))
+        self.assertNotIn("/input/joystick", inputs)
+        self.assertIn("unknown to the controllers: none", text)
+        for broken in ("{", '{"controller_type": "frame_controller", "bindings": 5}', '["controller_type"]'):
+            text, inputs = self.choose("/input/thumbstick", broken)
+            self.assertIn("\nTYPE frame_controller", text)
+
+    def test_reach(self):
+        sticks = program()
+        data = bytearray(264)
+        struct.pack_into("<16d", data, 8 + 128, 5, 1, 0, 0, 0, 0, 0, 0, 0.1, 0.2, -1.0, 0.5, 0, 0, 90, 0)
+        self.assertEqual(sticks.sticks(data), [(0.0, 0.0), (-1.0, 0.5)])
+        self.assertIn("right x -1.00 to 0.00, y 0.00 to 0.50", sticks.reach([sticks.sticks(bytes(264)), sticks.sticks(data)]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -105,8 +105,13 @@ class ImageTest(unittest.TestCase):
             item = tarfile.TarInfo("./lib/libGLX_mesa.so.0")
             item.type, item.linkname = tarfile.SYMTYPE, "libGLX_mesa.so.0.0.0"
             archive.addfile(item)
-        made, order = image.build(*kernel_parts(self.folder), image.graphics(firmware), mesa)
+        with mock.patch.object(image.check_module, "problems", return_value=([], 0, [])):
+            made, order = image.build(*kernel_parts(self.folder), image.graphics(firmware), mesa)
         files = self.contents(made)
+        packed = {name: place for place, name in enumerate(files)}
+        early = [name for name, place in packed.items() for folder in pathlib.PurePosixPath(name).parents if packed.get(str(folder), 0) > place]
+        self.assertEqual(early, [])
+        self.assertTrue([name for name in files if re.fullmatch(r"usr/share/q3svr/ntsync-.+\.ko", name)])
         with tarfile.open(fileobj=io.BytesIO(files["usr/share/quest3gl.tar.gz"])) as archive:
             self.assertEqual([item.name for item in archive], ["./lib/libGLX_mesa.so.0.0.0", "./lib/libGLX_mesa.so.0"])
         self.assertFalse([name for name in files if re.search("ufs|pdfu|spss|spcom|storage|a650|q3slogo|q3scharge", name)])

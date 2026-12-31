@@ -110,7 +110,7 @@ def desktop(mesa):
               "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
               "etc/quest3-vr": (text("steamos-vr"), 0o100755), "etc/quest3-tracking": (text("steamos-tracking"), 0o100755), "etc/quest3-receive": (text("steamos-receive"), 0o100755),
               "etc/quest3-tracking-load": (text("steamos-tracking-load"), 0o100755), "etc/quest3-off": (text("steamos-off"), 0o100755), "etc/quest3-motion": (text("steamos-motion"), 0o100755), "etc/quest3-sound": (text("steamos-sound"), 0o100755),
-              "etc/quest3-bluetooth": (text("steamos-bluetooth"), 0o100755), "etc/quest3-power": (text("steamos-power"), 0o100755), "etc/quest3-bt": (text("steamos-bt"), 0o100755), "etc/quest3-floor": (text("steamos-floor"), 0o100755),
+              "etc/quest3-bluetooth": (text("steamos-bluetooth"), 0o100755), "etc/quest3-power": (text("steamos-power"), 0o100755), "etc/quest3-bt": (text("steamos-bt"), 0o100755), "etc/quest3-floor": (text("steamos-floor"), 0o100755), "etc/quest3-sticks": (text("steamos-sticks"), 0o100755),
               "usr/share/q3svr/driver_q2hmd.so": (port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes()).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
               "usr/share/q3svr/libq2vrdisplay.so": ((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes(), 0o100644),
               "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
@@ -138,6 +138,9 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
+    if mesa:
+        own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644), ("lib/modules/quest3.tracking", ("\n".join(tracking) + "\n").encode(), 0o100644),
+                ("lib/modules/quest3.sound", ("\n".join(sound) + "\n").encode(), 0o100644)]
     waits = HERE / "prebuilt" / "kernel" / "ntsync.ko"
     if mesa and waits.is_file():
         module = waits.read_bytes()
@@ -146,9 +149,6 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
             print(f"The faster waiting for Windows games is left out: {'; '.join(wrong)}.")
         else:
             own.append((f"usr/share/q3svr/ntsync-{check_module.release(module)}.ko", module, 0o100644))
-    if mesa:
-        own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644), ("lib/modules/quest3.tracking", ("\n".join(tracking) + "\n").encode(), 0o100644),
-                ("lib/modules/quest3.sound", ("\n".join(sound) + "\n").encode(), 0o100644)]
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
