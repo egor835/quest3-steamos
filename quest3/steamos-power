@@ -1,0 +1,46 @@
+#!/bin/bash
+say() { echo "quest3-power: $*" > /dev/kmsg; }
+supply=/sys/class/power_supply
+value() { cat "$supply/$1" 2>/dev/null; }
+speed() { cat /sys/class/udc/*/current_speed 2>/dev/null | head -n 1; }
+before=
+low=0
+for ((round = 0; ; round++)); do
+  if [ -e $supply/usb/online ]; then
+    if [ "$(value usb/online)" = 1 ]; then
+      case "$(speed)" in super-speed*) wanted=900000 ;; *) wanted=500000 ;; esac
+      limit=$(value usb/input_current_limit)
+      case "$(value usb/usb_type)" in
+        *\[SDP\]*)
+          if [ -n "$limit" ] && [ "$limit" -lt $wanted ]; then
+            echo $wanted 2>/dev/null > $supply/usb/input_current_limit && result="set to" || result="refused at"
+            say "the PC's port gives $((wanted / 1000)) mA, the charger was at $((limit / 1000)) mA, $result $(($(value usb/input_current_limit) / 1000)) mA"
+            sleep 5
+          fi
+          ;;
+      esac
+    fi
+    state="$(value usb/online) $(value usb/usb_type) $(speed) $(value battery/status)"
+    if [ "$state" != "$before" ] || [ $((round % 30)) -eq 0 ]; then
+      before=$state
+      say "cable: $(value usb/online), type: $(value usb/usb_type), link: $(speed), limit: $(value usb/input_current_limit) uA, port: $(value usb/voltage_now) uV $(value usb/current_now) uA, battery: $(value battery/capacity) % and $(value bq27z561-0/capacity) %, $(value bq27z561-0/current_now) uA, $(value battery/status), $(value battery/temp)"
+    fi
+  elif [ $round -eq 9 ]; then
+    say "the charger's driver has no values"
+  fi
+  level=$(value bq27z561-0/capacity)
+  flow=$(value bq27z561-0/current_now)
+  if [ -n "$level" ] && [ -n "$flow" ] && [ "$level" -le 3 ] && [ "$flow" -lt -50000 ]; then
+    low=$((low + 1))
+    say "the battery is at $level %"
+    if [ $low -eq 3 ]; then
+      printf '%s\n%s\n' "The battery is empty" "SteamOS stops now and Quest OS starts" > /run/quest3-message.new
+      mv /run/quest3-message.new /run/quest3-message
+      say "stopping before the headset switches off in the middle of writing"
+      /usr/bin/off
+    fi
+  else
+    low=0
+  fi
+  sleep 10
+done

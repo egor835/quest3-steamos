@@ -1,0 +1,84 @@
+#!/bin/bash
+say() { echo "quest3-bluetooth: $*" > /dev/kmsg; }
+lines() { cut -c1-200 | sed -u -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/<hidden>/g' | while IFS= read -r line; do say "| $line"; done; }
+own=/var/lib/quest3
+folder=/opt/q3s/firmware/qca
+tries=0
+radio() { for item in /sys/class/rfkill/*; do [ "$(cat "$item/name" 2>/dev/null)" != bt_power ] || echo "$1" > "$item/soft"; done; }
+[ ! -e $own/nobluetooth ] || { say "switched off by $own/nobluetooth"; exit 0; }
+[ -s $folder/hpbtfw21.tlv ] && [ -s $folder/hpnv21.bin ] || { say "no files, python quest3\\firmware.py copies them"; exit 0; }
+if [ -e $own/bluetooth.try ]; then
+  rm -f $own/bluetooth.try
+  say "left out once: the last start stopped while Bluetooth was starting"
+  exit 0
+fi
+
+for ((second = 0; second < 90; second++)); do
+  nmcli -t -f DEVICE,STATE device 2>/dev/null | grep -q '^wlan0:connected' && break
+  sleep 1
+done
+[ $second -lt 90 ] && say "Wi-Fi is connected, Bluetooth is next" || say "Wi-Fi is not connected, Bluetooth starts without it"
+systemctl start --no-block bluetooth 2>/dev/null
+
+ln -sf hpbtfw21.tlv $folder/htbtfw21.tlv
+wifi=$(sed -n 's/.*=00037f//p' $own/wlan_mac.bin 2>/dev/null)
+rm -f $folder/htnv21.bin
+cp $folder/hpnv21.bin $folder/htnv21.bin
+if [ ${#wifi} = 6 ] && [ "$(od -An -tx1 -j80 -N4 $folder/hpnv21.bin)" = " 02 00 06 00" ]; then
+  {
+    head -c 92 $folder/hpnv21.bin
+    printf "\\x$(printf %02x $((0x${wifi#????} ^ 1)))\\x${wifi:2:2}\\x${wifi:0:2}\\x7f\\x03\\x00"
+    tail -c +99 $folder/hpnv21.bin
+  } > $folder/htnv21.bin
+  say "the address is the headset's own"
+else
+  say "the address stays the one from the file"
+fi
+
+touch $own/bluetooth.try
+sync
+while [ $tries -lt 4 ]; do
+  tries=$((tries + 1))
+  radio 1
+  sleep 2
+  radio 0
+  sleep 1
+  dmesg -W | grep --line-buffered -m 1 -E 'Bluetooth: hci.*(tx timeout|collecting dump|hardware error)' > /run/quest3-bluetooth.hang &
+  watch=$!
+  /usr/bin/q3sbtattach /dev/ttyHS0 8 > /run/quest3-bluetooth.log 2>&1 &
+  attach=$!
+  up=
+  for ((second = 0; ; second++)); do
+    if [ -s /run/quest3-bluetooth.hang ]; then
+      kill -KILL $attach 2>/dev/null
+      say "the chip does not answer, starting it again: $(cut -c1-120 /run/quest3-bluetooth.hang)"
+      break
+    fi
+    kill -0 $attach 2>/dev/null || { say "the link ended"; tail -n 5 /run/quest3-bluetooth.log | lines; break; }
+    if [ -z "$up" ] && [ $second -ge 40 ] && [ $((second % 20)) -eq 0 ] && timeout 5 bluetoothctl show 2>/dev/null | grep -q '^Controller'; then
+      up=1
+      tries=0
+      rm -f $own/bluetooth.try
+      systemctl start bluetooth 2>/dev/null
+      say "ready after $((second / 4)) s, pair in Steam's settings"
+      timeout 5 bluetoothctl show 2>&1 | grep -E 'Name|Powered|Pairable|Discovering' | lines
+    fi
+    if [ -z "$up" ] && [ $second -eq 120 ]; then
+      say "not there after 30 s"
+      dmesg | grep -i -E 'bluetooth|hci0|qca|btpower|ttyHS0' | grep -v quest3-bluetooth | tail -n 25 | lines
+    fi
+    if [ -z "$up" ] && [ $second -ge 200 ]; then
+      kill -KILL $attach 2>/dev/null
+      break
+    fi
+    sleep 0.25
+  done
+  pkill -P $watch 2>/dev/null
+  kill $watch 2>/dev/null
+  pkill -f 'dmesg -W' 2>/dev/null
+  wait $attach 2>/dev/null
+  sleep 2
+done
+rm -f $own/bluetooth.try
+radio 1
+say "given up after 4 tries, Wi-Fi goes on"

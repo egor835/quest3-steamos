@@ -1,0 +1,11 @@
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -1121,7 +1121,7 @@
+ 				    qca_memdump->received_dump,
+ 				    qca_memdump->ram_dump_size);
+ 			memdump_buf = qca_memdump->memdump_buf_head;
+-			dev_coredumpv(&hu->serdev->dev, memdump_buf,
++			dev_coredumpv(hu->serdev ? &hu->serdev->dev : &hu->hdev->dev, memdump_buf,
+ 				      qca_memdump->received_dump, GFP_KERNEL);
+ 			cancel_delayed_work(&qca->ctrl_memdump_timeout);
+ 			kfree(qca->qca_memdump);

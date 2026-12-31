@@ -43,6 +43,11 @@ ln -sf ../quest3-sound.service $W/multi-user.target.wants/
 mkdir -p $NR/etc/pipewire/pipewire-pulse.conf.d
 [ -p /run/q3s-sound ] || mkfifo -m 666 /run/q3s-sound
 printf 'pulse.cmd = [ { cmd = "load-module" args = "module-pipe-sink file=/run/q3s-sound sink_name=quest3_speakers format=s16le rate=48000 channels=2 sink_properties=device.description=Quest3-speakers" flags = [ ] } ]\n' > $NR/etc/pipewire/pipewire-pulse.conf.d/q3s.conf
+for name in bluetooth power; do
+  cp /etc/quest3-$name $NR/opt/quest3/$name
+  printf '[Unit]\nDescription=Quest 3: %s\nAfter=basic.target\n\n[Service]\nExecStart=/opt/quest3/%s\n' $name $name > $W/quest3-$name.service
+  ln -sf ../quest3-$name.service $W/multi-user.target.wants/
+done
 cp /etc/quest3-status $NR/opt/quest3/status
 printf '[Unit]\nDescription=Quest 3: says in the headset and in the log how SteamOS is doing\nDefaultDependencies=no\n\n[Service]\nExecStart=/opt/quest3/status\nRestart=on-failure\n' > $W/quest3-status.service
 ln -sf ../quest3-status.service $W/sysinit.target.wants/
