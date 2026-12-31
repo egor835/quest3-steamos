@@ -20,13 +20,17 @@ done
 
 rm -rf $NR/opt/quest3/modules
 mkdir -p $NR/opt/quest3/modules $W/sysinit.target.wants
-cp /lib/modules/*.ko /lib/modules/quest3.wifi $NR/opt/quest3/modules/
+cp /lib/modules/*.ko /lib/modules/quest3.wifi /lib/modules/quest3.tracking $NR/opt/quest3/modules/
 cp /etc/quest3-wifi $NR/opt/quest3/wifi
 cp /etc/quest3-wifi-choose $NR/usr/bin/wifi
 cp /etc/quest3-vr $NR/usr/bin/vr
 rm -f $NR/var/lib/q3s/vrlevel2
 printf '[Unit]\nDescription=Quest 3: Wi-Fi, then Steam\nAfter=NetworkManager.service\nWants=NetworkManager.service\n\n[Service]\nExecStart=/opt/quest3/wifi\n' > $W/quest3-wifi.service
 ln -sf ../quest3-wifi.service $W/multi-user.target.wants/
+cp /etc/quest3-tracking $NR/opt/quest3/tracking
+cp /etc/quest3-receive $NR/opt/quest3/receive
+printf '[Unit]\nDescription=Quest 3: files and drivers of Meta tracking\nAfter=q3s-desktop.service\n\n[Service]\nExecStart=/opt/quest3/tracking\n' > $W/quest3-tracking.service
+ln -sf ../quest3-tracking.service $W/multi-user.target.wants/
 cp /etc/quest3-status $NR/opt/quest3/status
 printf '[Unit]\nDescription=Quest 3: says in the headset and in the log how SteamOS is doing\nDefaultDependencies=no\n\n[Service]\nExecStart=/opt/quest3/status\nRestart=on-failure\n' > $W/quest3-status.service
 ln -sf ../quest3-status.service $W/sysinit.target.wants/

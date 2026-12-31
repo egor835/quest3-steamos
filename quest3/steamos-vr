@@ -2,6 +2,13 @@
 case "${1:-start}" in
   start)
     [ -x /opt/steamvr/bin/linuxarm64/vrserver ] || { echo "SteamVR is not on this disk."; exit 1; }
+    for ((second = 0; second < 180; second++)); do
+      state=$(cat /run/quest3-tracking 2>/dev/null || echo busy)
+      [ "$state" = busy ] || break
+      [ $second -gt 0 ] || echo "Head tracking is still being prepared, SteamVR starts right after that ..."
+      sleep 1
+    done
+    [ "$state" = ready ] || echo "Head tracking: $state. The picture will stay fixed to your head."
     /usr/bin/q3svr start
     echo "SteamVR is starting. The headset shows it in about a minute. 'vr stop' brings the desktop back."
     ;;

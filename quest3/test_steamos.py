@@ -95,9 +95,9 @@ class SteamosTest(unittest.TestCase):
         for name in ("q3s-desktop", "q3s-kmsd", "q3s-remote", "q3s-hardware", "q3s-adb", "q3s-vr"):
             (units / "multi-user.target.wants" / f"{name}.service").touch()
         (here / "etc/quest3").touch()
-        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr"):
+        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive"):
             (here / "etc" / name).write_text("x")
-        for name in ("wlan.ko", "quest3.wifi"):
+        for name in ("wlan.ko", "quest3.wifi", "quest3.tracking"):
             (here / "lib/modules" / name).write_text(name)
         (root / "var/lib/q3s/cefmode").write_text("cpu\n")
         archive = here / "usr/share/quest3gl.tar.gz"
@@ -113,8 +113,8 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual(subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout, "")
         self.assertIn("Mesa is in", run("two"))
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "two")
-        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "quest3-wifi.service"})
-        self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi"})
+        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "quest3-wifi.service", "quest3-tracking.service"})
+        self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking"})
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
         self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
@@ -123,7 +123,7 @@ class SteamosTest(unittest.TestCase):
         self.assertTrue(os.access(root / "usr/bin/q3sblit", os.X_OK))
 
     def test_nothing_writes_to_the_headset(self):
-        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr"):
+        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive"):
             text = (HERE / name).read_text()
             self.assertFalse(re.search(r"mkfs|\bdd\b.*\bof=|by-name|/dev/sd|userdata|/dev/block", text), name)
         start = (HERE / "steamos-start").read_text()

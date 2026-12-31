@@ -16,7 +16,8 @@ Updated 2026-12-30.
 | Wi-Fi, Steam on the desktop | Works (test 8) |
 | Bluetooth, sound, charging | Not started |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
-| Head and controller tracking, cameras | Started: `quest3/tracking.py` copies Meta's tracking programs, their libraries and this headset's calibration to the PC. It only reads. Next: fit the base's helpers to this Quest OS build |
+| Head tracking, tracking cameras | Built, not run on the headset yet (test 12) |
+| Controllers | Comes with the head's tracking, not looked at yet |
 | SteamOS on the headset's own storage | Not planned before everything above works |
 
 The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
@@ -28,6 +29,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | Kernel | GitHub workflow `build-quest3-kernel`, unpack its artifact into `quest3/parts` |
 | Mesa | GitHub workflow `build-mesa-gl` with `4e1e46921e19f071437d67caaeaa0aa91da8a536`, put `q2gl.tar.gz` into `quest3/parts` |
 | Graphics and Wi-Fi firmware, from the headset in Quest OS | `python quest3\firmware.py` |
+| Meta's tracking files, from the headset in Quest OS | `python quest3\tracking.py` |
 | Image | `python quest3\image.py --steamos` |
 | Into the bootloader | `adb reboot bootloader` |
 | Start | `python quest3\steamos.py`. It runs `fastboot boot quest3\steamos.img` after you type `yes` |
@@ -46,6 +48,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | Black, light still green | `q3s-display` and `q3s-gpuwarp` in `kernel.log`, and the part after `quest3-status: ==` |
 | No Wi-Fi | `quest3-wifi`, `cnss` and `wlan` in `kernel.log` |
 | No Steam | `q3s-steam` in `kernel.log` |
+| The picture does not follow the head | `quest3-tracking` in `kernel.log`. Off: `touch /var/lib/quest3/notracking` in SteamOS |
 | No SteamVR | `q3s-vr` in `kernel.log`, and the part after `quest3-status: == vrserver` |
 | It restarts by itself | After 2 hours on purpose, or the cable or the PC was gone for 90 seconds |
 

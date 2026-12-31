@@ -1,3 +1,6 @@
+import gzip
+import hashlib
+import io
 import json
 import pathlib
 import posixpath
@@ -5,6 +8,7 @@ import re
 import struct
 import subprocess
 import sys
+import tarfile
 
 import probe
 
@@ -17,6 +21,8 @@ SINGLE = ["/system/build.prop", "/vendor/build.prop"]
 APEX = ["com.android.runtime", "com.android.vndk.v34", "com.android.art", "com.android.i18n", "com.android.os.statsd"]
 ALSO = ["libdtofcameratal.so", "libsyncboss.so", "libtrackingengines.so"]
 PERSIST = re.compile(r"calibration/(online/)?[\w.-]+\.(json|bin|txt)|pulsar/pulsar_host_address\.bin|IPD_(MIN|MID|MAX)(_ADC)?")
+FIRMWARE = re.compile(r"(cdsp|evass|CAMERA_ICP)\.(mdt|mbn|elf|b\d\d)|cdsp[a-z]+\.jsn")
+HELPERS = HERE / "prebuilt" / "tracking"
 MANIFEST = re.compile(r"/(system|system_ext|vendor|odm)/etc/vintf/(manifest/)?[^/]*\.xml")
 
 
@@ -154,6 +160,113 @@ def calibration(headset):
     return copied
 
 
+def processors(headset):
+    copied = []
+    for name in headset.shell("ls /vendor/firmware").split():
+        if FIRMWARE.fullmatch(name):
+            size = headset.shell(f"stat -L -c %s /vendor/firmware/{name}").strip()
+            if size.isdigit() and headset.fetch(f"/vendor/firmware/{name}", TARGET / "firmware" / name, int(size)):
+                copied.append(name)
+    return copied
+
+
+def text(*path):
+    return HERE.parent.joinpath(*path).read_bytes().replace(b"\r\n", b"\n")
+
+
+def manifest(path, data, port):
+    keep = port["KEEP"] + (port["KEEP_ODM"] if path.startswith("/odm/") or path.endswith(("/memorybroker_manifest.xml", "/trackingfidelity_manifest.xml")) else ())
+    kept = re.sub(r"<hal\b.*?</hal>\s*", lambda match: match[0] if re.search(r"<name>\s*([^<\s]+)", match[0])[1].startswith(keep) else "", data.decode(), flags=re.S)
+    return kept.encode() if "<hal" in kept or path.endswith("/vintf/manifest.xml") else None
+
+
+def contents():
+    base = port()
+    inventory = json.loads((TARGET / "inventory.json").read_text(encoding="utf-8"))
+    files, listed = inventory["files"], b""
+    for path in inventory["taken"]:
+        entry = files[path]
+        if entry["type"] == "symlink":
+            here = posixpath.dirname(path)
+            yield f"meta{path}", None, 0o777, posixpath.relpath(posixpath.join(here, entry["target"]), here)
+            continue
+        source = TARGET / "files" / path.lstrip("/")
+        if not source.is_file():
+            continue
+        data = source.read_bytes()
+        if MANIFEST.fullmatch(path):
+            data = manifest(path, data, base)
+            if data is None:
+                continue
+            listed += data
+        elif path.endswith(base["RIPC"]):
+            if data.count(base["WAIT"]) != 1:
+                raise ValueError(f"{path} is from another Quest OS build")
+            data = data.replace(base["WAIT"], base["SHORT"])
+        yield f"meta{path}", data, entry["mode"], None
+    for name in (b"ICameraProvider", b"ISystemSuspend", b"IMemoryBrokerService"):
+        if name not in listed:
+            raise ValueError(f"the headset's lists do not name {name.decode()}")
+    if re.search(rb"(?i)hotplug|fwupdate|keystore|keymint|qsee|sensorlock|attest", listed):
+        raise ValueError("a service that must not be found is still listed")
+    paths = "".join(f"{name}={':'.join(base[name])}\n" for name in ("SYSTEM", "FIDELITY", "VENDOR", "TRACKER"))
+    own = {"q2/libq2island.so": (HELPERS / "libq2island.so").read_bytes(), "q2/q2islandhost": (HELPERS / "q2islandhost").read_bytes(), "q2metapose": (HELPERS / "q2metapose").read_bytes(),
+           "q2/q2haptics": HERE.parent.joinpath("image", "prebuilt", "island", "q2haptics").read_bytes(), "q2/paths": paths.encode(), "island-inner.sh": text("quest3s", "island-inner.sh"),
+           "q2logd.py": text("image", "src", "island", "q2logd.py"), "q2ctlinput.py": text("image", "src", "island", "q2ctlinput.py")}
+    for name, data in own.items():
+        yield f"meta/{name}", data, 0o755, None
+    for folder in ("persist", "firmware"):
+        for source in sorted((TARGET / folder).rglob("*")):
+            if source.is_file():
+                yield f"{folder}/{source.relative_to(TARGET / folder).as_posix()}", source.read_bytes(), 0o644, None
+
+
+def pack(out):
+    deny = port()["DENY"]
+    folders = set()
+    with gzip.GzipFile(out, "wb", 1, mtime=0) as packed, tarfile.open(fileobj=packed, mode="w", format=tarfile.GNU_FORMAT) as archive:
+        for name, data, mode, link in contents():
+            folder, _, rest = name.partition("/")
+            if not (FIRMWARE if folder == "firmware" else PERSIST).fullmatch(rest) if folder != "meta" else deny.search("/" + rest):
+                raise ValueError(f"{name} must not be sent to SteamOS")
+            parts = name.split("/")
+            for depth in range(1, len(parts)):
+                folder = "/".join(parts[:depth])
+                if folder not in folders:
+                    folders.add(folder)
+                    item = tarfile.TarInfo(folder)
+                    item.type, item.mode = tarfile.DIRTYPE, 0o755
+                    archive.addfile(item)
+            item = tarfile.TarInfo(name)
+            item.mode = mode
+            if link:
+                item.type, item.linkname = tarfile.SYMTYPE, link
+                archive.addfile(item)
+            else:
+                item.size = len(data)
+                archive.addfile(item, io.BytesIO(data))
+
+
+def version():
+    parts = [TARGET / "inventory.json", *sorted(HELPERS.glob("*")), *sorted(path for folder in ("persist", "firmware") for path in (TARGET / folder).rglob("*") if path.is_file())]
+    parts += [HERE / "tracking.py", *(HERE.parent / "quest3s" / name for name in ("island-inner.sh", "pack_island.py")), *(HERE.parent / "image" / "src" / "island" / name for name in ("q2logd.py", "q2ctlinput.py"))]
+    return hashlib.sha256(b"".join(hashlib.sha256(path.read_bytes()).digest() for path in parts)).hexdigest()
+
+
+def archive():
+    if not (TARGET / "inventory.json").is_file():
+        return None, "Head tracking is left out: python quest3\\tracking.py copies its files from the headset in Quest OS."
+    if not (TARGET / "firmware" / "cdsp.mdt").is_file():
+        return None, "Head tracking is left out: the newest quest3\\tracking.py copies some more files, please run it again in Quest OS."
+    now = version()
+    out, known = TARGET / "tracking.tar.gz", TARGET / "tracking.version"
+    if not out.is_file() or not known.is_file() or known.read_text() != now:
+        print("Packing the files for head tracking, this takes a moment ...", flush=True)
+        pack(out)
+        known.write_text(now)
+    return out, now
+
+
 def main():
     adb = probe.locate("adb")
     if not adb:
@@ -168,13 +281,13 @@ def main():
     headset.look()
     print(f"  {len(headset.files)} files listed. Copying what Meta's tracking needs ...")
     collect(headset, port())
-    copied = calibration(headset)
+    copied, chips = calibration(headset), processors(headset)
     TARGET.mkdir(exist_ok=True)
     build = headset.shell("getprop ro.build.version.incremental").strip()
     (TARGET / "inventory.json").write_text(json.dumps({"build": build, "files": headset.files, "taken": sorted(headset.taken)}, indent=0), encoding="utf-8")
-    report = [f"Quest OS build {build}", f"{len(headset.taken)} files, {headset.bytes >> 20} MB", f"calibration: {', '.join(copied) or 'NONE'}", "", *(headset.problems or ["no problems"])]
+    report = [f"Quest OS build {build}", f"{len(headset.taken)} files, {headset.bytes >> 20} MB", f"calibration: {', '.join(copied) or 'NONE'}", f"camera and tracking processor: {len(chips)} files", "", *(headset.problems or ["no problems"])]
     (TARGET / "report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
-    print("\n".join(report[:3]))
+    print("\n".join(report[:4]))
     print(f"{len(headset.problems)} things were not found or not readable, they are in {TARGET / 'report.txt'}." if headset.problems else "Everything was found.")
     print("The files belong to Meta and Qualcomm, and the calibration is your headset's own: keep the folder to yourself.")
     return 0

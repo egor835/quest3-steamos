@@ -1,0 +1,76 @@
+#!/usr/bin/python3
+import hashlib
+import os
+import shutil
+import socket
+import subprocess
+import sys
+
+OWN, PORT = "/opt/q3s", 10813
+KNOWN, NEW = f"{OWN}/tracking.version", f"{OWN}/tracking.new"
+PLACES = "meta", "persist"
+
+
+def receive(link):
+    have = ""
+    if os.path.exists(KNOWN) and all(os.path.isdir(f"{OWN}/{name}") for name in PLACES):
+        with open(KNOWN) as file:
+            have = file.read().strip()
+    link.sendall(f"HAVE {have}\n".encode())
+    with link.makefile("rb") as answer:
+        words = answer.readline().split()
+        if words == [b"SAME"]:
+            return "already there"
+        if len(words) != 3 or words[0] != b"SEND":
+            raise OSError("the PC sent nothing")
+        size, version = int(words[1]), words[2].decode()
+        shutil.rmtree(NEW, ignore_errors=True)
+        os.makedirs(NEW)
+        unpack = subprocess.Popen(["tar", "-xzf", "-", "-C", NEW, "--no-same-owner"], stdin=subprocess.PIPE)
+        left = size
+        while left:
+            part = answer.read(min(left, 1 << 20))
+            if not part:
+                unpack.kill()
+                raise OSError(f"{left} of {size} bytes are missing")
+            unpack.stdin.write(part)
+            left -= len(part)
+        unpack.stdin.close()
+        if unpack.wait():
+            raise OSError("the archive is damaged")
+    if os.path.exists(KNOWN):
+        os.unlink(KNOWN)
+    for name in PLACES:
+        shutil.rmtree(f"{OWN}/{name}", ignore_errors=True)
+        os.rename(f"{NEW}/{name}", f"{OWN}/{name}")
+    os.makedirs(f"{OWN}/firmware", exist_ok=True)
+    for name in os.listdir(f"{NEW}/firmware"):
+        shutil.copy(f"{NEW}/firmware/{name}", f"{OWN}/firmware/{name}")
+    shutil.rmtree(NEW)
+    os.sync()
+    with open(KNOWN, "w") as file:
+        file.write(version)
+    link.sendall(b"THANKS\n")
+    return f"{size >> 20} MB received"
+
+
+def main():
+    door = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+    door.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    door.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"usb0\0")
+    door.bind(("::", PORT))
+    door.listen(1)
+    door.settimeout(60)
+    try:
+        link, _ = door.accept()
+        link.settimeout(60)
+        with link:
+            print(receive(link))
+    except OSError as error:
+        print(error)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

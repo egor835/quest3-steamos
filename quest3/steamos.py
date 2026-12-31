@@ -11,6 +11,7 @@ import threading
 import time
 
 import boot
+import tracking
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
@@ -19,6 +20,7 @@ import q3s_serve as serve
 serve.HEADSET = boot.ADDRESS
 IMAGE, DISK = HERE / "steamos.img", HERE / "steamos" / "rootfs.img"
 SIZE = 10 << 30
+TRACKING_PORT = serve.PORT + 4
 SHOWN = b"quest3", b"q3s-kms:", b"q3s-display:", b"q3s-gpuwarp:", b"btrfstune:"
 NETWORK = re.compile(rb'(SSID[ :=]*)"[^"]*"', re.I)
 MAC = re.compile(rb"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
@@ -62,6 +64,24 @@ def follow(link, path, serial, show=print):
             pass
 
 
+def send(link, archive, version):
+    try:
+        with link, link.makefile("rb") as asked:
+            there = asked.readline().split()
+            if there[:1] != [b"HAVE"]:
+                return
+            if there[1:] == [version.encode()]:
+                link.sendall(b"SAME\n")
+                return
+            print("Sending the files for head tracking to SteamOS ...", flush=True)
+            link.sendall(b"SEND %d %s\n" % (archive.stat().st_size, version.encode()))
+            with open(archive, "rb") as file:
+                link.sendfile(file)
+            asked.readline()
+    except OSError as error:
+        print(f"The files for head tracking did not arrive: {error}")
+
+
 def main():
     if not IMAGE.is_file():
         return f"{IMAGE} is missing: run python quest3\\image.py --steamos first."
@@ -71,6 +91,12 @@ def main():
     room = shutil.disk_usage(DISK.parent).free
     if room < ROOM:
         return f"Only {room >> 30} GB are free on this PC's drive. SteamOS keeps its changes there and needs at least {ROOM >> 30}."
+    try:
+        archive, version = tracking.archive()
+    except (OSError, ValueError) as error:
+        archive, version = None, f"Head tracking is left out: {error}"
+    if not archive:
+        print(version)
     disk = serve.Disk(str(DISK))
     window = None
     serial = boot.start(IMAGE)
@@ -86,6 +112,8 @@ def main():
         print("No window with the desktop on this PC: it needs Pillow (python -m pip install pillow).")
     log = threading.Thread(target=lambda: follow(serve.find(serve.PORT + 1), folder / "kernel.log", serial), daemon=True)
     log.start()
+    if archive:
+        threading.Thread(target=lambda: send(serve.find(TRACKING_PORT), archive, version), daemon=True).start()
     try:
         while serve.answer(disk, link):
             pass

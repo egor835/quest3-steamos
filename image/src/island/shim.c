@@ -245,7 +245,12 @@ int sched_setaffinity(int pid, unsigned long size, const void *mask)
 // exact expected instructions and the exact error text are found at the expected places (= the same engine build
 // that was analysed); any other build is left untouched and logged.
 int open(const char *, int, ...); long read(int, void *, size_t); int close(int);
-#ifdef Q3S   /* the same place in the Quest 3S engine of Quest OS 4183210031400610 */
+#if defined(QUEST3)
+#define TE_CALL 0xa61d30UL
+#define TE_TEST 0xa61d34UL
+#define TE_CODE 0x360010a0u
+#define TE_MSG  0xe08deUL
+#elif defined(Q3S)   /* the same place in the Quest 3S engine of Quest OS 4183210031400610 */
 #define TE_CALL 0x9a1820UL
 #define TE_TEST 0x9a1824UL
 #define TE_CODE 0x360010a0u

@@ -17,6 +17,7 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 9, 2026-12-30 20:26, SteamVR's picture | **Not shown.** SteamVR started and found the display, then `vrcompositor` ended: the display layer was built with a newer compiler and needed a function that is not there (`__aarch64_swp4_acq_rel`). The build now refuses that. The fan works: off at 59 °C, 4990 rpm at 80 °C |
 | 10, 2026-12-30 20:33, the same again | **Not shown.** SteamVR took the panel at 3264x1744, then `vrcompositor` ended at `pComputeQueue != VK_NULL_HANDLE`. The base's start script asks SteamVR for the graphics chip's separate compute queue (`enableLinuxVulkanAsync`) only when it finds its older driver `/opt/q2tu`, which the Quest 3 image leaves out. The driver in use, `/opt/q2gpu`, has that queue as well |
 | 11, 2026-12-30 20:38, with the compute queue asked for (`vrasync`) | **SteamVR runs.** 89.9 pictures a second at 3264x1744, drawn straight into the display's buffers, 898 of 899 on time in the last 10 s, GPU 59 % busy, 75 °C. Steam connected to it after 15 s. Stopped after 34 s on request, and the desktop came back. The wearer has not judged lenses and edges yet |
+| 12, head tracking | Not run yet |
 
 What test 1 answered:
 
@@ -34,6 +35,26 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - The tilt itself cannot be read from the photos: the camera was held at an angle, once 37 and once 28 degrees come out
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
+
+## Test 12: head tracking
+
+Meta's own tracking service runs beside SteamOS, the way the base does it on a Quest 3S (`quest3s/island-inner.sh`): in a small Android root in memory, with only the device files it needs and a read-only `/sys`.
+
+| Part | What it does |
+| --- | --- |
+| `quest3/tracking.py` | Copies 691 files (369 MB) and the calibration from the headset, only reading. `quest3/steamos.py` packs them and sends them to SteamOS over the cable when SteamOS does not have them yet |
+| `quest3/steamos-tracking` | Runs in SteamOS as `quest3-tracking.service`: receives the files, loads 18 drivers (cameras, motion chip, tracking processor), sets the distance between the eyes from the wheel's sensor, writes the tracker's report into the log. If SteamOS stops while the drivers load, the next start leaves them out once |
+| `q3svrtest` | Starts the tracking together with SteamVR, as on the 3S |
+
+Values for this Quest OS build (53145330037100520), read from this headset's files:
+
+| What | Where | How it was checked |
+| --- | --- | --- |
+| Thread priority check in `libtrackingengines.so` (sha256 `77d74d1e...`) | `0xa61d30`, message at `0xe08de` | The two instructions `d63f0100 360010a0` occur once in the file. The branch leads to the code that reports "Failed to set thread priority" |
+| Flag in `libsyncboss.so` (`0e5205f2...`) that lets controller data through | `0xc3a01`, read at `0x1ba04`, asked at `0x57dfc` | The same addresses as on the 3S |
+| 10 s wait in `libripcclient.oculus.so` (`1570a4db...`) | `0x1d97fc` | The instruction occurs once: milliseconds times 1000000 |
+
+What keeps the motion chip, the camera chip and the controllers from getting other firmware: the kernel refuses such packets and the update file (`patches/q3s-no-mcu-flashing.patch`), and `image.py` refuses drivers without that block. The library in front of Meta's programs refuses the functions. No firmware file for these chips is copied, and a message about an update ends everything. Of the dangerous functions Meta's sensor service only imports `syncboss_input_update_firmware` and `syncboss_input_unpair`, and both are refused.
 
 ## Test 9: SteamVR's picture
 

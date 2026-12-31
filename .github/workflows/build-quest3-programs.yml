@@ -9,6 +9,8 @@ on:
       - 'quest3s/q3nbd.c'
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
+      - 'image/src/island/**'
+      - 'island_fix_2_10_rev2/v14/host.c'
 
 permissions:
   contents: write
@@ -51,12 +53,22 @@ jobs:
           clang -w -g -Iimage/src/layer -I/tmp/vkh/include tools/test_layer_leak.c -lpthread -o /tmp/leak0
           clang -w -g -Iimage/src/layer -I/tmp/vkh/include tools/quest3_leak.c -lpthread -o /tmp/leak1
           for quest3 in 0 1; do Q2VR_QUEST3=$quest3 timeout 60 /tmp/leak$quest3 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }; done
+      - name: The helpers for Meta's tracking
+        run: |
+          out=quest3/prebuilt/tracking
+          mkdir -p $out
+          flags="--target=aarch64-linux-android30 -O2 -w -DQ3S -DQUEST3 -nostdlib -fuse-ld=lld -Wl,-z,max-page-size=4096"
+          libraries="-Limage/src/island/stub -l:libc.so -l:libdl.so"
+          clang $flags -fPIC -shared -Wl,-z,defs -Wl,-soname,libq2island.so -Wl,--hash-style=both -o $out/libq2island.so image/src/island/shim.c $libraries
+          clang $flags -fPIE -pie -Wl,-dynamic-linker,/system/bin/linker64 -Wl,-z,now -Wl,--hash-style=gnu -o $out/q2islandhost island_fix_2_10_rev2/v14/host.c $libraries
+          clang --target=aarch64-linux-gnu -O2 -w -static -nostdlib -ffreestanding -fno-stack-protector -fno-builtin -fuse-ld=lld -fno-math-errno -mno-outline-atomics -DQ3S -o $out/q2metapose image/src/island/metapose.c
+          for name in Q2ISLAND-BLOCKED-FW syncboss_update_firmware syncboss_input_unpair 'syncboss packet'; do grep -aq "$name" $out/libq2island.so; done
       - name: Put them into the repository
         run: |
-          sha256sum quest3/prebuilt/*
+          sha256sum quest3/prebuilt/*.so quest3/prebuilt/tracking/*
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add quest3/prebuilt/q3nbd quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so
+          git add quest3/prebuilt/q3nbd quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/tracking
           git diff --cached --quiet && exit 0
           git commit -m "Quest 3: programs built from the sources [skip ci]"
           git pull --rebase

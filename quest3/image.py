@@ -18,6 +18,9 @@ LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
 OPTIONS = "panic=10 loglevel=7 quest3_ram_test=1"
 USB_IMAGE = ROOT / "boot_steamos_usb.img"
 STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66 q3s_vrauto=0"
+TRACKING = ("qcom_q6v5_pas", "cdsp_loader", "frpc_adsprpc", "ipclite", "synx_driver_v2", "msm_eva", "miscfifo", "dmabuf_reorder", "powerstate_mgr", "virtual_sensor", "meta_swd",
+            "syncboss_miscfifo", "syncboss_powerstate", "syncboss_direct_channel", "syncboss_timesync", "syncboss_spi", "vd6281_adapter", "camera")
+GUARDED, GUARD = {"syncboss_spi", "meta_swd"}, b"refused (Quest 3S SteamOS port)"
 WIFI = "qrtr", "qrtr_mhi", "btpower", "wlan"
 NOT_FOR_US = {"init", "etc/q3s-storage", "etc/q3s-hardware", "etc/q3s-sound", "lib/modules/modules.load.late", "usr/share/q3smesa.tar.gz", "usr/share/q3smodules.tar.gz",
               "usr/share/q3stu.tar.gz", "usr/share/q3saudio.tar.gz", "usr/share/q3sgpu-android.tar.gz", "usr/share/q3sfw/a650_gmu.bin", "usr/share/q3sfw/a650_sqe.fw"}
@@ -101,7 +104,7 @@ def desktop(mesa):
             files[name] = data.replace(b"Quest 3S", b"Quest 3").replace(b"hostname quest3s", b"hostname quest3"), mode
     files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
               "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
-              "etc/quest3-vr": (text("steamos-vr"), 0o100755),
+              "etc/quest3-vr": (text("steamos-vr"), 0o100755), "etc/quest3-tracking": (text("steamos-tracking"), 0o100755), "etc/quest3-receive": (text("steamos-receive"), 0o100755),
               "usr/share/q3svr/driver_q2hmd.so": (port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes()).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
               "usr/share/q3svr/libq2vrdisplay.so": ((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes(), 0o100644),
               "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
@@ -116,16 +119,20 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     found = [name for name in names if plain(name) in forbidden]
     if found:
         raise ValueError(f"must not be in the image: {found}")
+    open_doors = [name for name, data, _ in drivers if plain(pathlib.PurePosixPath(name).name) in GUARDED and GUARD not in data]
+    if open_doors:
+        raise ValueError(f"these drivers would let a program change the motion chip's firmware: {open_doors}")
     depends = dependencies(modules_path)
     order = load_order(names, depends)
     later = load_order(names, depends, ("gpucc_anorak", "msm_kgsl"), order) if extra else []
     wifi = load_order(names, depends, WIFI, [*order, *later]) if mesa else []
-    needed = {*order, *later, *wifi}
+    tracking = load_order(names, depends, TRACKING, [*order, *later, *wifi]) if mesa else []
+    needed = {*order, *later, *wifi, *tracking}
     own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
     if mesa:
-        own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644)]
+        own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644), ("lib/modules/quest3.tracking", ("\n".join(tracking) + "\n").encode(), 0o100644)]
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]

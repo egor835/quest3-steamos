@@ -16,7 +16,7 @@ import boot
 import image
 
 
-def kernel_parts(folder, extra=()):
+def kernel_parts(folder, extra=(), guard=image.GUARD):
     version = "5.10.252-test"
     kernel = bytearray(8192)
     kernel[56:60] = b"ARMd"
@@ -30,7 +30,7 @@ def kernel_parts(folder, extra=()):
             item.size = len(data)
             archive.addfile(item, io.BytesIO(data))
         for name in names:
-            add(f"kernel/{name}.ko", b"vermagic=" + version.encode() + b" SMP\0")
+            add(f"kernel/{name}.ko", b"vermagic=" + version.encode() + b" SMP\0" + (guard if image.plain(name) in image.GUARDED else b""))
         lines = [f"kernel/{name}.ko:" + (" kernel/mem_buf.ko kernel/gh_msgq.ko" if name == "msm_drm" else "") for name in names]
         add("modules.dep", "\n".join(lines).encode())
     return folder / "Image", folder / "modules.tar.gz"
@@ -87,7 +87,7 @@ class ImageTest(unittest.TestCase):
         self.assertIn("lib/modules/msm_kgsl.ko", files)
 
     def test_the_programs_need_nothing_that_steamos_lacks(self):
-        for name in ("driver_q2hmd.so", "libq2vrdisplay.so", "libq3sdirect.so"):
+        for name in ("driver_q2hmd.so", "libq2vrdisplay.so", "libq3sdirect.so", "tracking/libq2island.so", "tracking/q2islandhost", "tracking/q2metapose"):
             self.assertNotIn(b"__aarch64_", (image.HERE / "prebuilt" / name).read_bytes(), name)
 
     def test_desktop(self):
@@ -118,6 +118,9 @@ class ImageTest(unittest.TestCase):
         wifi = files["lib/modules/quest3.wifi"].decode().split()
         self.assertEqual({"qrtr.ko", "qrtr_mhi.ko", "btpower.ko", "wlan.ko"} - set(wifi), set())
         self.assertTrue(all(f"lib/modules/{name}" in files for name in wifi) and not set(wifi) & set(order))
+        tracking = files["lib/modules/quest3.tracking"].decode().split()
+        self.assertEqual({"camera.ko", "syncboss_spi.ko", "meta_swd.ko", "cdsp_loader.ko"} - set(tracking), set())
+        self.assertTrue(all(f"lib/modules/{name}" in files for name in tracking) and not set(tracking) & {*order, *wifi})
         self.assertEqual(files["lib/firmware/qca6490/m3.bin"], b"m3")
         self.assertIn(b"q3s_rootdev=nbd0", made[44:1580])
         self.assertNotIn(b"q3s_storage", made[44:1580])
@@ -126,6 +129,10 @@ class ImageTest(unittest.TestCase):
     def test_storage_driver_is_refused(self):
         with self.assertRaises(ValueError):
             image.build(*kernel_parts(self.folder, ["ufs_qcom"]))
+
+    def test_a_driver_without_the_block_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "motion chip"):
+            image.build(*kernel_parts(self.folder, guard=b""))
 
     def test_boot_refuses(self):
         good = {"product": "eureka", "unlocked": "yes", "max-download-size": "8192"}
