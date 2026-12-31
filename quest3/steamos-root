@@ -48,6 +48,14 @@ for name in bluetooth power; do
   printf '[Unit]\nDescription=Quest 3: %s\nAfter=basic.target\n\n[Service]\nExecStart=/opt/quest3/%s\n' $name $name > $W/quest3-$name.service
   ln -sf ../quest3-$name.service $W/multi-user.target.wants/
 done
+cp /etc/quest3-bt $NR/usr/bin/bt
+for folder in $NR/etc $NR/var/lib/overlays/etc/upper; do
+  [ -f $folder/bluetooth/main.conf ] || continue
+  grep -q '^AlwaysPairable = true' $folder/bluetooth/main.conf || sed -i -e '/^#* *AlwaysPairable *=/d' -e 's/^\[General\]$/[General]\nAlwaysPairable = true/' $folder/bluetooth/main.conf
+done
+mkdir -p $NR/etc/wireplumber/wireplumber.conf.d $NR/etc/udev/rules.d
+printf 'wireplumber.profiles = {\n  main = { monitor.bluez.seat-monitoring = disabled }\n}\n' > $NR/etc/wireplumber/wireplumber.conf.d/50-quest3-bluetooth.conf
+printf '%s\n' 'SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="?*", GROUP="input", MODE="0660"' 'SUBSYSTEM=="hidraw", KERNELS=="*:054C:*|*:057E:*|*:28DE:*|*:2DC8:*|*:045E:*", GROUP="input", MODE="0660"' > $NR/etc/udev/rules.d/99-quest3-gamepads.rules
 cp /etc/quest3-status $NR/opt/quest3/status
 printf '[Unit]\nDescription=Quest 3: says in the headset and in the log how SteamOS is doing\nDefaultDependencies=no\n\n[Service]\nExecStart=/opt/quest3/status\nRestart=on-failure\n' > $W/quest3-status.service
 ln -sf ../quest3-status.service $W/sysinit.target.wants/

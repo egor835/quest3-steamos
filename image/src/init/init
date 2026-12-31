@@ -1939,6 +1939,7 @@ while [ \$k -lt 30 ]; do
   fi
   # desk-448: Proton starts Xalia (gamepad control for launcher windows, with a .NET of its own: 53 MB next to Beat Saber) with every game
   [ -e /var/lib/q2/xalia ] || export PROTON_USE_XALIA=0
+  if [ -z "\$VRA" ] && [ -e /etc/quest3 ] && [ ! -e /var/lib/q2/nodeckdesktop ]; then FRA="-steamdeck -steamos3"; fi
   # desk-318 (opt-in: touch /var/lib/q2/steamsentinel): SteamOS's gamescope session gives Steam two sentinel files; with them set,
   # Steam's power menu Shut Down / Restart write the file and the client exits (seen on another SteamOS port, not verified here).
   # The code after the exit below then runs systemctl poweroff / reboot (polkit rule above lets user steamos do that).

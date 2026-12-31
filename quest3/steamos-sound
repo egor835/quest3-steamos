@@ -91,6 +91,17 @@ desk() { runuser -u steamos -- env XDG_RUNTIME_DIR=/run/user/1000 "$@" 2>&1; }
   desk pactl set-sink-mute quest3_speakers 0 | lines
   say "SteamOS plays to $(desk pactl get-default-sink), $(desk pactl get-sink-volume quest3_speakers | grep -o '[0-9]*%' | head -n 1)"
 ) &
+(
+  sleep 30
+  other=
+  while sleep 3; do
+    found=$(desk pactl list short sinks | cut -f2 | grep -m 1 '^bluez_output')
+    [ "$found" != "$other" ] || continue
+    other=$found
+    desk pactl set-default-sink "${found:-quest3_speakers}" | lines
+    [ -n "$found" ] && say "sound goes to Bluetooth" || say "sound goes to the speakers"
+  done
+) &
 pipe=/run/q3s-sound
 [ -p $pipe ] || mkfifo -m 666 $pipe
 say "ready"

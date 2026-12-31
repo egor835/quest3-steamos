@@ -95,12 +95,14 @@ class SteamosTest(unittest.TestCase):
         for name in ("q3s-desktop", "q3s-kmsd", "q3s-remote", "q3s-hardware", "q3s-adb", "q3s-vr"):
             (units / "multi-user.target.wants" / f"{name}.service").touch()
         (here / "etc/quest3").touch()
-        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off", "quest3-motion", "quest3-sound", "quest3-bluetooth", "quest3-power"):
+        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off", "quest3-motion", "quest3-sound", "quest3-bluetooth", "quest3-power", "quest3-bt"):
             (here / "etc" / name).write_text("x")
         for name in ("wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"):
             (here / "lib/modules" / name).write_text(name)
         (root / "var/lib/q3s/cefmode").write_text("cpu\n")
         (root / "var/lib/q3s/photonms").write_text("37\n")
+        (root / "etc/bluetooth").mkdir(parents=True, exist_ok=True)
+        (root / "etc/bluetooth/main.conf").write_text("[General]\n#AlwaysPairable = false\n#Name = x\n")
         (root / "var/lib/q3s/ahead").write_text("40\n")
         archive = here / "usr/share/quest3gl.tar.gz"
         script = (HERE / "steamos-root").read_text().replace("cp /etc/", f"cp {here}/etc/").replace("/usr/share/", f"{here}/usr/share/").replace("/run/q3s-sound ]", f"{here}/q3s-sound ]").replace("666 /run/", f"666 {here}/").replace(" /lib/modules/", f" {here}/lib/modules/")
@@ -121,13 +123,15 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
         self.assertEqual([(root / "var/lib/q3s" / name).read_text() for name in ("photonms", "predict", "meta_eye_offset")], ["26\n", "100\n", "0 0 0\n"])
         self.assertFalse((root / "var/lib/q3s/ahead").exists())
+        self.assertEqual((root / "etc/bluetooth/main.conf").read_text(), "[General]\nAlwaysPairable = true\n#Name = x\n")
+        self.assertIn("seat-monitoring = disabled", (root / "etc/wireplumber/wireplumber.conf.d/50-quest3-bluetooth.conf").read_text())
         self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
         self.assertEqual(str((units / "etc.mount").readlink()), "/dev/null")
         self.assertTrue((root / "etc/q3s-nosteam").exists() and (root / "etc/quest3").exists())
         self.assertTrue(os.access(root / "usr/bin/q3sblit", os.X_OK))
 
     def test_nothing_writes_to_the_headset(self):
-        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion", "steamos-sound", "steamos-bluetooth", "steamos-power"):
+        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion", "steamos-sound", "steamos-bluetooth", "steamos-power", "steamos-bt"):
             text = (HERE / name).read_text()
             self.assertFalse(re.search(r"mkfs|\bdd\b.*\bof=|by-name|/dev/sd|userdata|/dev/block", text), name)
         start = (HERE / "steamos-start").read_text()

@@ -39,9 +39,15 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 20: Bluetooth in Steam's settings
+
+Not run yet. In test 19 Steam's settings on the flat desktop had no Bluetooth entry, although the adapter was ready 15 s before Steam started. The port gives Steam the switches `-steamdeck -steamos3` only while SteamVR runs. Without them Steam takes itself for a program on an ordinary desktop, which would explain the missing entry. Now the flat desktop's Steam gets them too (off: `touch /var/lib/q3s/nodeckdesktop`). The entry in SteamVR's settings was not looked at.
+
+`bt` in the terminal looks for devices and pairs one without Steam, `bt list` and `bt forget` do the rest. Three settings come from Quest1-SteamOS, where they were found on a headset: BlueZ stays pairable (else the key is thrown away after pairing), WirePlumber offers sound to Bluetooth devices without a logged-in seat, and Steam may open game controllers. The sound moves to a connected headphone by itself and back.
+
 ## Test 19: charging, Bluetooth, the installer
 
-Not run yet.
+**Result.** The installer went all the way to the desktop. Bluetooth: ready after 10 s, firmware loaded, powered, no hang in 3 minutes, nothing paired because Steam did not show it. Charging: the charger was at 100 mA and took 500 mA, and 453 mA at 4.7 V arrived. The cable ran at USB 2 speed, so 900 mA were not asked for. The quiet desktop still took 0.6 to 0.7 A from the battery. SteamVR's use was not measured.
 
 **Charging.** The log of test 18 says "Charging" while the battery lost 1 % a minute at 2.5 to 2.9 A, so the charger's driver works, and the PC's port gives less than SteamVR takes. On the Quest 3S the charger starts at 100 mA. `quest3/steamos-power` raises that to what USB allows a device on a PC: 500 mA, or 900 mA on a fast (USB 3) link. It only does so when the charger sees a normal PC port. At 3 % it stops SteamOS the way `off` does, so that the headset does not go dark in the middle of writing.
 
