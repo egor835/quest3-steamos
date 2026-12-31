@@ -373,7 +373,7 @@ struct swapchain {
 	int held; int qr[MAXIMG * 2];          // desk-369: image of the newest finished frame (-1 none); queue entry is a re-warp
 	volatile uint64_t rewarps, rwskip; qthread twthr;
 	// desk-374 direct: the swapchain images ARE the scanout buffers (linear images on the same dma-bufs) - no copy
-	float *tgrid; volatile uint64_t kref[4], ktsub[4], sdone_sum, sdone_max, sdone_n, slate, tpres[MAXIMG];
+	float *tgrid; qthread sthr; volatile uint64_t kref[4], ktsub[4], ktaken[4], kmeant[4], sdone_sum, sdone_max, sdone_n; volatile int kturn[4];
 	int direct, kfd2[4], kpitch, keshift; long long ksize; VkCommandBuffer dcmd[4];
 };
 #define SC_MAGIC 0x51325643484149ull
@@ -438,9 +438,9 @@ static void *worker_thread(void *arg)
 		if (g_pwflip < 0) g_pwflip = envi("Q2VR_PWFLIP", 0);   // desk-177: default back to GPU-copy-done (flip-time completion brought 15 ms present-wait timeouts)
 		pthread_mutex_lock(&c->lock); if (!(kk >= 0 && g_pwflip) && pid > c->done_id) c->done_id = pid; pthread_cond_broadcast(&c->cond); pthread_mutex_unlock(&c->lock);
 		uint64_t tc0 = now_ns();
-		if (rw && kk >= 0 && tw_mode() == 3) { uint64_t took = tc0 - c->ktsub[kk]; c->sdone_sum += took; c->sdone_n++; if (took > c->sdone_max) c->sdone_max = took; }
+		if (kk >= 0 && tw_mode() == 3 && c->sthr) { c->kturn[kk] = 0; uint64_t took = tc0 - c->ktsub[kk]; c->sdone_sum += took; c->sdone_n++; if (took > c->sdone_max) c->sdone_max = took; }
 		uint8_t *shm = kk != -1 ? 0 : shm_map();
-		if (kk == -2 || kk == -3) { /* dropped (see above) */ }
+		if (kk == -2) { /* dropped (see above) */ }
 		else if (kk >= 0 && trim_queue(c, kk, pid)) { /* dropped to get the flip queue back to one frame (desk-371) */ }
 		else if (kk >= 0) {   // zero-copy: the frame is in scanout buffer kk; ask q2kmsd to show it
 			char m[16]; int ml = snprintf(m, sizeof m, "F %d\n", kk);
@@ -474,12 +474,12 @@ static void *worker_thread(void *arg)
 			syscall(98 /*futex*/, &hd[1], 1 /*FUTEX_WAKE*/, 0x7fffffff, 0, 0, 0);   // q2blit sleeps on it
 		}
 		}
-		if (kk != -3) c->frames++;
+		c->frames++;
 		uint64_t t = now_ns();
 		c->copy_ns += t - tc0;
 		if (t - c->t_last_log > 10000000000ull) { qlog("%llu frames presented", (unsigned long long)c->frames); c->t_last_log = t; }
 		pthread_mutex_lock(&c->lock);
-		if (!rw && (kk >= 0 || kk == -3) && c->twthr) {   // desk-369: the newest compositor frame stays as the late warp's source
+		if (!rw && kk >= 0 && c->twthr) {   // desk-369: the newest compositor frame stays as the late warp's source
 			int old = c->held; c->held = i;
 			if (old >= 0 && old != i && c->state[old] == 3) c->state[old] = 0;
 		}
@@ -640,7 +640,6 @@ static void *kms_reader(void *arg)
 					while (*q >= '0' && *q <= '9') ft = ft * 10 + (uint64_t)(*q++ - '0');
 					uint64_t nw = now_ns(); if (!ft || ft > nw || nw - ft > 100000000ull) ft = nw;   // sanity: must be a recent MONOTONIC time
 					if (c->ktns[k] && ft > c->ktns[k]) { uint64_t b = (ft - c->ktns[k]) / 1000000ull; c->t2p_hist[b > 47 ? 47 : b]++; }
-					if (c->kref[k]) { if (ft > c->kref[k] + g_panel_P / 2) c->slate++; c->kref[k] = 0; }
 					g_flip_ns = ft; __atomic_add_fetch(&g_flip_seq, 1, __ATOMIC_RELEASE);
 				} else { c->kstate[k] = 0; c->kskips++; }
 				if (c->kpid[k] > c->done_id) c->done_id = c->kpid[k];   // present-wait: done when it reached (or was replaced on) the panel
@@ -1299,7 +1298,7 @@ static VkResult create_swapchain(struct dev *d, const VkSwapchainCreateInfoKHR *
 	for (int k = 0; k < 4; k++) c->kfd2[k] = -1;
 	c->n = ci->minImageCount < 2 ? 2 : ci->minImageCount; if (c->n > 3) c->n = 3;
 	// desk-369: the late warp keeps the newest frame's image; with the compositor's 2 it would have only one left to draw in
-	if ((tw_mode() == 3 || (tw_mode() == 1 && file_int("/var/lib/q2/twlate", 1))) && c->n < 3) c->n = 3;
+	if (tw_mode() == 1 && file_int("/var/lib/q2/twlate", 1) && c->n < 3) c->n = 3;
 	pthread_mutex_init(&c->lock, 0); pthread_cond_init(&c->cond, 0);
 	VkResult r;
 	VkCommandPoolCreateInfo pci = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, 0, 0, 0 };
@@ -1366,7 +1365,7 @@ static VkResult create_swapchain(struct dev *d, const VkSwapchainCreateInfoKHR *
 	if (c->kn) direct_setup(d, c, ci);
 	for (int k = 0; k < 4; k++) if (c->kfd2[k] >= 0) { close(c->kfd2[k]); c->kfd2[k] = -1; }
 	c->held = -1;
-	if (c->tw && c->kn && tw_mode() == 3) pthread_create(&c->twthr, 0, steady_thread, c);
+	if (c->tw && c->kn && tw_mode() == 3) pthread_create(&c->sthr, 0, steady_thread, c);
 	if (c->tw && c->kn && tw_mode() == 1 && file_int("/var/lib/q2/twlate", 1)) pthread_create(&c->twthr, 0, rewarp_thread, c);
 	pthread_create(&c->worker, 0, worker_thread, c);
 	if (envi("Q2VR_STATUS", 1)) { pthread_create(&c->status, 0, status_thread, c); if (c->status) pthread_detach(c->status); }
@@ -1387,6 +1386,7 @@ static void destroy_swapchain(struct dev *d, struct swapchain *c)   // also for 
 	// lives on inside that read: q2kmsd never saw VR go, and every rebuilt swapchain left its threads and buffers behind.
 	if (c->ksock >= 0) shutdown(c->ksock, 2);   // q2kmsd shows the desktop again
 	if (c->twthr) pthread_join(c->twthr, 0);
+	if (c->sthr) pthread_join(c->sthr, 0);
 	if (c->worker) pthread_join(c->worker, 0);
 	if (c->kreader) pthread_join(c->kreader, 0);
 	if (c->ksock >= 0) { close(c->ksock); c->ksock = -1; }
@@ -1794,8 +1794,6 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_QueuePresentKHR(VkQueue q, const VkPrese
 			int kk = -1;
 			if (c->direct) {   // desk-374: the frame already is in scanout buffer i (acquire handed out only a free one)
 				pthread_mutex_lock(&c->lock); kk = (int)i; c->kstate[kk] = 1; pthread_mutex_unlock(&c->lock);
-			} else if (c->kn && tw_mode() == 3 && c->twthr) {
-				kk = -3; c->tpres[i] = now_ns();
 			} else if (c->kn) {   // zero-copy: a scanout buffer that is neither on the panel nor waiting to be
 				pthread_mutex_lock(&c->lock);
 				uint64_t until = now_ns() + 40000000ull;
@@ -1809,10 +1807,11 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_QueuePresentKHR(VkQueue q, const VkPrese
 				if (kk >= 0) c->kstate[kk] = 1; else c->knofree++;
 				pthread_mutex_unlock(&c->lock);
 			}
-			if (kk >= 0 && c->tw) tw_pose(c, i, kk);   // desk-368: this frame's correction rotation, as late as we can
+			if (kk >= 0 && tw_mode() == 3 && c->sthr) steady_start(c, i, kk);
+			else if (kk >= 0 && c->tw) tw_pose(c, i, kk);   // desk-368: this frame's correction rotation, as late as we can
 			if (kk >= 0) c->ktns[kk] = c->acq_tns[i];
-			VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO, 0, nw, pi->pWaitSemaphores, st, kk == -3 ? 0 : 1,
-				kk == -3 ? 0 : c->direct ? &c->dcmd[i] : kk >= 0 ? &c->kcmd[i][kk] : &c->cmd[i], 0, 0 };
+			VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO, 0, nw, pi->pWaitSemaphores, st, 1,
+				c->direct ? &c->dcmd[i] : kk >= 0 ? &c->kcmd[i][kk] : &c->cmd[i], 0, 0 };
 			{ struct qlk_e *L = qlk(q, "present copy"); r = d->QueueSubmit(q, 1, &si, c->fence[i]); qulk(L); }
 			if (r != VK_SUCCESS && kk >= 0) { pthread_mutex_lock(&c->lock); c->kstate[kk] = 0; pthread_mutex_unlock(&c->lock); }
 			if (r == VK_SUCCESS) {

@@ -14,7 +14,7 @@ Updated 2026-12-30.
 | SteamOS's desktop | Works (test 7) |
 | Mouse and keyboard through the PC | Works (test 7) |
 | Wi-Fi, Steam on the desktop | Works (test 8) |
-| Sound from the speakers | Works. Up to 40 % in peaks with the average power held at the old limit (test 41, not heard yet). Headphone socket and microphones not started |
+| Sound from the speakers | Works. Up to 40 % in peaks with the average power held at the old limit (test 41). Headphone socket and microphones not started |
 | Charging with what the PC gives | Works, 500 mA (test 19). SteamVR takes more than that |
 | Bluetooth | Headphones paired and played (test 22), SteamOS stopped once when they were connected again after a restart (test 23), not in test 24. In Steam's settings only while SteamVR runs, `bt` in the terminal always |
 | Recentering, floor | Work (test 23) |
@@ -61,7 +61,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | No Wi-Fi | `quest3-wifi`, `cnss` and `wlan` in `kernel.log` |
 | No Steam | `q3s-steam` in `kernel.log` |
 | The picture does not follow the head | `quest3-tracking` in `kernel.log`. Off: `touch /var/lib/quest3/notracking` in SteamOS |
-| The world moves when the head turns | `vr steady 1`, `2` or `off` (test 41), then `vr ahead`, see tests 16 and 17 |
+| The world moves when the head turns | `vr steady 1`, `2` or `off` (tests 41 and 42), then `vr ahead`, see tests 16 and 17 |
 | No Bluetooth | `quest3-bluetooth` in `kernel.log`. Off: `touch /var/lib/quest3/nobluetooth` in SteamOS |
 | The battery drains fast | `quest3-power` in `kernel.log` |
 | No sound | `quest3-sound` in `kernel.log`. Off: `touch /var/lib/quest3/nosound` in SteamOS |

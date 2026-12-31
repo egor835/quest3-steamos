@@ -310,6 +310,21 @@ At the end Gorilla Tag alone had 3.2 GB, 2.9 of them packed, besides its graphic
 | The kernel packs memory rather than dropping files it would have to read from the PC again (`vm.swappiness` 180) | `memory: swappiness 180`, `waits for the disk` |
 | The log says which program has how much graphics memory: 1.2 GB are in use before a game starts, it is not known by whom | `graphics memory of` |
 
+**Result.** The speakers are "a lot louder", clear and sound great (peaks of 0.16, a sixth of the allowed average heat). The other two went wrong:
+
+- **The world moved much more**, whatever `vr steady` said. The log: `721 shown one refresh late` of 721, 42 ms from the tick to the screen instead of 28. The screens take a picture only until the last one has been sent: at 72 Hz that is about 9.1 ms before the refresh (2154 lines of 2.15 us between pictures and more), at 90 Hz about 6. The correction handed its picture over 7 to 9 ms before. It then moved to 11 ms by itself, which is too early for SteamVR's own rooms, whose pictures take the graphics chip 7 ms. `off` only stopped the turning, not the waiting.
+- **The brightness did not change at all.** `dsi_panel.c`: "we start blocked, will unblock when bootanim is done", `backlight_changes_blocked` is 1 until somebody writes 0. Quest OS does, SteamOS did not. So no brightness ever reached the screens, and they still flash as long as the bootloader set it for 90 Hz, which at 72 Hz is a fifth less light.
+
+## Test 42: nothing waits any more, and the brightness is free
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| The late turn happens inside the copy that SteamVR's picture goes through anyway, right after SteamVR hands it over. While the graphics chip is still busy with the picture, the correction is calculated again and again. No picture waits: `quest3/src/steady_run.c` compares it with the old way on a pretend screen with the real deadline | `tick -> on the panel` 28, `steady: ... corrected again` |
+| It is off until chosen. `vr steady 1`: SteamVR turns a game's picture itself. `vr steady 2`: it does not, and the game drew for the refresh before. Without a game 2 is the same as 1 | `steady: ... setting` |
+| The brightness is freed, 50 % at the start, `vr bright` changes it at once. Meta's driver makes the flash longer at 72 Hz by itself | `brightness changes were blocked`, `screens: light for` |
+| The flash's real time comes from a line between screen and chip (`BACKLIGHT`, `VSYNC`), so the 26 ms can be checked for the first time | `BACKLIGHT=`, `VSYNC=` |
+| For which moment a game drew its picture: SteamVR's clock starts elsewhere, test 41 could not compare | `drawn for N ms after the start of the frame` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

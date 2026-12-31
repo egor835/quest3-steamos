@@ -5101,6 +5101,7 @@ class Menu:
             if p and not e.value: break
         else: raise OSError('no IVRSystem function table')
         m.poses = ctypes.CFUNCTYPE(None, i32, flt, ctypes.POINTER(Pose), u32)(ctypes.cast(p, ctypes.POINTER(ctypes.c_void_p))[i])
+        m.tick = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.POINTER(flt), ctypes.POINTER(u64))(ctypes.cast(p, ctypes.POINTER(ctypes.c_void_p))[5]) if i == 11 else None
         m.power, m.ask, m.tile, m.dot = (m.overlay(n, png, w, o) for n, png, w, o in (('panel', PANEL_PNG, MENU_W, 100), ('ask', ASK_PNG, MENU_W, 100),
             ('tile', TILE_PNG, MENU_W * TILE[0] / PANEL[0], 101), ('dot', DOT_PNG, DOT_W, 102)))
         for p in (m.power, m.ask): m.input(p, 1); m.scale(p, (flt * 2)(*PANEL)); m.flag(p, 1 << 16, True)   # mouse events; the controllers' lasers work on it
@@ -5426,7 +5427,7 @@ def where_report():
     for origin, name in ((0, 'seated'), (1, 'standing'), (2, 'raw')):
         p = (Pose * 1)(); power_menu.poses(origin, 0.0, p, 1)
         if p[0].valid: log('measured head, %s: %s' % (name, ' '.join('%.2f' % x for x in p[0].m)))
-def drawn_report(path='/dev/shm/q3heads', poses=None, fr=None):
+def drawn_report(path='/dev/shm/q3heads', poses=None, fr=None, clock=None):
     if poses is None:
         if not os.path.exists(path): return
         fr = frames(128); raw = open(path, 'rb').read(); poses = []
@@ -5436,7 +5437,14 @@ def drawn_report(path='/dev/shm/q3heads', poses=None, fr=None):
     poses.sort(); fr = sorted((x for x in fr if x.pose.valid), key=lambda x: x.index)
     log('pictures of the game: flags %s, shown %s' % (sorted({'%x' % x.reproj for x in fr}), ''.join(str(min(x.presents, 9)) for x in fr[-60:])))
     if len(fr) < 30 or len(poses) < 100: return
-    clock = time.clock_gettime(time.CLOCK_MONOTONIC) - fr[-1].systime
+    if clock is None:
+        clock = time.clock_gettime(time.CLOCK_MONOTONIC) - fr[-1].systime; told = 'the last frame is the newest'
+        if power_menu and power_menu.tick:
+            since = ctypes.c_float(0); count = u64(0)
+            if power_menu.tick(ctypes.byref(since), ctypes.byref(count)) and 0 <= count.value - fr[-1].index < 8:
+                step = (fr[-1].systime - fr[0].systime) / max(1, fr[-1].index - fr[0].index)
+                clock = time.clock_gettime(time.CLOCK_MONOTONIC) - since.value - (count.value - fr[-1].index) * step - fr[-1].systime; told = '%d frames ago' % (count.value - fr[-1].index)
+        log('pictures of the game: clocks %.4f s apart (%s)' % (clock, told))
     times = [p[0] for p in poses]
     def head(t):
         k = bisect.bisect(times, t)
@@ -5448,7 +5456,7 @@ def drawn_report(path='/dev/shm/q3heads', poses=None, fr=None):
     def spread(ms):
         turns = []
         for x in fr[::2]:
-            r = head(x.systime + ms / 1000)
+            r = head(x.systime + clock + ms / 1000)
             if not r: continue
             m = x.pose.m; a = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]
             turns.append([sum(a[3 * i + k] * r[3 * j + k] for k in range(3)) for i in range(3) for j in range(3)])
@@ -5456,10 +5464,10 @@ def drawn_report(path='/dev/shm/q3heads', poses=None, fr=None):
         mean = [sum(t[k] for t in turns) / len(turns) for k in range(9)]
         return 57.3 * (sum((t[k] - mean[k]) ** 2 for t in turns for k in range(9)) / 2 / len(turns)) ** 0.5
     found = [(s, ms) for ms in range(-20, 91, 3) for s in [spread(ms)] if s is not None]
-    if not found: return log('pictures of the game: no head positions for their time, clock %.4f s apart' % clock)
+    if not found: return log('pictures of the game: no head positions for their time')
     best = min(found); worst = max(found)
-    log('pictures of the game: drawn for %d ms after the start of the frame (fits to %.3f degrees, %s, at worst %.3f), last frame started %.1f ms ago' %
-        (best[1], best[0], ', '.join('%.3f at %d' % (s, ms) for s, ms in found if ms in (13, 25, 40, 55)), worst[0], 1000 * clock))
+    log('pictures of the game: drawn for %d ms after the start of the frame (fits to %.3f degrees, %s, at worst %.3f), a frame starts every %.1f ms' %
+        (best[1], best[0], ', '.join('%.3f at %d' % (s, ms) for s, ms in found if ms in (13, 25, 40, 55)), worst[0], 1000 * (fr[-1].systime - fr[0].systime) / max(1, len(fr) - 1)))
 t_timing = t_tune = time.time()
 try: tuner = make_tuner()
 except Exception as e: tuner = None; log('no measuring of games: %s' % e)
@@ -6228,9 +6236,16 @@ def serve(fd, info):
     if q3s and not split: subprocess.run(['pkill', '-9', '-x', 'q2logo'], capture_output=True); os.unlink('/run/q2kms.taken'); fail('no %d planes take the mode %s' % (COLUMNS, m['name']))
     def light(hz):
         if not Q3: return
+        import glob
         try: percent = min(100, max(5, int(open('/var/lib/q2/bright').read())))
-        except (OSError, ValueError): percent = 40
-        level = min(255, round(percent * 2.55 * 90 / hz))
+        except (OSError, ValueError): percent = 50
+        level = (percent * 255 + 50) // 100; blocks = glob.glob('/sys/class/drm/*/backlight_changes_blocked')
+        for block in blocks:
+            try:
+                with open(block, 'r+') as knob: was = knob.read().strip(); knob.seek(0); knob.write('0')
+                P('kmsd: brightness changes were %s' % ('blocked' if was == '1' else 'free (%s)' % was))
+            except OSError as e: P('kmsd: %s: %s' % (block, e))
+        if not blocks: P('kmsd: the switch that frees the brightness is not there')
         try:
             with open('/sys/class/backlight/panel0-backlight/brightness', 'r+') as knob:
                 old = int(knob.read()); knob.seek(0); knob.write(str(level))

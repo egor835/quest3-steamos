@@ -1,6 +1,7 @@
 enum { STEADY_CELLS = 64, STEADY_NODES = STEADY_CELLS + 1, STEADY_BYTES = 69632, STEADY_POSES = 64 };
 #define STEADY_FOCAL (0.0301937f / (0.0430344f / 2064.0f))
 #define STEADY_SHIFT 147.0f
+#define STEADY_DEADLINE 10500000ull
 #define STEADY_SIN 0.35836795f
 #define STEADY_COS 0.93358043f
 
@@ -111,67 +112,68 @@ static int steady_turn(uint64_t taken, uint64_t meant, uint64_t light, double r[
 	}
 	return 0;
 }
+static qmutex g_steady_lock;
+static volatile int g_steady_mode = 0, g_steady_ahead = 26, g_steady_game;
+static struct { uint64_t pictures, still, blind, again; double sum, most; } g_steady_count;
+
+static int steady_write(struct swapchain *c, int kk, int first)
+{
+	double r[4] = { 1, 0, 0, 0 }, degrees = 0;
+	float *grid = (float *)((char *)c->tgrid + (size_t)kk * STEADY_BYTES);
+	int known = steady_turn(c->ktaken[kk], c->kmeant[kk], c->kref[kk], r);
+	if (known) degrees = 2 * tw_sqrt(r[1] * r[1] + r[2] * r[2] + r[3] * r[3]) * 57.29578;
+	if (degrees < 0.02 || degrees > 15) memset(grid, 0, STEADY_BYTES);
+	else steady_grid(grid, r, (float)c->ext.width, (float)c->ext.height);
+	if (!first) { g_steady_count.again++; return known; }
+	g_steady_count.pictures++;
+	if (!known) g_steady_count.blind++;
+	if (degrees < 0.02 || degrees > 15) g_steady_count.still++;
+	else { g_steady_count.sum += degrees; if (degrees > g_steady_count.most) g_steady_count.most = degrees; }
+	return known;
+}
+static void steady_start(struct swapchain *c, uint32_t i, int kk)
+{
+	uint64_t now = now_ns(), T = c->acq_tns[i], P = g_panel_P, after = (uint64_t)g_steady_ahead * 1000000ull, ref = g_tick_ns + g_vblead;
+	int mode = g_steady_mode, turn;
+	while (ref < now + STEADY_DEADLINE) ref += P;
+	pthread_mutex_lock(&g_steady_lock);
+	steady_sample();
+	c->kref[kk] = ref + after - P;
+	if (mode == 2 && g_steady_game) { c->ktaken[kk] = T + 800000 - P; c->kmeant[kk] = T + after; }
+	else { c->ktaken[kk] = now - 2000000; c->kmeant[kk] = T + P + after; }
+	c->ktsub[kk] = now;
+	turn = mode && steady_write(c, kk, 1);
+	((volatile int32_t *)c->tumap[kk])[34] = turn;
+	__atomic_thread_fence(__ATOMIC_SEQ_CST);
+	c->kturn[kk] = turn;
+	pthread_mutex_unlock(&g_steady_lock);
+}
 static void *steady_thread(void *arg)
 {
-	struct swapchain *c = arg; struct dev *d = c->d;
-	const uint64_t P = g_panel_P;
-	uint64_t lead = (uint64_t)envi("Q2VR_STEADYLEAD_US", 7000) * 1000ull, last = 0, settings = 0, logged = now_ns(), late0 = 0;
-	int mode = 1, ahead = 26; uint64_t frames = 0, none = 0, copies = 0, lost = 0; double sum = 0, most = 0;
+	struct swapchain *c = arg;
+	uint64_t settings = 0, logged = now_ns();
 	rt_thread("steady", 71);
 	while (!c->dead) {
-		uint64_t now = now_ns(), tick = g_tick_ns;
-		if (!tick) { sleep_ns(5000000); continue; }
+		uint64_t now = now_ns(); int busy = 0;
 		if (now - settings > 500000000ull) {
 			settings = now;
-			mode = file_int("/var/lib/q2/steady", 1); ahead = file_int("/var/lib/q2/aheadms", envi("Q2VR_PHOTON_MS", 26));
+			g_steady_mode = file_int("/var/lib/q2/steady", 0); g_steady_ahead = file_int("/var/lib/q2/aheadms", envi("Q2VR_PHOTON_MS", 26));
+			g_steady_game = file_int("/run/q3sgame", 0) > 0;
 		}
+		pthread_mutex_lock(&g_steady_lock);
 		steady_sample();
-		uint64_t ref = tick + g_vblead;
-		while (ref < now + lead || ref < last + P / 2) ref += P;
-		uint64_t wait = ref - lead - now;
-		if (wait > 3000000) { sleep_ns(3000000); continue; }
-		sleep_ns(wait);
-		last = ref;
-		steady_sample();
-		pthread_mutex_lock(&c->lock);
-		if (c->dead) { pthread_mutex_unlock(&c->lock); break; }
-		int i = c->held, kk = -1;
-		if (i >= 0 && c->state[i] == 3 && now_ns() - c->tpres[i] < 500000000ull) {
-			for (int j = 0; j < c->kn && kk < 0; j++) if (c->kstate[j] == 0) kk = j;
-			if (kk < 0) lost++;
-		}
-		if (kk >= 0) {
-			uint64_t T = c->acq_tns[i], after = (uint64_t)ahead * 1000000ull, taken = T + 1000000 - (mode == 2 ? P : 0);
-			double r[4] = { 1, 0, 0, 0 }, degrees = 0;
-			int turn = mode && steady_turn(taken, T + P + after, ref + after - P, r);
-			if (turn) degrees = 2 * tw_sqrt(r[1] * r[1] + r[2] * r[2] + r[3] * r[3]) * 57.29578; else none++;
-			if (degrees < 0.02 || degrees > 15) { copies++; turn = 0; }
-			else { sum += degrees; if (degrees > most) most = degrees; steady_grid((float *)((char *)c->tgrid + (size_t)kk * STEADY_BYTES), r, (float)c->ext.width, (float)c->ext.height); }
-			((volatile int32_t *)c->tumap[kk])[34] = turn;
-			__atomic_thread_fence(__ATOMIC_SEQ_CST);
-			frames++;
-			c->kstate[kk] = 1; c->state[i] = 2; c->ktns[kk] = T; c->kref[kk] = ref; c->ktsub[kk] = now_ns();
-			VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO, 0, 0, 0, 0, 1, &c->kcmd[i][kk], 0, 0 };
-			struct qlk_e *L = qlk(d->queue, "steady"); VkResult e = d->QueueSubmit(d->queue, 1, &si, c->fence[i]); qulk(L);
-			if (e) { c->kstate[kk] = 0; c->state[i] = 3; c->kref[kk] = 0; qlog("steady: the graphics chip refused (%d)", (int)e); }
-			else {
-				int at = c->qt % (MAXIMG * 2);
-				c->q[at] = i; c->qk[at] = kk; c->qid[at] = 0; c->qr[at] = 1; c->qt++; c->rewarps++;
-				pthread_cond_broadcast(&c->cond);
-			}
-		}
-		pthread_mutex_unlock(&c->lock);
-		now = now_ns();
+		for (int k = 0; k < c->kn; k++) if (c->kturn[k] && c->kstate[k] == 1) { steady_write(c, k, 0); busy = 1; }
+		pthread_mutex_unlock(&g_steady_lock);
 		if (now - logged > 10000000000ull) {
-			uint64_t late = c->slate - late0, n = c->sdone_n;
-			qlog("steady: %llu pictures, setting %d, %d ms ahead: turned by %.3f degrees on average, %.2f at most; %llu copied as they are, %llu without a head position, %llu without a free buffer",
-			     (unsigned long long)frames, mode, ahead, frames > copies ? sum / (double)(frames - copies) : 0.0, most, (unsigned long long)copies, (unsigned long long)none, (unsigned long long)lost);
-			qlog("steady: started %.1f ms before the refresh, done after %.2f ms, %.2f at most, %llu shown one refresh late", (double)lead / 1e6,
-			     n ? (double)c->sdone_sum / (double)n / 1e6 : 0.0, (double)c->sdone_max / 1e6, (unsigned long long)late);
-			if (late > frames / 100 && lead < 11000000) lead += 1000000;
-			late0 = c->slate; c->sdone_sum = c->sdone_n = c->sdone_max = 0;
-			frames = none = copies = lost = 0; sum = most = 0; logged = now;
+			uint64_t n = c->sdone_n, turned = g_steady_count.pictures - g_steady_count.still;
+			qlog("steady: %llu pictures, setting %d%s, %d ms ahead: turned by %.3f degrees on average, %.2f at most; %llu not turned, %llu without a head position",
+			     (unsigned long long)g_steady_count.pictures, g_steady_mode, g_steady_game ? " in a game" : "", g_steady_ahead, turned ? g_steady_count.sum / (double)turned : 0.0,
+			     g_steady_count.most, (unsigned long long)g_steady_count.still, (unsigned long long)g_steady_count.blind);
+			qlog("steady: the graphics chip was done after %.2f ms, %.2f at most, corrected again %llu times meanwhile", n ? (double)c->sdone_sum / (double)n / 1e6 : 0.0,
+			     (double)c->sdone_max / 1e6, (unsigned long long)g_steady_count.again);
+			c->sdone_sum = c->sdone_n = c->sdone_max = 0; memset(&g_steady_count, 0, sizeof g_steady_count); logged = now;
 		}
+		sleep_ns(busy ? 700000 : 2000000);
 	}
 	return 0;
 }

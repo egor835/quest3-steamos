@@ -50,6 +50,10 @@ if [ ! -e $NR/var/lib/q3s/gamescale ] || [ ! -e $NR/var/lib/q3s/gamescale.quest3
   echo 100 > $NR/var/lib/q3s/gamescale
   : > $NR/var/lib/q3s/gamescale.quest3
 fi
+if [ ! -e $NR/var/lib/q3s/steady.quest3 ]; then
+  rm -f $NR/var/lib/q3s/{bright,steady,nosteady}
+  : > $NR/var/lib/q3s/steady.quest3
+fi
 echo 26 > $NR/var/lib/q3s/photonms
 rm -f $NR/var/lib/q3s/ahead
 

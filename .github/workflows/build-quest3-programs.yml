@@ -65,6 +65,7 @@ jobs:
           /tmp/steady
           clang -w -g -Iimage/src/layer -I/tmp/vkh/include quest3/src/steady_run.c -lpthread -lm -o /tmp/run
           timeout 60 /tmp/run 2>/tmp/run.txt || { tail -5 /tmp/run.txt; exit 1; }
+          PLAIN=1 timeout 60 /tmp/run 2>/tmp/run.txt || { tail -5 /tmp/run.txt; exit 1; }
           Q2VR_STEADY=1 Q2VR_QUEST3=1 timeout 60 /tmp/leak1 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }
           for quest3 in 0 1; do Q2VR_QUEST3=$quest3 timeout 60 /tmp/leak$quest3 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }; done
       - name: The helpers for Meta's tracking

@@ -14,7 +14,7 @@ static VkResult submit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFence f)
 {
 	struct swapchain *c = shown;
 	if (c && s && s->commandBufferCount) {
-		for (int k = 0; k < c->kn; k++) if (c->kstate[k] == 1) { if (((int32_t *)c->tumap[k])[34]) turned++; else copied++; }
+		for (int k = 0; c->tw && k < c->kn; k++) if (c->kstate[k] == 1) { if (((int32_t *)c->tumap[k])[34]) turned++; else copied++; }
 	}
 	return VK_SUCCESS;
 }
@@ -39,21 +39,36 @@ static void *head_thread(void *arg)
 	}
 	return 0;
 }
-static void *screen_thread(void *arg)
+static struct { int k; uint64_t shown; } orders[1024];
+static volatile unsigned came;
+static void *order_thread(void *arg)
 {
-	char b[256]; uint64_t P = g_panel_P;
+	char b[256]; uint64_t P = g_panel_P, last = 0;
 	recv(srv, b, sizeof b, 0);
 	while (!stop) {
-		long n = recv(srv, b, sizeof b - 1, 0); if (n <= 0) break;
-		b[n] = 0; int k = b[2] - '0'; uint64_t now = now_ns(), next = start + ((now + 1000000 - start) / P + 1) * P;
-		sleep_ns(next - now);
-		char m[64]; int l = snprintf(m, sizeof m, "D %d %llu\n", k, (unsigned long long)next); write(srv, m, l); sent++;
+		long n = recv(srv, b, sizeof b, 0); if (n <= 0) break;
+		for (long at = 0; at + 4 <= n; at += 4) {
+			uint64_t next = start + ((now_ns() + 9100000 - start) / P + 1) * P;
+			if (next <= last) next = last + P;
+			orders[came % 1024].k = b[at + 2] - '0'; orders[came % 1024].shown = last = next;
+			__atomic_add_fetch(&came, 1, __ATOMIC_SEQ_CST);
+		}
+	}
+	return 0;
+}
+static void *screen_thread(void *arg)
+{
+	while (!stop) {
+		if (sent == came) { sleep_ns(200000); continue; }
+		uint64_t now = now_ns(), at = orders[sent % 1024].shown;
+		if (at > now) sleep_ns(at - now);
+		char m[64]; int l = snprintf(m, sizeof m, "D %d %llu\n", orders[sent % 1024].k, (unsigned long long)at); write(srv, m, l); sent++;
 	}
 	return 0;
 }
 int main(void)
 {
-	setenv("Q2VR_QUEST3", "1", 1); setenv("Q2VR_STEADY", "1", 1); setenv("Q2VR_PANEL_HZ", "72", 1);
+	setenv("Q2VR_QUEST3", "1", 1); int steady = !getenv("PLAIN"); setenv("Q2VR_STEADY", steady ? "1" : "0", 1); setenv("Q2VR_PANEL_HZ", "72", 1); setenv("Q2VR_KMSTRIM", "0", 1);
 	leak_main();
 	*run = *(struct dev *)the_device; run->key = token; run->queue = (void *)&token; run->QueueSubmit = (void *)submit; g_panel_P = 13888889; start = now_ns();
 	VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.minImageCount = 3; ci.imageExtent.width = 3264; ci.imageExtent.height = 1744;
@@ -62,8 +77,8 @@ int main(void)
 	qthread a, b, h;
 	pthread_create(&a, 0, clock_thread, 0); pthread_create(&h, 0, head_thread, 0); sleep_ns(50000000);
 	CHECK(create_swapchain(run, &ci, &s) == VK_SUCCESS, "%s", "swapchain");
-	struct swapchain *c = shown = sc_of(s); CHECK(c->twthr, "%s", "the thread runs");
-	pthread_create(&b, 0, screen_thread, 0);
+	struct swapchain *c = shown = sc_of(s); CHECK(!c->tw == !steady, "%s", "the late turn is set up");
+	pthread_create(&b, 0, order_thread, 0); pthread_create(&b, 0, screen_thread, 0);
 	for (int k = 0; k < 288; k++) {
 		uint32_t i = 9; uint64_t t = g_tick, due;
 		while (g_tick == t) sleep_ns(200000);
@@ -74,6 +89,8 @@ int main(void)
 	}
 	uint64_t on = 0, all = 0; for (int k = 0; k < 48; k++) { all += c->t2p_hist[k]; if (k == 13 || k == 14 || k == 27 || k == 28) on += c->t2p_hist[k]; }
 	printf("%d pictures shown, %d turned, %d as they were, %llu of %llu on time\n", sent, turned, copied, (unsigned long long)on, (unsigned long long)all);
+	double late = 0; for (int k = 0; k < 48; k++) late += (double)k * c->t2p_hist[k] / all; printf("%.1f ms from the tick to the screen\n", late);
+	CHECK(late < 28.1, "%.1f", late); CHECK(!steady || turned > 270, "%d", turned);
 	CHECK(sent > 270, "%d", sent); CHECK(on * 10 > all * 9, "%s", "late");
 	stop = 1; destroy_swapchain(run, c);
 	printf("the late turn runs\n");

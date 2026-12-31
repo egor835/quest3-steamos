@@ -33,7 +33,7 @@ class Steady(unittest.TestCase):
             a = heading(start + drawn_for / 1000) + 1.2
             m = [math.cos(a), 0, math.sin(a), 0, 0, 1, 0, 0, -math.sin(a), 0, math.cos(a), 0]
             frames.append(types.SimpleNamespace(index=k + 1, systime=start, presents=1, reproj=4, pose=types.SimpleNamespace(valid=True, m=m)))
-        names["drawn_report"](poses=poses, fr=frames)
+        names["drawn_report"](poses=poses, fr=frames, clock=0)
         return said
 
     def test_finds_the_time_a_game_drew_for(self):
@@ -41,11 +41,23 @@ class Steady(unittest.TestCase):
             line = self.report(ms)[-1]
             self.assertAlmostEqual(int(re.search(r"drawn for (-?\d+) ms", line)[1]), ms, delta=3, msg=line)
 
-    def test_brightness_makes_up_for_the_refresh_rate(self):
-        for hz, percent, level in ((90, 40, 102), (72, 40, 128), (72, 100, 255), (90, 5, 13)):
-            shell = f'set -- bright {percent}; hz={hz}; ' + re.search(r"level=\$\(\(.*", (HERE / "steamos-vr").read_text())[0] + "; echo $((level > 255 ? 255 : level))"
-            self.assertAlmostEqual(int(subprocess.run(["bash", "-c", shell], capture_output=True, text=True).stdout), level, delta=1)
-            self.assertAlmostEqual(min(255, round(percent * 2.55 * 90 / hz)), level, delta=1)
+    def test_brightness_is_freed_and_set(self):
+        source = INIT[INIT.index("    def light(hz):"):INIT.index("    light(m['vrefresh'])\n")]
+        with tempfile.TemporaryDirectory() as folder:
+            place = pathlib.Path(folder)
+            (place / "panel").write_text("255\n")
+            (place / "blocked").write_text("1\n")
+            said = []
+            names = {"Q3": True, "P": said.append}
+            text = source.replace("/sys/class/drm/*/backlight_changes_blocked", str(place / "block*")).replace("/sys/class/backlight/panel0-backlight/brightness", str(place / "panel")).replace("/var/lib/q2/bright", str(place / "bright"))
+            exec("\n".join(line[4:] for line in text.splitlines()), names)
+            names["light"](72)
+            self.assertEqual((place / "blocked").read_text()[0], "0")
+            self.assertEqual((place / "panel").read_text()[:3], "128")
+            self.assertIn("were blocked", said[0])
+            (place / "bright").write_text("70\n")
+            names["light"](90)
+            self.assertEqual((place / "panel").read_text()[:3], "179")
 
     def test_commands_are_understood(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -59,6 +71,7 @@ class Steady(unittest.TestCase):
             self.assertEqual(run("steady", "3").returncode, 1)
             self.assertEqual(run("bright", "50").returncode, 0)
             self.assertEqual((pathlib.Path(folder) / "bright").read_text(), "50\n")
+            self.assertEqual((pathlib.Path(folder) / "brightness").read_text(), "128\n")
             self.assertEqual(run("bright", "101").returncode, 1)
             self.assertEqual(run("sound", "quiet").returncode, 0)
             self.assertTrue((pathlib.Path(folder) / "quiet").exists())
