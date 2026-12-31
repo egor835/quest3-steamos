@@ -1,0 +1,99 @@
+name: build-quest3-ntsync
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      META_COMMIT: 68d9bc7a4b905ebe1da6ff706206949c2ab827f3
+      MAKEVARS: ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- REAL_CC=clang
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu \
+            git curl cpio rsync kmod device-tree-compiler python3 dwarves
+
+      - name: Get Meta's Quest 3 kernel
+        run: |
+          git init -q src && cd src
+          git remote add origin https://github.com/facebookincubator/oculus-linux-kernel.git
+          git fetch -q --depth 1 origin "$META_COMMIT"
+          git checkout -q FETCH_HEAD
+          git apply -v ../patches/q3s-*.patch
+
+      - name: Keep the compiler between builds
+        id: compiler
+        uses: actions/cache@v4
+        with:
+          path: toolchain/clang
+          key: clang-r450784e-v1
+
+      - name: Get the compiler that built the stock kernel
+        if: steps.compiler.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p toolchain/clang
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o clang.tar.gz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/master-kernel-build-2022/clang-r450784e.tar.gz"
+          tar -xzf clang.tar.gz -C toolchain/clang
+          rm clang.tar.gz
+
+      - name: Configure
+        shell: bash
+        working-directory: src
+        run: |
+          export PATH="$GITHUB_WORKSPACE/toolchain/clang/bin:$PATH"
+          BASE_CONFIG=../config/quest3-kernel.config bash ../scripts/kernel-config.sh .. ../config/quest3s.fragment ../config/quest3.fragment
+          ./scripts/config --file .config --set-val FRAME_WARN 4096
+          mkdir ../out && mv .config ../out/
+          git clean -qfdx
+          make $MAKEVARS O=../out olddefconfig
+          make $MAKEVARS O=../out -j"$(nproc)" modules_prepare > /dev/null
+
+      - name: The versions of the functions it calls
+        shell: bash
+        working-directory: src
+        run: |
+          export PATH="$GITHUB_WORKSPACE/toolchain/clang/bin:$PATH"
+          objects="arch/arm64/kernel/process.o arch/arm64/kernel/cpufeature.o arch/arm64/lib/copy_from_user.o arch/arm64/lib/copy_to_user.o drivers/char/misc.o fs/anon_inodes.o fs/file.o fs/file_table.o fs/open.o
+            kernel/locking/mutex.o kernel/locking/spinlock.o kernel/module.o kernel/panic.o kernel/printk/printk.o kernel/sched/core.o kernel/time/hrtimer.o kernel/time/timekeeping.o
+            lib/list_debug.o lib/refcount.o lib/usercopy.o mm/slab_common.o mm/slub.o mm/usercopy.o mm/util.o"
+          make $MAKEVARS O=../out -k -j"$(nproc)" $objects 2>&1 | grep -E "error|No rule" || true
+          cd ../out
+          for object in $objects; do
+            [ -f "$object" ] && llvm-nm "$object" | awk '$3 ~ /^__crc_/ { printf "0x%s\t%s\tvmlinux\tEXPORT_SYMBOL\t\n", substr($1, 9), substr($3, 7) }'
+          done | sort -u > Module.symvers
+          wc -l Module.symvers
+
+      - name: Build
+        shell: bash
+        working-directory: src
+        run: |
+          export PATH="$GITHUB_WORKSPACE/toolchain/clang/bin:$PATH"
+          place=$(mktemp -d)
+          cp ../kernel/ntsync/{ntsync.c,ntsync.h,Makefile} "$place"
+          make $MAKEVARS O=../out M="$place" KCFLAGS="-fmacro-prefix-map=$place/=" modules
+          llvm-strip --strip-debug "$place/ntsync.ko"
+          mkdir -p ../quest3/prebuilt/kernel
+          cp "$place/ntsync.ko" ../quest3/prebuilt/kernel/
+          modinfo "$place/ntsync.ko"
+          llvm-nm -u "$place/ntsync.ko"
+
+      - name: Put it into the repository
+        run: |
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add quest3/prebuilt/kernel/ntsync.ko
+          git diff --cached --quiet && exit 0
+          git commit -m "Quest 3: ntsync built from the sources [skip ci]"
+          git pull --rebase
+          git push
