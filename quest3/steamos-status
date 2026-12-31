@@ -143,9 +143,16 @@ steamvr() {
     grep -a -i -E 'q2hmd|q2vrdisplay|error|fail|abort|assert|distort|swapchain|frames|platform|queue|async|vulkan' "$logs/$file.txt" | grep -a -v '= NULL' | tail -n 40 | lines
     [ $file != vrserver ] || grep -a -i -E 'points given|does not take|was not set|activated id|pose offset|rendermodel|render model|pose component' "$logs/$file.txt" | head -n 30 | lines
   done
-  say "== screenshots"
+  say "== SteamVR's programs: $(pgrep -a 'vr(server|compositor|webhelper|monitor|dashboard)' | cut -d' ' -f2 | xargs -r -n 1 basename | sort | uniq -c | xargs)"
+}
+screenshots() {
+  local logs=/var/log/q3s/vrlogs now
+  now=$(find /home/steamos/.local/share/Steam/user*/ -path '*/screenshots/*.jpg' -not -path '*/thumbnails/*' 2>/dev/null | wc -l)
+  [ "$now" != "$shots" ] || return
+  shots=$now
+  say "== $now screenshots"
   grep -a -h -i 'screenshot' "$logs"/vrcompositor*.txt "$logs"/vrserver*.txt 2>/dev/null | tail -n 12 | lines
-  find /home/steamos/.local/share/Steam/userdata -path '*/screenshots/*' -name '*.jpg' -not -path '*/thumbnails/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 4 | cut -d' ' -f2- | python3 -c '
+  find /home/steamos/.local/share/Steam/user*/ -path '*/screenshots/*' -name '*.jpg' -not -path '*/thumbnails/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 4 | cut -d' ' -f2- | python3 -c '
 import struct, sys
 for name in sys.stdin.read().splitlines():
     data, at = open(name, "rb").read(), 2
@@ -153,8 +160,8 @@ for name in sys.stdin.read().splitlines():
         at += 2 + struct.unpack(">H", data[at + 2:at + 4])[0]
     high, wide = struct.unpack(">HH", data[at + 5:at + 9])
     print(f"{wide}x{high}, {len(data)} bytes: ..." + name[-60:])' 2>&1 | lines
-  say "== SteamVR's programs: $(pgrep -a 'vr(server|compositor|webhelper|monitor|dashboard)' | cut -d' ' -f2 | xargs -r -n 1 basename | sort | uniq -c | xargs)"
 }
+shots=
 games first
 before=
 told=
@@ -191,7 +198,7 @@ for ((round = 0; ; round++)); do
     say "report finished"
   fi
   [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; }
-  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
+  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; screenshots; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)
       vr=$((vr + 1))
