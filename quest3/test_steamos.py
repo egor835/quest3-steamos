@@ -95,7 +95,7 @@ class SteamosTest(unittest.TestCase):
         for name in ("q3s-desktop", "q3s-kmsd", "q3s-remote", "q3s-hardware", "q3s-adb", "q3s-vr"):
             (units / "multi-user.target.wants" / f"{name}.service").touch()
         (here / "etc/quest3").touch()
-        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off"):
+        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off", "quest3-motion"):
             (here / "etc" / name).write_text("x")
         for name in ("wlan.ko", "quest3.wifi", "quest3.tracking"):
             (here / "lib/modules" / name).write_text(name)
@@ -117,13 +117,14 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking"})
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
+        self.assertEqual([(root / "var/lib/q3s" / name).read_text() for name in ("photonms", "predict", "meta_eye_offset")], ["37\n", "100\n", "0 0 0\n"])
         self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
         self.assertEqual(str((units / "etc.mount").readlink()), "/dev/null")
         self.assertTrue((root / "etc/q3s-nosteam").exists() and (root / "etc/quest3").exists())
         self.assertTrue(os.access(root / "usr/bin/q3sblit", os.X_OK))
 
     def test_nothing_writes_to_the_headset(self):
-        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off"):
+        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion"):
             text = (HERE / name).read_text()
             self.assertFalse(re.search(r"mkfs|\bdd\b.*\bof=|by-name|/dev/sd|userdata|/dev/block", text), name)
         start = (HERE / "steamos-start").read_text()

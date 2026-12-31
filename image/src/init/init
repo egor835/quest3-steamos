@@ -1072,6 +1072,13 @@ DESK = {22: ('PC mode', lambda: run('/usr/bin/q2usbpc')),                    # U
         19: ('next IMU axes', lambda: trig('/dev/shm/q2ht-next')),            # R
         13: ('look-ahead +5 ms', lambda: trig('/dev/shm/q2ht-more')),         # =
         12: ('look-ahead -5 ms', lambda: trig('/dev/shm/q2ht-less'))}         # -
+if os.path.exists('/etc/quest3'):
+    def ahead_default():
+        try: return int(open('/var/lib/q2/photonms').read().strip())
+        except Exception: return 37
+    HOT[13] = ('picture drawn 3 ms further ahead', lambda: adjust('ahead', 3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
+    HOT[12] = ('picture drawn 3 ms less far ahead', lambda: adjust('ahead', -3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
+    DESK[13], DESK[12] = HOT[13], HOT[12]
 for k in (26, 27, 39, 40, 35, 18, 23, 24, 25): DESK[k] = HOT[k]
 HOT[49] = DESK[49]                                                                    # desk-251b: Ctrl+Alt+N works in VR too                       # [ ] ; ' H E I work outside VR too
 

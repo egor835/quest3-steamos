@@ -39,6 +39,31 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 16: the world comes along when the head turns
+
+**What test 15 showed.** No picture is missing any more, and the graphics chip had no memory error before or after the tracking drivers were loaded. By the table below it was the caches. That is one run of five minutes, so the count stays in the log. Turning the head still pulled the world along for a moment.
+
+**The time.** SteamVR has to draw for the place where the head will be when the picture is seen. That time was the Quest 2's, and too short:
+
+| Part | Time | From |
+| --- | --- | --- |
+| SteamVR's tick to the start of the refresh | 26 ms | Measured in test 15, 900 of 900 pictures |
+| The panel takes the picture in and waits for its liquid crystals (7.3 ms at 25 °C, 5.1 at 45 °C) | 10 to 12.5 ms | `dsi_panel_handle_dfps_pwm_fifo_tokki_a`'s calculation in Meta's `dsi_panel.c`, with the Sharp panel's values from the device tree |
+| The backlight flashes, both eyes at once | 0.9 ms, its middle counts | The same, 8.2 % of the refresh |
+| **Together** | **about 37 ms** | Calculated, not measured with a light sensor |
+
+SteamVR was told 27 ms, and got 75 % of the turn rate (a setting against the Quest 2's jitter), which makes about 20 ms. At 100 degrees per second the world was 1.7 degrees behind. Now it is 37 ms (`photonms`) and 100 % (`predict`).
+
+**The point it turns around.** The base moves Meta's head position up by 7 cm, because newer trackers are said to report a point in the neck. Six positions from the logs of tests 14 and 15 say otherwise for this headset: the reported point is about 11 cm in front of the axis the head turns around, and above it, so it already is between the eyes. The 7 cm are gone (`meta_eye_offset`). Six positions are few, so the next run writes 30 seconds of head motion into the log (`quest3/steamos-motion`), and `python quest3\motion.py <kernel.log>` works out the point and checks the turn rate.
+
+**To correct it while looking:** Ctrl+Alt+= draws 3 ms further ahead, Ctrl+Alt+- 3 ms less, `vr ahead 40` sets it. It works at once, and `vr ahead` says the value.
+
+| What is seen while turning the head | Then |
+| --- | --- |
+| The world still comes along | More |
+| The world runs against the turn, or shakes | Less |
+| It only moves when tilting or nodding, not when turning | Not the time. The motion in the log is needed |
+
 ## Test 15: the picture's angle, and Steam's missing pictures
 
 **The angle.** `GetProjectionRaw` of SteamVR's drivers names its values the wrong way round: in [Valve's formula](https://github.com/ValveSoftware/openvr/wiki/IVRSystem::GetProjectionRaw) "bottom" is how far the eye sees **up**, "top" minus how far it sees down. The driver had them as the names say. The Quest 2 sees 48 and 50 degrees up and down, so there it is a small error (the middle is 5 degrees off, left as it is). The Quest 3 sees 44 and 55: the picture was 27 degrees off, and the world turned around the wrong point. `quest3/src/vr_lens_check.cpp` had made the same assumption. It now uses Valve's formula.

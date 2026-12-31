@@ -327,6 +327,16 @@ static void vel_poll()
 	if (fd >= 0) { char b[4] = { 0 }; if (read(fd, b, 3) > 0) v = b[0] != '0'; close(fd); }
 	if (v != g_vel_local) { Log("q2hmd: angular velocities in %s axes\n", v ? "device" : "world"); g_vel_local = v; }
 }
+static volatile double g_ahead = 0;
+static void ahead_poll()
+{
+	static const int photon = envi("Q2VR_PHOTON_MS", 16);
+	int fd = open("/var/lib/q2/ahead", 0), v = photon;
+	if (fd >= 0) { char b[8] = { 0 }; long n = read(fd, b, 7); close(fd); if (n > 0 && b[0] >= '0' && b[0] <= '9') { v = 0; for (int i = 0; i < n && b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (b[i] - '0'); } }
+	if (v > 90) v = 90;
+	double e = (v - photon) * 1e-3;
+	if (e != g_ahead) { Log("q2hmd: the picture is drawn for %d ms after the vsync tick\n", v); g_ahead = e; }
+}
 static double g_aacc[3];
 static int angacc_mode() { static int m = -1; if (m < 0) m = envi("Q2VR_ANGACC", 0); return m; }
 static void angacc_note(const double o[8])
@@ -823,7 +833,7 @@ public:
 				double v = m[8 + i], w = m[11 + i];
 				p.vecVelocity[i] = (v == v && v > -20 && v < 20) ? v : 0; p.vecAngularVelocity[i] = (w == w && w > -60 && w < 60) ? w : 0;
 			}
-			p.willDriftInYaw = false;
+			p.willDriftInYaw = false; p.poseTimeOffset = -g_ahead;
 			p.qDriverFromHeadRotation.w = mo_q[0]; p.qDriverFromHeadRotation.x = mo_q[1]; p.qDriverFromHeadRotation.y = mo_q[2]; p.qDriverFromHeadRotation.z = mo_q[3];
 			for (int i = 0; i < 3; i++) p.vecDriverFromHeadTranslation[i] = mo_t[i];
 			if (btn) {
@@ -1575,6 +1585,7 @@ public:
 				double age = (n.tv_sec + n.tv_nsec * 1e-9) - o[4];
 				static int pto = envi("Q2VR_POSEAGE", 1);
 				if (pto && age > 0 && age < 0.1) p.poseTimeOffset = -age;
+				p.poseTimeOffset -= g_ahead;
 			}
 			// angular velocity (head frame, as q2pose has it) so SteamVR can predict ahead
 			double ps = g_pred_pct / 100.0;   // desk-389
@@ -1662,7 +1673,7 @@ public:
 #if Q2HMD_EXPERIMENTAL_ROOM_CALIBRATION
 		if (frames % 10 == 0 && hmd) hmd->RoomPoll();
 #endif
-		if (frames % 30 == 0 && hmd) { hmd->PollIpd(); hmd->PollHz(); hmd->PollPage(); pred_poll(); vel_poll(); }
+		if (frames % 30 == 0 && hmd) { hmd->PollIpd(); hmd->PollHz(); hmd->PollPage(); pred_poll(); vel_poll(); ahead_poll(); }
 		if (frames % 90 == 0 && hmd) hmd->PollWorn();
 		// q2vrtest touches /dev/shm/q2ctl-go once vrserver has answered Steam's SetActionManifestPath (fallback: ~90 s)
 		bool go = false;

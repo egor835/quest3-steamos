@@ -1,0 +1,71 @@
+#!/usr/bin/python3
+import base64
+import mmap
+import os
+import struct
+import sys
+import time
+
+POSE = "/dev/shm/q2pose"
+SCALE = (30000,) * 4 + (1000,) * 3 + (5000,) * 3 + (5000,) * 3
+SAMPLES = 1500
+STEP = 0.02
+
+
+def read(view):
+    for _ in range(2000):
+        before = struct.unpack_from("<I", view, 0)[0]
+        if before & 1:
+            continue
+        head = struct.unpack_from("<11d", view, 8)
+        mark = struct.unpack_from("<I", view, 96)[0]
+        speed = struct.unpack_from("<3d", view, 112)
+        if struct.unpack_from("<I", view, 0)[0] == before:
+            return (head[4], head[:4] + head[5:8] + head[8:11] + speed) if mark == 0x4154454D else None
+    return None
+
+
+def pack(first, stamp, values):
+    whole = [round(value * scale) for value, scale in zip(values, SCALE)]
+    return struct.pack("<H13h", round((stamp - first) * 1000) & 0xFFFF, *(max(-32767, min(32767, value)) for value in whole))
+
+
+def record(view, say, wait=600, clock=time.monotonic, sleep=time.sleep):
+    end = clock() + wait
+    while clock() < end:
+        pose = read(view)
+        if pose and sum(value * value for value in pose[1][4:7]) > 0.25:
+            break
+        sleep(0.1)
+    else:
+        return say("the head did not turn")
+    first, last, rows = pose[0], None, []
+    say("writing down 30 seconds of head motion")
+    for _ in range(SAMPLES):
+        pose = read(view)
+        if pose and pose[0] != last:
+            last = pose[0]
+            rows.append(pack(first, *pose))
+            if len(rows) == 24:
+                say("= " + base64.b64encode(b"".join(rows)).decode())
+                rows = []
+        sleep(STEP)
+    say("done")
+
+
+def main():
+    def say(text):
+        with open("/dev/kmsg", "w") as log:
+            log.write(f"quest3-motion: {text}\n")
+    for _ in range(120):
+        if os.path.exists(POSE):
+            break
+        time.sleep(1)
+    else:
+        return say("no head position")
+    with open(POSE, "rb") as file:
+        record(mmap.mmap(file.fileno(), 4096, prot=mmap.PROT_READ), say)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

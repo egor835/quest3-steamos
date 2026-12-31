@@ -14,7 +14,7 @@ if [ "$(cat $NR/opt/q2gl/.quest3 2>/dev/null)" != "$mesa" ]; then
   tar -xzf /usr/share/quest3gl.tar.gz -C $NR/opt/q2gl && echo "$mesa" > $NR/opt/q2gl/.quest3 && log "Mesa is in /opt/q2gl"
 fi
 
-for line in cefmode=gpu stayawake= vrasync=1 probe80.done= composer82.done= "cefflags.ok9=GALLIUM_DRIVER=llvmpipe MESA_VK_WSI_DEBUG=sw --use-angle=vulkan --disable-angle-features=supportsExtendedDynamicState --enable-angle-features=disableFlippingBlitWithCommand"; do
+for line in cefmode=gpu stayawake= vrasync=1 photonms=37 predict=100 "meta_eye_offset=0 0 0" probe80.done= composer82.done= "cefflags.ok9=GALLIUM_DRIVER=llvmpipe MESA_VK_WSI_DEBUG=sw --use-angle=vulkan --disable-angle-features=supportsExtendedDynamicState --enable-angle-features=disableFlippingBlitWithCommand"; do
   [ -e "$NR/var/lib/q3s/${line%%=*}" ] || echo "${line#*=}" > "$NR/var/lib/q3s/${line%%=*}"
 done
 
@@ -24,6 +24,7 @@ cp /lib/modules/*.ko /lib/modules/quest3.wifi /lib/modules/quest3.tracking $NR/o
 cp /etc/quest3-wifi $NR/opt/quest3/wifi
 cp /etc/quest3-wifi-choose $NR/usr/bin/wifi
 cp /etc/quest3-vr $NR/usr/bin/vr
+cp /etc/quest3-motion $NR/opt/quest3/motion
 rm -f $NR/var/lib/q3s/vrlevel2
 printf '[Unit]\nDescription=Quest 3: Wi-Fi, then Steam\nAfter=NetworkManager.service\nWants=NetworkManager.service\n\n[Service]\nExecStart=/opt/quest3/wifi\n' > $W/quest3-wifi.service
 ln -sf ../quest3-wifi.service $W/multi-user.target.wants/

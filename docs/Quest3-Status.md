@@ -16,9 +16,9 @@ Updated 2026-12-30.
 | Wi-Fi, Steam on the desktop | Works (test 8) |
 | Bluetooth, sound, charging | Not started |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
-| Head tracking, tracking cameras | Works (test 14). The picture's angle was wrong and is repaired, not looked at yet |
+| Head tracking, tracking cameras | Works (test 14). The world came along when turning the head: calculated and changed, not looked at yet (test 16) |
 | Controllers | The right one was tracked in test 14, nothing more looked at |
-| Steam's pictures | Parts missing or red since the tracking drivers are loaded (test 15) |
+| Steam's pictures | Complete in test 15, no errors in that run |
 | SteamOS on the headset's own storage | Not planned before everything above works |
 
 The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
@@ -50,6 +50,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | No Wi-Fi | `quest3-wifi`, `cnss` and `wlan` in `kernel.log` |
 | No Steam | `q3s-steam` in `kernel.log` |
 | The picture does not follow the head | `quest3-tracking` in `kernel.log`. Off: `touch /var/lib/quest3/notracking` in SteamOS |
+| The world moves when the head turns | `vr ahead`, see test 16 |
 | No SteamVR | `q3s-vr` in `kernel.log`, and the part after `quest3-status: == vrserver` |
 | It restarts by itself | After 2 hours on purpose, or the cable or the PC was gone for 90 seconds |
 
