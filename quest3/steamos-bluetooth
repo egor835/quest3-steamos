@@ -4,6 +4,7 @@ lines() { cut -c1-200 | sed -u -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/<hidden>
 own=/var/lib/quest3
 folder=/opt/q3s/firmware/qca
 tries=0
+line=/sys/class/tty/ttyHS0/device/power
 radio() { for item in /sys/class/rfkill/*; do [ "$(cat "$item/name" 2>/dev/null)" != bt_power ] || echo "$1" > "$item/soft"; done; }
 [ ! -e $own/nobluetooth ] || { say "switched off by $own/nobluetooth"; exit 0; }
 [ -s $folder/hpbtfw21.tlv ] && [ -s $folder/hpnv21.bin ] || { say "no files, python quest3\\firmware.py copies them"; exit 0; }
@@ -43,6 +44,8 @@ while [ $tries -lt 4 ]; do
   sleep 2
   radio 0
   sleep 1
+  echo on > $line/control
+  say "the line to the chip: $(cat $line/control), $(cat $line/runtime_status)"
   dmesg -W | grep --line-buffered -m 1 -E 'Bluetooth: hci.*(tx timeout|collecting dump|hardware error)' > /run/quest3-bluetooth.hang &
   watch=$!
   /usr/bin/q3sbtattach /dev/ttyHS0 8 > /run/quest3-bluetooth.log 2>&1 &
@@ -62,6 +65,11 @@ while [ $tries -lt 4 ]; do
       systemctl start bluetooth 2>/dev/null
       say "ready after $((second / 4)) s, pair in Steam's settings"
       timeout 5 bluetoothctl show 2>&1 | grep -E 'Name|Powered|Pairable|Discovering' | lines
+      (
+        sleep 6
+        timeout 14 bluetoothctl --timeout 10 scan on > /dev/null 2>&1
+        say "a search of 10 s found $(timeout 5 bluetoothctl devices 2>/dev/null | grep -c '^Device') devices, the line: $(cat $line/runtime_status)"
+      ) &
     fi
     if [ -z "$up" ] && [ $second -eq 120 ]; then
       say "not there after 30 s"
@@ -81,4 +89,5 @@ while [ $tries -lt 4 ]; do
 done
 rm -f $own/bluetooth.try
 radio 1
+echo auto > $line/control
 say "given up after 4 tries, Wi-Fi goes on"
