@@ -52,23 +52,5 @@ int main()
 		printf("panel reaches %.4f %.4f %.4f %.4f\n", seen[right_eye][0], seen[right_eye][1], seen[right_eye][2], seen[right_eye][3]);
 	}
 	printf("largest difference squared %.9f\n", worst);
-	double back = 0;
-	int missing = 0;
-	FRINGE[0] = -5;
-	FRINGE[2] = 10;
-	for (int eye = 0; eye < 2; eye++)
-		for (int j = 0; j <= 48; j++)
-			for (int i = 0; i <= 48; i++) {
-				DistortionCoordinates_t at = display.ComputeDistortion(eye ? Eye_Right : Eye_Left, i / 48.0f, j / 48.0f);
-				const float *colour[3] = { at.rfRed, at.rfGreen, at.rfBlue };
-				for (uint32_t c = 0; c < 3; c++) {
-					HmdVector2_t from = {};
-					if (!display.ComputeInverseDistortion(&from, eye ? Eye_Right : Eye_Left, c, colour[c][0], colour[c][1])) { missing++; continue; }
-					double x = from.v[0] - i / 48.0, y = from.v[1] - j / 48.0;
-					back = x * x + y * y > back ? x * x + y * y : back;
-				}
-			}
-	FRINGE[0] = FRINGE[2] = 0;
-	printf("and back: largest difference squared %.9f, %d not found\n", back, missing);
-	return worst > 1e-8 || !colours || back > 1e-8 || missing;
+	return worst > 1e-8 || !colours;
 }

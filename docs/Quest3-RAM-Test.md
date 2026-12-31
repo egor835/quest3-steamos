@@ -348,7 +348,7 @@ The microphones are on only while a program listens, `vr mic off` keeps them off
 
 **Result, 14:01.** All of it works at the first try. Tracking did not freeze while Gorilla Tag loaded. The socket switches with the plug in both directions, the microphones work in Steam's test and in Gorilla Tag's voice chat: 249 s in one piece with three channels and 24 bit, no piece lost. The headphones were a little quiet, they get two fifths of full scale now instead of one.
 
-**Screenshots and recordings** are upside down, too bright, and show what is further down than the eyes look. The headset's own picture is right. SteamVR makes them separately. Not solved yet, `quest3/probes/view.sh` looks at which of its programs do it.
+**Screenshots and recordings** are upside down, too bright, and show what is further down than the eyes look. The headset's own picture is right. One screenshot was measured. It is turned by 180 degrees and the 21 by which the Quest 3's screens are mounted, so it shows the picture as it goes to the screens, not as the eye sees it. The colour `#0E141B` of Steam's menu came out as 66, 78, 90, which is that colour with the brightness curve applied once too often (66, 79, 92). SteamVR's own picture for screenshots ("Headset View") should be drawn from the straight picture of each eye, so either another program takes the picture or SteamVR draws it differently here. Open. `quest3/probes/read.py` reads single functions of SteamVR's compositor on GitHub.
 
 ## Test 27: the USB port after a replug
 
