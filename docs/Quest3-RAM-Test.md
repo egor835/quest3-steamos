@@ -223,6 +223,29 @@ The game's own log was not in `kernel.log`: the script compared its age with a f
 | The driver tells SteamVR about a room as soon as it starts: floor at 0, walls 10 m away, seated origin at the eye height of `vr height` (1.60 m). The base did this only for the setting "Play area", with the seated origin 1.6 m below the floor. SteamVR's room files of other headsets show the sign: with the origin on the floor, their seated value is negative | `measured head, seated`: the height is 1.6 m less than `standing`. `play area 0 m around` |
 | `Player.log` is picked by its age in minutes | `Player.log` |
 
+**Result, 12:01.** Beat Saber is the right way up, music and hit sounds match the picture, and both eyes come back after sleep. `measured head, seated` is there and 1.48 m below `standing`. So the missing seated place was the reason. The loading picture was in both eyes for a second, then only in one.
+
+**Stripes again, flickering.** They came after a change of the game's graphics settings, at 342 s, and the mistake is in the layer of test 36. The game deleted its pictures and made new ones. A new depth picture got the number of a deleted colour picture. The layer still had the old one's size, compared it with the new one's memory and took the difference for a wrong layout. It changed the layout, noticed a real difference on the next picture and changed it back. So one picture in the game's round of pictures was stored the wrong way, which flickers.
+
+**Speed in Beat Saber**
+
+| Measured | Value |
+| --- | --- |
+| Time between two pictures of the game | 22 ms, 45 a second. After the settings were lowered 15 to 19 ms |
+| Graphics chip per picture | 15.3 ms, then 10.2 to 12.9. SteamVR itself needs 2.5 ms, so about 8.5 are left for 90 a second |
+| Its speed | 545 of 690 MHz, busy 48 to 58 % |
+| Main thread | 34 to 52 % of a core, 8 to 12 ms per picture, on cores at 1784 to 2076 of 2361 MHz |
+
+Unlike Gorilla Tag, this game is limited by the graphics chip, and neither chip ran at its full speed.
+
+## Test 39: full speed for games that need it
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| The layer forgets a picture's size when its number is given to a new one, and ignores differences of more than a quarter (`share_check.c` repeats the mistake) | No `layout from the next one on` after a change of settings, no `GPU PAGE FAULT` |
+| A game that keeps the graphics chip busy for 45 % and more over 30 s gets 690 MHz, Meta's highest level, until it ends or the chip reaches 80 degrees | `graphics: slowest allowed level 0` |
+| In a game the processor does not go below 90 % of its speed, as long as it is below 88 degrees. `touch /var/lib/quest3/slowcores` turns this off | `average speed` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

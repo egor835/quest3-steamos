@@ -4,10 +4,20 @@ supply=/sys/class/power_supply
 value() { cat "$supply/$1" 2>/dev/null; }
 speed() { cat /sys/class/udc/*/current_speed 2>/dev/null | head -n 1; }
 cpufreq=/sys/devices/system/cpu/cpufreq
+heat() {
+  local zone
+  for zone in /sys/class/thermal/thermal_zone*; do case "$(cat "$zone/type")" in $1) cat "$zone/temp" ;; esac; done 2>/dev/null | sort -n | awk '{ most = $1 } END { print most + 0 }'
+}
+warm=0
 speeds() {
-  local policy want=schedutil share=0 floor said=
+  local policy want=schedutil share=0 floor said= warmth
   [ ! -e /var/lib/quest3/fullspeed ] || want=performance
   [ "$(cat /tmp/q3svr/state 2>/dev/null)" != running ] || share=40
+  if [ $share = 40 ] && [ -s /run/q3sgame ] && [ ! -e /var/lib/quest3/slowcores ]; then
+    warmth=$(heat 'cpu-*')
+    if [ $warmth -ge 88000 ]; then warm=1; elif [ $warmth -lt 80000 ]; then warm=0; fi
+    [ $warm = 1 ] || share=90
+  fi
   for policy in $cpufreq/policy*; do
     [ -e "$policy/scaling_governor" ] || continue
     if [ "$(cat $policy/scaling_governor)" != $want ]; then
@@ -25,16 +35,24 @@ kgsl=/sys/class/kgsl/kgsl-3d0
 lowest=
 floor=
 hot=0
+game=
+busy=0
 graphics() {
-  local want heat
+  local want heat now least=545000000
   [ -w $kgsl/min_pwrlevel ] || return
   [ -n "$lowest" ] || lowest=$(cat $kgsl/min_pwrlevel)
-  heat=$(for zone in /sys/class/thermal/thermal_zone*; do case "$(cat "$zone/type")" in gpuss-*) cat "$zone/temp" ;; esac; done 2>/dev/null | sort -n | tail -n 1)
-  heat=${heat:-0}
+  heat=$(heat 'gpuss-*')
   if [ $heat -ge 90000 ]; then hot=1; elif [ $heat -lt 82000 ]; then hot=0; fi
   want=$lowest
-  if [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] && [ -s /run/q3sgame ] && [ $hot = 0 ] && [ ! -e /var/lib/quest3/slowgraphics ]; then
-    want=$(tr ' ' '\n' < $kgsl/gpu_available_frequencies | awk -v lowest="$lowest" '$1 >= 545000000 { level = NR - 1 } END { print level == "" ? lowest : level }')
+  now=$(cat /run/q3sgame 2>/dev/null)
+  [ "$now" = "$game" ] || { game=$now; busy=0; }
+  if [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] && [ -n "$now" ] && [ $hot = 0 ] && [ ! -e /var/lib/quest3/slowgraphics ]; then
+    if [ $busy -lt 3 ]; then
+      now=$(tr -cd 0-9 < $kgsl/gpu_busy_percentage)
+      if [ "${now:-0}" -ge 45 ]; then busy=$((busy + 1)); else busy=0; fi
+    fi
+    [ $busy -lt 3 ] || [ $heat -ge 80000 ] || least=690000000
+    want=$(tr ' ' '\n' < $kgsl/gpu_available_frequencies | awk -v lowest="$lowest" -v least=$least '$1 >= least { level = NR - 1 } END { print level == "" ? lowest : level }')
   fi
   [ "$want" != "$floor" ] || return
   floor=$want

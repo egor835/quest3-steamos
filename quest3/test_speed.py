@@ -26,7 +26,7 @@ class SpeedTest(unittest.TestCase):
     def run_part(self, script, begin, end, calls):
         text = (HERE / script).read_text()
         part = text[text.index(begin):text.index(end)]
-        for old, new in (("/sys/devices/system/cpu/cpufreq", f"{self.folder}/cpufreq"), ("/var/lib/quest3/", f"{self.folder}/"), ("/tmp/q3svr/state", f"{self.folder}/state")):
+        for old, new in (("/sys/devices/system/cpu/cpufreq", f"{self.folder}/cpufreq"), ("/var/lib/quest3/", f"{self.folder}/"), ("/tmp/q3svr/state", f"{self.folder}/state"), ("/run/q3sgame", f"{self.folder}/game"), ("/sys/class/thermal", f"{self.folder}/thermal")):
             part = part.replace(old, new)
         done = subprocess.run(["bash", "-c", 'say() { echo "$*"; }\n' + part + calls], capture_output=True, text=True)
         self.assertEqual(done.stderr, "")
@@ -40,28 +40,37 @@ class SpeedTest(unittest.TestCase):
         (self.folder / "state").write_text("running\n")
         self.assertEqual(speeds("speeds"), "")
         self.assertEqual([self.value("policy0/scaling_min_freq"), self.value("policy2/scaling_min_freq")], ["800000", "1200000"])
+        zone = self.folder / "thermal/thermal_zone0"
+        zone.mkdir(parents=True)
+        (zone / "type").write_text("cpu-1-0-0\n")
+        (self.folder / "game").write_text("620980")
+        for heat, wanted in ((70000, "2700000"), (89000, "1200000")):
+            (zone / "temp").write_text(f"{heat}\n")
+            speeds("speeds")
+            self.assertEqual(self.value("policy2/scaling_min_freq"), wanted)
         (self.folder / "fullspeed").touch()
         speeds("speeds")
         self.assertEqual(self.value("policy0/scaling_governor"), "performance")
 
-    def graphics(self, heat, playing=True):
+    def graphics(self, heat, playing=True, busy=30, rounds=2):
         kgsl, zone = self.folder / "kgsl", self.folder / "thermal/thermal_zone0"
         for folder in (kgsl, zone):
             folder.mkdir(parents=True, exist_ok=True)
         if not (kgsl / "min_pwrlevel").exists():
             (kgsl / "min_pwrlevel").write_text("9\n")
         (kgsl / "gpu_available_frequencies").write_text("690000000 640000000 599000000 545000000 492000000 456000000 421000000 350000000 317000000 285000000 \n")
+        (kgsl / "gpu_busy_percentage").write_text(f"{busy} %\n")
         (zone / "type").write_text("gpuss-0\n")
         (zone / "temp").write_text(f"{heat}\n")
         (self.folder / "state").write_text("running\n")
         (self.folder / "game").write_text("1533390" if playing else "")
         text = (HERE / "steamos-power").read_text()
-        part = text[text.index("kgsl="):text.index("declare -A floors")]
+        part = text[text.index("heat() {"):text.index("speeds() {")] + text[text.index("kgsl="):text.index("memory() {")]
         for old, new in (("/sys/class/kgsl/kgsl-3d0", kgsl), ("/sys/class/thermal", self.folder / "thermal"), ("/tmp/q3svr/state", self.folder / "state"), ("/run/q3sgame", self.folder / "game"), ("/var/lib/quest3/", f"{self.folder}/")):
             part = part.replace(old, str(new))
-        done = subprocess.run(["bash", "-c", 'say() { echo "$*"; }\n' + part + "lowest=9\ngraphics; graphics"], capture_output=True, text=True)
+        done = subprocess.run(["bash", "-c", 'say() { echo "$*"; }\n' + part + "lowest=9\n" + "graphics\n" * rounds], capture_output=True, text=True)
         self.assertEqual(done.stderr, "")
-        self.assertEqual(done.stdout.count("\n"), 1)
+        self.assertEqual(done.stdout.count("\n"), 2 if busy >= 45 and rounds > 2 and heat < 80000 else 1)
         return (kgsl / "min_pwrlevel").read_text().strip()
 
     def test_graphics(self):
@@ -69,6 +78,10 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(self.graphics(91000), "9")
         self.assertEqual(self.graphics(70000), "3")
         self.assertEqual(self.graphics(70000, False), "9")
+        self.assertEqual(self.graphics(70000, busy=55, rounds=2), "3")
+        self.assertEqual(self.graphics(70000, busy=55, rounds=4), "0")
+        self.assertEqual(self.graphics(70000, busy=38, rounds=9), "3")
+        self.assertEqual(self.graphics(81000, busy=55, rounds=9), "3")
         (self.folder / "slowgraphics").touch()
         self.assertEqual(self.graphics(70000), "9")
 

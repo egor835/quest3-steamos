@@ -1864,6 +1864,7 @@ static void share_made(struct dev *d, VkImage im, int kind, int plain)
 	VkMemoryRequirements mr = { 0, 0, 0 }; d->GetImageMemoryRequirements(d->dev, im, &mr);
 	unsigned k = g_sh_i++ & 31; g_sh[k].im = im; g_sh[k].need = mr.size; g_sh[k].kind = kind; g_sh[k].plain = plain;
 }
+static void share_forget(VkImage im) { if (g_sh_i) for (int k = 0; k < 32; k++) if (g_sh[k].im == im) g_sh[k].im = 0; }
 static void share_check(const VkMemoryAllocateInfo *ai)
 {
 	int imp = 0; VkImage im = 0;
@@ -1875,7 +1876,8 @@ static void share_check(const VkMemoryAllocateInfo *ai)
 	for (unsigned i = 1; i <= 32; i++) {
 		unsigned k = (g_sh_i - i) & 31;
 		if (g_sh[k].im != im) continue;
-		if (g_sh[k].need == ai->allocationSize || g_sh_plain[g_sh[k].kind] != g_sh[k].plain) return;
+		uint64_t need = g_sh[k].need, off = need > ai->allocationSize ? need - ai->allocationSize : ai->allocationSize - need;
+		if (!off || off > need / 4 || g_sh_plain[g_sh[k].kind] != g_sh[k].plain) return;
 		char p[64], c = g_sh[k].plain ? '0' : '1'; g_sh_plain[g_sh[k].kind] = c - '0';
 		share_file(p, sizeof p, g_sh[k].kind);
 		int f = open(p, 01 | 0100 | 01000, 0644); if (f >= 0) { (void)!write(f, &c, 1); close(f); }
@@ -1945,6 +1947,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_CreateImage(VkDevice dv, const VkImageCr
 			r = d->CreateImage(dv, &c, a, im);
 		}
 	} else r = d->CreateImage(dv, &c, a, im);
+	if (r == VK_SUCCESS) { share_forget(*im); if (g_xt_i) for (int k = 0; k < 64; k++) if (g_xt[k].im == *im) g_xt[k].im = 0; }
 	if (kind >= 0 && r == VK_SUCCESS) share_made(d, *im, kind, plain);
 	if (xt_on() && ci->extent.width >= 256) {
 		uint32_t ht = 0; int ext = 0, mod = 0, fl = 0;
