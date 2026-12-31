@@ -8,7 +8,7 @@ SCALE = np.array((30000,) * 4 + (1000,) * 3 + (5000,) * 6, float)
 
 
 def samples(text):
-    raw = b"".join(base64.b64decode(part) for part in re.findall(r"quest3-motion: = ([A-Za-z0-9+/=]+)", text))
+    raw = b"".join(bytes.fromhex(part) if kind == "x" else base64.b64decode(part) for kind, part in re.findall(r"quest3-motion: ([x=]) ([A-Za-z0-9+/=]+)", text))
     table = np.frombuffer(raw, np.dtype([("time", "<u2"), ("rest", "<i2", 13)]))
     clock = np.unwrap(table["time"].astype(float), period=65536) / 1000
     values = table["rest"] / SCALE

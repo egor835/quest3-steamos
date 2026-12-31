@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import pathlib
+import re
 import struct
 import sys
 import unittest
@@ -48,6 +49,16 @@ class MotionTest(unittest.TestCase):
         self.assertGreater(result["samples"], 1400)
         np.testing.assert_allclose(result["gain"][:2], 1, atol=0.01)
         np.testing.assert_allclose(result["lever"], point, atol=0.002)
+
+    def test_the_recording_never_looks_like_a_firmware_message(self):
+        guard = (HERE.parent / "quest3s" / "island-inner.sh").read_text(encoding="utf-8")
+        words = [re.compile(re.search(rf"^{name}='(.*)'$", guard, re.M)[1], re.I) for name in ("FWPAT", "KPAT")]
+        self.assertTrue(words[1].search("= wE0pdFUErg5MAsj/") and words[1].search("syncboss_swd"))
+        source = (HERE / "steamos-motion").read_text(encoding="utf-8")
+        self.assertIn('say("x " + b"".join(rows).hex())', source)
+        self.assertNotIn("b64", source)
+        text = "[  149.751753] quest3-motion: x " + np.random.default_rng(3).bytes(2000000).hex()
+        self.assertFalse([word for word in words if word.search(text)])
 
     def test_waits_for_a_turn(self):
         now, lines = [0.0], []

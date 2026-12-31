@@ -54,7 +54,7 @@ if [ ! -e $NR/var/lib/q3s/steady.quest3 ]; then
   rm -f $NR/var/lib/q3s/{bright,steady,nosteady}
   : > $NR/var/lib/q3s/steady.quest3
 fi
-echo 26 > $NR/var/lib/q3s/photonms
+echo 25 > $NR/var/lib/q3s/photonms
 rm -f $NR/var/lib/q3s/ahead
 
 rm -rf $NR/opt/quest3/modules

@@ -22,7 +22,7 @@ case "${1:-start}" in
     ;;
   ahead)
     now=$(cat /var/lib/q3s/aheadms 2>/dev/null || cat /var/lib/q3s/photonms)
-    [[ ${2:-} =~ ^([0-9]|[1-8][0-9]|90)$ ]] || { echo "SteamVR draws $now ms ahead. 'vr ahead 26' is the calculated value, a change works at once."; exit 1; }
+    [[ ${2:-} =~ ^([0-9]|[1-8][0-9]|90)$ ]] || { echo "SteamVR draws $now ms ahead. 'vr ahead 25' is the measured value, a change works at once."; exit 1; }
     echo "$2" | sudo tee /var/lib/q3s/aheadms > /dev/null && echo "$2 ms ahead, was $now ms."
     ;;
   red | blue)
@@ -87,7 +87,7 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
     ;;
   *)
-    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 72, vr bright 50, vr steady off, vr sound loud, vr controller frame"
+    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 25, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 72, vr bright 50, vr steady off, vr sound loud, vr controller frame"
     exit 1
     ;;
 esac

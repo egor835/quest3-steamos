@@ -325,6 +325,10 @@ At the end Gorilla Tag alone had 3.2 GB, 2.9 of them packed, besides its graphic
 | The flash's real time comes from a line between screen and chip (`BACKLIGHT`, `VSYNC`), so the 26 ms can be checked for the first time | `BACKLIGHT=`, `VSYNC=` |
 | For which moment a game drew its picture: SteamVR's clock starts elsewhere, test 41 could not compare | `drawn for N ms after the start of the frame` |
 
+**Result, first start.** Tracking stopped 42 s after SteamVR had started. It was a false alarm: `island-inner.sh` ends Meta's programs at the first sign of a firmware update in the kernel's messages, and the 30 seconds of head motion that `steamos-motion` writes there were in base64, which happened to contain `pdFU`. The only one in 48 starts, 1593 such lines and with a new start random again. The guard is unchanged, the recording is written with the digits 0-9 and a-f now, which spell none of its words (`quest3/test_motion.py`).
+
+The brightness is free (`brightness changes were blocked`), and the light could be measured for the first time: at 72 Hz the flash starts 11.0 ms after the refresh and lasts 0.57 ms, at 90 Hz 12.8 ms. With one refresh that makes 25 ms instead of the calculated 26, `photonms` is 25 now.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

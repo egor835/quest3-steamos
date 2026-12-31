@@ -127,7 +127,7 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"})
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
-        self.assertEqual([(root / "var/lib/q3s" / name).read_text() for name in ("photonms", "predict", "meta_eye_offset")], ["26\n", "100\n", "0 0 0\n"])
+        self.assertEqual([(root / "var/lib/q3s" / name).read_text() for name in ("photonms", "predict", "meta_eye_offset")], ["25\n", "100\n", "0 0 0\n"])
         self.assertFalse((root / "var/lib/q3s/ahead").exists())
         self.assertEqual((root / "etc/bluetooth/main.conf").read_text(), "[General]\nAlwaysPairable = true\n#Name = x\n")
         self.assertIn("seat-monitoring = disabled", (root / "etc/wireplumber/wireplumber.conf.d/50-quest3-bluetooth.conf").read_text())

@@ -1,5 +1,4 @@
 #!/usr/bin/python3
-import base64
 import mmap
 import os
 import struct
@@ -46,8 +45,8 @@ def record(view, say, wait=600, clock=time.monotonic, sleep=time.sleep):
         if pose and pose[0] != last:
             last = pose[0]
             rows.append(pack(first, *pose))
-            if len(rows) == 24:
-                say("= " + base64.b64encode(b"".join(rows)).decode())
+            if len(rows) == 16:
+                say("x " + b"".join(rows).hex())
                 rows = []
         sleep(STEP)
     say("done")
