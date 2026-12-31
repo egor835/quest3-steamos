@@ -39,6 +39,24 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 23: recentering and the floor
+
+Until now the tracking's start decided where straight ahead is, and put the eyes at 1.6 m whatever the headset lay on.
+
+| What | How |
+| --- | --- |
+| Recenter | Happens once when the headset is put on. Again: hold the menu or Meta button for 1.2 s, or `vr center` |
+| Floor | Ctrl+Alt+F in VR or `vr floor`: both controllers buzz, lay one on the floor and squeeze its side button for a second, two short buzzes say that it is set |
+| Height | The next 70 s after that measure how high the eyes are, `/var/lib/q3s/eyeheight` keeps it for later starts. By hand: `vr height 165` |
+
+`q2metapose` does both: `/run/q2metarecenter` is the base's way for the Quest 3S (`quest3s/wear.py`), `/run/q2metafloor` is new and puts the lower controller 3 cm above the floor. The 3 cm are an estimate of how high a lying controller's tracked point is, not measured yet. Recentering keeps a measured floor.
+
+`bt` keeps searching while it pairs, shows a name once and prefers the entry with a device class: headphones announce themselves twice, and the Low Energy entry of test 22 had already vanished when it was chosen.
+
+## Test 22: headphones
+
+The headphones connected and played after they were paired on SteamVR's Bluetooth page, which lists devices. `bt` had failed before that with "not available" and left them half paired. The chip did not hang once in 7 minutes. Log: `sound goes to Bluetooth` 385 s after the start.
+
 ## Test 21: the Bluetooth chip stays awake
 
 **Result.** The chip answered all the time (200 s), and the search at the start found 27 devices. `bt` said "Nothing found" twice: its own mistake, it asked `bluetoothctl devices` with an empty word, which that refuses. Repaired, and `quest3/test_bluetooth.py` now runs `bt` against a stand-in that refuses the same. Pairing has not been tried yet.

@@ -38,7 +38,8 @@ The Quest 3 starts everything from memory: the bootloader loads one image into R
 | Touch controllers | Work |
 | Sound | Works through the speakers, quiet on purpose |
 | Charging | Works with the 500 mA a PC gives, SteamVR takes more than that |
-| Bluetooth | The adapter works, pairing is not tested yet |
+| Bluetooth | Works, headphones tested |
+| Recentering, floor height | Built, not tested yet |
 | Headphone socket, microphones, passthrough | Not yet |
 | Installing on the headset | Not possible, on purpose |
 

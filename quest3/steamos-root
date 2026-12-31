@@ -1,6 +1,6 @@
 cp /etc/quest3 $NR/etc/quest3
 echo quest3 > $NR/etc/hostname
-for name in hardware wear adb flatpak leptonlog; do rm -f $W/multi-user.target.wants/q3s-$name.service; done
+for name in hardware adb flatpak leptonlog; do rm -f $W/multi-user.target.wants/q3s-$name.service; done
 ln -sf /dev/null $W/etc.mount
 : > $NR/etc/q3s-nosteam
 echo 1 > $NR/var/lib/q3s/novr
@@ -49,6 +49,7 @@ for name in bluetooth power; do
   ln -sf ../quest3-$name.service $W/multi-user.target.wants/
 done
 cp /etc/quest3-bt $NR/usr/bin/bt
+cp /etc/quest3-floor $NR/opt/quest3/floor
 for folder in $NR/etc $NR/var/lib/overlays/etc/upper; do
   [ -f $folder/bluetooth/main.conf ] || continue
   grep -q '^AlwaysPairable = true' $folder/bluetooth/main.conf || sed -i -e '/^#* *AlwaysPairable *=/d' -e 's/^\[General\]$/[General]\nAlwaysPairable = true/' $folder/bluetooth/main.conf

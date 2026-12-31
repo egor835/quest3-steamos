@@ -1,0 +1,120 @@
+#!/usr/bin/python3
+import os
+import struct
+import sys
+import time
+
+POSE, KEYS, BUZZ = "/dev/shm/q2pose", "/dev/shm/q2ctl", "/dev/shm/q2haptic"
+ASK, HEIGHT = "/run/q2metafloor", "/var/lib/q3s/eyeheight"
+STILL, HOLD, BELOW, WAIT = 0.012, 0.8, 0.5, 90
+
+
+def shared(name, size):
+    with open(name, "rb") as file:
+        for _ in range(2000):
+            data = os.pread(file.fileno(), size, 0)
+            if not data[0] & 1 and os.pread(file.fileno(), 4, 0) == data[:4]:
+                return data
+    return None
+
+
+def head():
+    data = shared(POSE, 512)
+    if not data or data[96:100] != b"META":
+        return None, {}
+    hands = {hand: struct.unpack_from("<3d", data, 256 + 128 * hand + 8 + 40) for hand in (0, 1) if data[256 + 128 * hand:260 + 128 * hand] == b"MCTL"}
+    return struct.unpack_from("<3d", data, 72), hands
+
+
+def squeezed():
+    data = shared(KEYS, 264)
+    return {hand for hand in (0, 1) if data and struct.unpack_from("<d", data, 8 + 128 * hand + 72)[0] > 0.6}
+
+
+def buzz(seconds, times=1):
+    for turn in range(times):
+        if turn:
+            time.sleep(seconds + 0.15)
+        try:
+            pipe = os.open(BUZZ, os.O_RDWR | os.O_NONBLOCK)
+        except OSError:
+            return
+        try:
+            for hand in (0, 1):
+                os.write(pipe, struct.pack("<ifq", hand, 0.7, time.monotonic_ns() + int(seconds * 1e9)))
+        except OSError:
+            pass
+        finally:
+            os.close(pipe)
+
+
+def lying(look=head, press=squeezed, clock=time.monotonic, sleep=time.sleep):
+    end, since = clock() + WAIT, {}
+    while clock() < end:
+        eyes, hands = look()
+        held = press()
+        for hand in (0, 1):
+            place = hands.get(hand)
+            if not eyes or not place or hand not in held or eyes[1] - place[1] < BELOW:
+                since.pop(hand, None)
+                continue
+            begin, first = since.setdefault(hand, (clock(), place))
+            if max(abs(a - b) for a, b in zip(first, place)) > STILL:
+                since[hand] = clock(), place
+            elif clock() - begin >= HOLD:
+                return hand
+        sleep(0.05)
+    return None
+
+
+def standing(heights):
+    good = sorted(value for value in heights if 0.8 < value < 2.2)
+    return good[int(len(good) * 0.8)] if len(good) >= 20 else None
+
+
+def main():
+    def say(text):
+        print(text, flush=True)
+        try:
+            with open("/dev/kmsg", "w") as log:
+                log.write(f"quest3-floor: {text}\n")
+        except OSError:
+            pass
+    if not os.path.exists(POSE) or head()[0] is None:
+        say("Head tracking is not running. Start SteamVR first.")
+        return 1
+    say(f"Lay a controller on the floor and squeeze its side button for a second. You have {WAIT} seconds.")
+    buzz(0.3)
+    hand = lying()
+    if hand is None:
+        say("No controller was squeezed on the floor, nothing is changed.")
+        return 1
+    open(ASK, "w").close()
+    for _ in range(40):
+        time.sleep(0.05)
+        if not os.path.exists(ASK):
+            break
+    else:
+        os.unlink(ASK)
+        say("The tracker did not take it.")
+        return 1
+    buzz(0.15, 2)
+    say(f"The floor is set with the {'right' if hand else 'left'} controller. Stand or sit the way you play for a minute, your eyes' height is kept for the next time.")
+    heights = []
+    for _ in range(70):
+        time.sleep(1)
+        eyes, _ = head()
+        if eyes is None:
+            break
+        heights.append(eyes[1])
+    found = standing(heights[8:])
+    if found:
+        with open(HEIGHT + ".new", "w") as file:
+            file.write(f"{found * 1000:.0f}\n")
+        os.replace(HEIGHT + ".new", HEIGHT)
+        say(f"Your eyes are {found:.2f} m above the floor.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

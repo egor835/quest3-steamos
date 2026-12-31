@@ -448,6 +448,14 @@ hands:
 #ifdef Q3S
 // Quest 3S: recentering. Straight ahead, below the head and its height are those of the first pose, when the headset may still lie on a
 // desk. When /run/q2metarecenter appears (quest3s/wear.py) they become those of now: the head at 0, 1.6 m, 0, looking along -z.
+static double eye_height(void)
+{
+	int fd = openat("/var/lib/q2/eyeheight", 0, 0); if (fd < 0) return 1.6;
+	char b[16]; long n = rd(fd, b, sizeof b - 1); cls(fd); if (n <= 0) return 1.6;
+	b[n] = 0; const char *s = b; double v = pnum(&s) * 1e-3;
+	return v >= 0.7 && v <= 2.2 ? v : 1.6;
+}
+static int floorset;
 static double yc = 1, ys, yt[3];   // turn about up (cosine and sine of half the angle), then shift
 static void yturn(double v[3]) { double c = yc * yc - ys * ys, s = 2 * yc * ys, x = v[0]; v[0] = c * x + s * v[2]; v[2] = c * v[2] - s * x; }
 static void yturnq(double q[4]) { double w = q[0], x = q[1], y = q[2], z = q[3]; q[0] = yc * w - ys * y; q[1] = yc * x + ys * z; q[2] = yc * y + ys * w; q[3] = yc * z - ys * x; }
@@ -456,7 +464,7 @@ static void recenter(const double q[4], const double head[3])
 	double n = __builtin_sqrt(q[0] * q[0] + q[2] * q[2]), p[3] = { head[0], head[1], head[2] };
 	if (n < 0.1) return;   // upside down: there is no straight ahead
 	yc = q[0] / n; ys = -q[2] / n; yturn(p);
-	yt[0] = -p[0]; yt[1] = 1.6 - p[1]; yt[2] = -p[2];
+	yt[0] = -p[0]; if (!floorset) yt[1] = eye_height() - p[1]; yt[2] = -p[2];
 }
 #endif
 __attribute__((used)) int q2main(int argc, char **argv)
@@ -596,7 +604,11 @@ __attribute__((used)) int q2main(int argc, char **argv)
 #ifdef Q3S
 			{
 				double q[4] = { nw, nx, ny, nz }, p[3] = { px + off[0], py + off[1], pz + off[2] }, v[3] = { vx, vy, vz }, a[3] = { aax, aay, aaz }, l[3] = { lax, lay, laz };
-				if (frames % 16 == 0 && sc(35, -100, (long)"/run/q2metarecenter", 0, 0, 0, 0) == 0) { recenter(q, p); L("recentered\n"); flushlog(1); }
+				if (frames % 16 == 0 && sc(35, -100, (long)"/run/q2metarecenter", 0, 0, 0, 0) == 0) { recenter(q, p); L("recentered, eyes at "); Ln(p[1] + yt[1], 2); L(" m\n"); flushlog(1); }
+				if (frames % 16 == 0 && (CO[0].ok || CO[1].ok) && sc(35, -100, (long)"/run/q2metafloor", 0, 0, 0, 0) == 0) {
+					int h = !CO[0].ok || (CO[1].ok && CO[1].p[1] < CO[0].p[1]);
+					yt[1] = 0.03 - CO[h].p[1]; floorset = 1; L("floor from the "); L(h ? "right" : "left"); L(" controller, eyes at "); Ln(p[1] + yt[1], 2); L(" m\n"); flushlog(1);
+				}
 				yturnq(q); yturn(p); yturn(v); yturn(a); yturn(l);
 				nw = q[0]; nx = q[1]; ny = q[2]; nz = q[3]; vx = v[0]; vz = v[2]; aax = a[0]; aaz = a[2]; lax = l[0]; laz = l[2];
 				px = p[0] + yt[0] - off[0]; py = p[1] + yt[1] - off[1]; pz = p[2] + yt[2] - off[2];

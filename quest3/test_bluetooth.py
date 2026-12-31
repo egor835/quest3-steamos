@@ -29,39 +29,55 @@ class BluetoothTest(unittest.TestCase):
             self.assertFalse(re.search(r"fw_update|force_update|/dev/(sd|block)|flash", text), name)
         self.assertEqual(set(re.findall(r"> \$supply/(\S+)", (HERE / "steamos-power").read_text())), {"usb/input_current_limit"})
 
-
     def test_bt(self):
         fake = """#!/bin/bash
-echo "$*" >> "$HOME/said"
 [ "$1" = --timeout ] && shift 2
+[ "$1" = --agent ] && shift 2
+echo "$*" >> "$HOME/said"
 case "$1" in
   show) echo "Controller 00:11:22:33:44:55 quest3" ;;
+  scan) echo $$ > "$HOME/scan"; exec sleep 60 ;;
   devices)
     [ $# -eq 1 ] || [ "$2" = Paired ] || { echo "Invalid argument $2"; exit 1; }
     [ "$2" = Paired ] && { [ ! -e "$HOME/paired" ] || echo "Device AA:BB:CC:DD:EE:02 My Pad"; exit; }
-    printf 'Device AA:BB:CC:DD:EE:01 AA-BB-CC-DD-EE-01\\nDevice AA:BB:CC:DD:EE:02 My Pad\\nDevice AA:BB:CC:DD:EE:03 Head Phones 2\\n' ;;
-  info) [ -e "$HOME/paired" ] && [ "$2" = AA:BB:CC:DD:EE:02 ] && printf '\\tPaired: yes\\n\\tConnected: yes\\n' ;;
-  "") while read -r line; do echo "> $line" >> "$HOME/said"; [ "$line" != "pair AA:BB:CC:DD:EE:02" ] || touch "$HOME/paired"; [ "$line" != quit ] || exit 0; done ;;
+    printf 'Device AA:BB:CC:DD:EE:01 AA-BB-CC-DD-EE-01\\nDevice 7B:BB:CC:DD:EE:09 My Pad\\nDevice AA:BB:CC:DD:EE:02 My Pad\\nDevice AA:BB:CC:DD:EE:03 Head Phones 2\\n' ;;
+  info)
+    case "$2" in 7B*) echo "Device $2 (random)" ;; *) echo "Device $2 (public)"; printf '\\tClass: 0x00240404\\n' ;; esac
+    [ "$2" = AA:BB:CC:DD:EE:02 ] || exit 0
+    [ ! -e "$HOME/paired" ] || printf '\\tPaired: yes\\n'
+    [ ! -e "$HOME/connected" ] || printf '\\tConnected: yes\\n' ;;
+  pair) kill -0 "$(cat "$HOME/scan")" 2>/dev/null && [ "$2" = AA:BB:CC:DD:EE:02 ] && touch "$HOME/paired" || { echo "Device $2 not available"; exit 1; } ;;
+  connect) [ -e "$HOME/paired" ] && [ ! -e "$HOME/stale" ] && touch "$HOME/connected" || { echo "Failed to connect"; exit 1; } ;;
+  remove) rm -f "$HOME/paired" "$HOME/connected" "$HOME/stale" ;;
 esac
 """
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
             (folder / "bluetoothctl").write_text(fake)
             (folder / "bluetoothctl").chmod(0o755)
-            script = (HERE / "steamos-bt").read_text().replace("/run/", f"{folder}/").replace("/dev/kmsg", f"{folder}/log")
+            script = (HERE / "steamos-bt").read_text().replace("/run/", f"{folder}/").replace("/dev/kmsg", f"{folder}/log").replace("sleep 15", "sleep 1")
 
             def bt(typed, *words):
                 return subprocess.run(["bash", "-c", script, "bt", *words], input=typed, capture_output=True, text=True, env={"HOME": str(folder), "PATH": f"{folder}:/usr/bin:/bin"}, timeout=60).stdout
-            said = bt("r\n1\n")
-            self.assertEqual(said.count("  1  My Pad\n  2  Head Phones 2\n"), 2, said)
+            said = bt("r\n2\n")
+            self.assertEqual(said.count("  1  Head Phones 2\n  2  My Pad\n"), 2, said)
+            self.assertNotIn("  3  ", said)
             self.assertIn("(1 more do not say their name", said)
             self.assertIn("My Pad is connected.", said)
-            words = (folder / "said").read_text()
-            self.assertLess(words.index("> pair AA:BB:CC:DD:EE:02"), words.index("> trust AA:BB:CC:DD:EE:02"))
-            self.assertNotIn("EE:03", words.replace("info AA:BB:CC:DD:EE:03", ""))
+            words = (folder / "said").read_text().splitlines()
+            self.assertEqual([word for word in words if word.split()[0] in ("pair", "trust", "connect", "remove")],
+                             [f"{word} AA:BB:CC:DD:EE:02" for word in ("pair", "trust", "connect")])
+            self.assertFalse(pathlib.Path(f"/proc/{(folder / 'scan').read_text().strip()}").exists())
             self.assertEqual(bt("", "list"), "  My Pad (connected)\n")
+
+            (folder / "connected").unlink()
+            (folder / "stale").touch()
+            self.assertNotIn("is connected", bt("2\n\n"))
+            self.assertTrue((folder / "paired").exists())
+            self.assertIn("My Pad is connected.", bt("2\ny\n"))
             self.assertIn("My Pad is removed.", bt("1\n", "forget"))
             self.assertNotIn("Pairing", bt("\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

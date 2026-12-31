@@ -22,6 +22,10 @@ case "${1:-pair}" in
 esac
 
 bluetoothctl power on > /dev/null 2>&1
+search=
+rest() { [ -z "$search" ] || { kill $search 2>/dev/null; wait $search 2>/dev/null; search=; }; }
+look() { [ -n "$search" ] && kill -0 $search 2>/dev/null || { bluetoothctl --timeout 180 scan on > /dev/null 2>&1 & search=$!; }; }
+trap rest EXIT
 nameless='^[0-9A-F:]{17} ([0-9A-F]{2}-){5}[0-9A-F]{2}$'
 while :; do
   if [ "${1:-pair}" = forget ]; then
@@ -29,9 +33,15 @@ while :; do
     [ -n "$list" ] || { echo "Nothing is paired."; exit 0; }
   else
     echo "Switch the device to pairing now. Looking for 15 seconds ..."
-    timeout 20 bluetoothctl --timeout 15 scan on > /dev/null 2>&1
+    look
+    sleep 15
     every=$(known)
-    list=$(grep -v -E "$nameless" <<< "$every")
+    list=$(grep -v -E "$nameless" <<< "$every" | while read -r address name; do
+      kind=$(bluetoothctl info "$address" 2>/dev/null)
+      grep -q 'Class:' <<< "$kind" && order=0 || order=1
+      grep -q "$address (public)" <<< "$kind" || order=$((order + 2))
+      echo "$order $address $name"
+    done | sort -s -k 1,1n | awk '{ line = substr($0, 3); name = substr(line, 19) } !seen[name]++ { print line }' | sort -k 2)
     hidden=$(grep -c -E "$nameless" <<< "$every")
     echo "quest3-bluetooth: bt found $(grep -c . <<< "$list") devices with a name and $hidden without" > /dev/kmsg
     [ "$hidden" = 0 ] || echo "($hidden more do not say their name. A device in pairing mode does.)"
@@ -56,32 +66,33 @@ if [ "${1:-pair}" = forget ]; then
   exit
 fi
 echo "Pairing $name ..."
-{
-  echo "agent NoInputNoOutput"
-  echo "default-agent"
-  echo "scan on"
-  sleep 3
-  state "$address" Paired || echo "pair $address"
+tell() { echo "== $*" >> /run/quest3-bt.log; timeout "$1" bluetoothctl --agent NoInputNoOutput "${@:2}" >> /run/quest3-bt.log 2>&1; }
+: > /run/quest3-bt.log
+if state "$address" Paired && ! state "$address" Connected; then
+  rest
+  tell 20 connect "$address"
+  sleep 2
+fi
+look
+if state "$address" Paired && ! state "$address" Connected; then
+  read -r -p "It is paired but does not connect. Put it into pairing mode and press y to pair it anew, or Enter to stop: " anew || exit 0
+  [ "$anew" = y ] || exit 0
+  tell 8 remove "$address"
   for ((second = 0; second < 15; second++)); do
-    state "$address" Paired && break
+    bluetoothctl info "$address" > /dev/null 2>&1 && break
     sleep 1
   done
-  echo "trust $address"
-  echo "scan off"
-  sleep 1
-  echo "connect $address"
-  for ((second = 0; second < 12; second++)); do
-    state "$address" Connected && break
-    sleep 1
-  done
-  sleep 1
-  echo "quit"
-} | timeout 60 bluetoothctl > /run/quest3-bt.log 2>&1
+fi
+state "$address" Paired || tell 30 pair "$address"
+tell 5 trust "$address"
+rest
+state "$address" Connected || tell 20 connect "$address"
+sleep 2
 if state "$address" Connected; then
   echo "$name is connected."
   echo "quest3-bluetooth: a device is paired and connected" > /dev/kmsg
 elif state "$address" Paired; then
-  echo "$name is paired, but not connected. Switch it off and on again."
+  echo "$name is paired, but not connected. Switch it off and on, or put it into pairing mode and run bt again."
 else
   echo "That did not work:"
   grep -a -i -E 'fail|error|not available' /run/quest3-bt.log | tail -n 3

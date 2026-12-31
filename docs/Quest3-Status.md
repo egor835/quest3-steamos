@@ -16,7 +16,8 @@ Updated 2026-12-30.
 | Wi-Fi, Steam on the desktop | Works (test 8) |
 | Sound from the speakers | Works, at most 10 % loud on purpose (test 18). Headphone socket and microphones not started |
 | Charging with what the PC gives | Works, 500 mA (test 19). SteamVR takes more than that |
-| Bluetooth | Finds devices (test 21), pairing not tried yet. In Steam's settings only while SteamVR runs, `bt` in the terminal always |
+| Bluetooth | Works: headphones paired and played (test 22). In Steam's settings only while SteamVR runs, `bt` in the terminal always |
+| Recentering, floor | Built, not tried in the headset yet (test 23) |
 | Installer for Windows | Works from the repository (test 19), the single program was not tried with a headset yet |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
 | Head tracking, tracking cameras | Works (test 17) |
