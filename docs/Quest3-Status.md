@@ -16,8 +16,9 @@ Updated 2026-12-30.
 | Wi-Fi, Steam on the desktop | Works (test 8) |
 | Bluetooth, sound, charging | Not started |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
-| Head tracking, tracking cameras | Built, not run on the headset yet (test 12) |
-| Controllers | Comes with the head's tracking, not looked at yet |
+| Head tracking, tracking cameras | Works (test 14). The picture's angle was wrong and is repaired, not looked at yet |
+| Controllers | The right one was tracked in test 14, nothing more looked at |
+| Steam's pictures | Parts missing or red since the tracking drivers are loaded (test 15) |
 | SteamOS on the headset's own storage | Not planned before everything above works |
 
 The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
@@ -33,7 +34,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | Image | `python quest3\image.py --steamos` |
 | Into the bootloader | `adb reboot bootloader` |
 | Start | `python quest3\steamos.py`. It runs `fastboot boot quest3\steamos.img` after you type `yes` |
-| Stop | Ctrl+C in that window, or hold Power for 10 seconds. The headset starts Quest OS again |
+| Stop | `off` in SteamOS's terminal. If that does not work: Ctrl+C in that window, or hold Power for 10 seconds. The headset starts Quest OS again |
 
 ## When it fails
 

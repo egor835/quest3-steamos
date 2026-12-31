@@ -1,15 +1,6 @@
 #!/bin/bash
 say() { echo "quest3-tracking: $*" > /dev/kmsg; }
 lines() { sed -u -E 's/(serial[^:=]*[:=] *)[^ ,]+/\1<hidden>/Ig; s/\b[0-9a-f]{16}\b/<id>/Ig' | cut -c1-260 | while IFS= read -r line; do say "| $line"; done; }
-load() {
-  local loaded=${1%.ko} try
-  for try in 1 2 3; do
-    grep -q "^${loaded//-/_} " /proc/modules && return
-    insmod "$1" 2>/dev/null && return
-    sleep 0.5
-  done
-  missing="$missing $1"
-}
 state() { echo "$*" > /run/quest3-tracking; }
 own=/var/lib/quest3
 mkdir -p $own
@@ -18,52 +9,33 @@ state busy
 
 say "$(/opt/quest3/receive 2>&1 | tail -n 1)"
 [ -f /opt/q3s/meta/island-inner.sh ] || { state "its files are not here"; say "no files"; exit 0; }
-if [ -e $own/tracking.try ]; then
-  rm -f $own/tracking.try
-  state "left out once, because the last start stopped while its drivers were loading"
-  say "left out once: the last start stopped while the drivers were loading"
-  exit 0
-fi
-
-touch $own/tracking.try
-sync
-missing=
-cd /opt/quest3/modules || exit 1
-for name in $(cat quest3.tracking); do
-  say "loading $name"
-  sleep 0.1
-  load "$name"
-done
-sleep 5
-rm -f $own/tracking.try
-say "drivers loaded, missing:${missing:- none}"
-say "device files: $(ls /dev | grep -E 'syncboss|powerstate|cvp|synx|adsprpc|^media|^video' | xargs)"
-say "chip update files: $(find /sys/devices -name update_firmware -o -name bootload 2>/dev/null | xargs)"
-
+calibration=/opt/q3s/persist
+wheel() { cat /sys/bus/i2c/drivers/ak09973/*/iio:device*/in_magn_z_raw 2>/dev/null | head -n 1; }
+say "lens distance: sensor $(wheel), from $(cat $calibration/IPD_MIN 2>/dev/null) at $(cat $calibration/IPD_MIN_ADC 2>/dev/null) to $(cat $calibration/IPD_MAX 2>/dev/null) at $(cat $calibration/IPD_MAX_ADC 2>/dev/null)"
 lens() {
-  local calibration=/opt/q3s/persist raw
-  raw=$(cat /sys/bus/i2c/drivers/ak09973/*/iio:device*/in_magn_z_raw 2>/dev/null | head -n 1)
-  say "lens distance: sensor ${raw:-?}, from $(cat $calibration/IPD_MIN 2>/dev/null) at $(cat $calibration/IPD_MIN_ADC 2>/dev/null) to $(cat $calibration/IPD_MAX 2>/dev/null) at $(cat $calibration/IPD_MAX_ADC 2>/dev/null)"
-  awk -v raw="$raw" 'FNR == 1 { value[++n] = $1 + 0 }
+  local distance
+  distance=$(awk -v raw="$(wheel)" 'FNR == 1 { value[++n] = $1 + 0 }
     END { if (n != 4 || raw == "" || value[4] == value[2]) exit
       distance = value[1] + (raw - value[2]) * (value[3] - value[1]) / (value[4] - value[2])
       if (distance < 1) distance *= 1000
-      if (distance >= 50 && distance <= 80) printf "%.0f\n", distance }' $calibration/IPD_MIN $calibration/IPD_MIN_ADC $calibration/IPD_MAX $calibration/IPD_MAX_ADC 2>/dev/null
+      if (distance >= 50 && distance <= 80) printf "%.0f\n", distance }' $calibration/IPD_MIN $calibration/IPD_MIN_ADC $calibration/IPD_MAX $calibration/IPD_MAX_ADC 2>/dev/null)
+  [ -n "$distance" ] && [ "$distance" != "$(cat /var/lib/q3s/ipdmm 2>/dev/null)" ] || return
+  echo "$distance" > /var/lib/q3s/ipdmm
+  say "SteamVR uses $distance mm between the eyes"
 }
-distance=$(lens)
-[ -z "$distance" ] || { echo "$distance" > /var/lib/q3s/ipdmm; say "SteamVR uses $distance mm between the eyes"; }
+lens
 state ready
 say "ready, it starts with SteamVR"
 
-told=
 while :; do
-  until systemctl is-active -q q3s-meta; do sleep 1; done
+  until systemctl is-active -q q3s-meta; do lens; sleep 1; done
   sleep 2
   folder=$(ls -dt /var/log/q3s/island-* 2>/dev/null | head -n 1)
   say "started, log folder $folder"
   tail -n +1 -F --pid="$(systemctl show -p MainPID --value q3s-meta)" "$folder/run.txt" 2>/dev/null | lines &
   for ((second = 0; ; second++)); do
     systemctl is-active -q q3s-meta || break
+    lens
     if [ $second -eq 20 ] || [ $second -eq 60 ] || [ $((second % 300)) -eq 299 ]; then
       say "== head position after $second s"
       tail -n 12 /var/log/q3s/metapose.txt 2>/dev/null | lines

@@ -1,0 +1,40 @@
+#!/bin/bash
+say() { echo "quest3-tracking: $*" > /dev/kmsg; }
+load() {
+  local loaded=${1%.ko} try
+  for try in 1 2 3; do
+    grep -q "^${loaded//-/_} " /proc/modules && return
+    insmod "$1" 2>/dev/null && return
+    sleep 0.5
+  done
+  missing="$missing $1"
+}
+own=/var/lib/quest3
+mkdir -p $own
+[ ! -e $own/notracking ] || exit 1
+[ ! -e /run/quest3-tracking.loaded ] || exit 0
+if [ -e $own/tracking.try ]; then
+  rm -f $own/tracking.try
+  say "left out once: the last start stopped while the drivers were loading"
+  exit 1
+fi
+
+touch $own/tracking.try
+sync
+say "drivers: the graphics chip had $(dmesg | grep -c 'GPU PAGE FAULT') memory errors before them"
+missing=
+cd /opt/quest3/modules || exit 1
+for name in $(cat quest3.tracking); do
+  say "loading $name"
+  sleep 0.05
+  load "$name"
+done
+for ((try = 0; try < 20; try++)); do
+  [ -e /dev/syncboss0 ] && [ -e /dev/video1 ] && [ -e /dev/cvp ] && [ -e /dev/adsprpc-smd ] && break
+  sleep 0.5
+done
+sleep 1
+rm -f $own/tracking.try
+touch /run/quest3-tracking.loaded
+say "drivers loaded, missing:${missing:- none}"
+say "device files: $(ls /dev | grep -E 'syncboss|powerstate|cvp|synx|adsprpc|^media|^video' | xargs)"

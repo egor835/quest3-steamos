@@ -105,6 +105,7 @@ def desktop(mesa):
     files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
               "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
               "etc/quest3-vr": (text("steamos-vr"), 0o100755), "etc/quest3-tracking": (text("steamos-tracking"), 0o100755), "etc/quest3-receive": (text("steamos-receive"), 0o100755),
+              "etc/quest3-tracking-load": (text("steamos-tracking-load"), 0o100755), "etc/quest3-off": (text("steamos-off"), 0o100755),
               "usr/share/q3svr/driver_q2hmd.so": (port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes()).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
               "usr/share/q3svr/libq2vrdisplay.so": ((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes(), 0o100644),
               "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),

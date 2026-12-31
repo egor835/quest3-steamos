@@ -95,7 +95,7 @@ class SteamosTest(unittest.TestCase):
         for name in ("q3s-desktop", "q3s-kmsd", "q3s-remote", "q3s-hardware", "q3s-adb", "q3s-vr"):
             (units / "multi-user.target.wants" / f"{name}.service").touch()
         (here / "etc/quest3").touch()
-        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive"):
+        for name in ("quest3-status", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off"):
             (here / "etc" / name).write_text("x")
         for name in ("wlan.ko", "quest3.wifi", "quest3.tracking"):
             (here / "lib/modules" / name).write_text(name)
@@ -123,7 +123,7 @@ class SteamosTest(unittest.TestCase):
         self.assertTrue(os.access(root / "usr/bin/q3sblit", os.X_OK))
 
     def test_nothing_writes_to_the_headset(self):
-        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive"):
+        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off"):
             text = (HERE / name).read_text()
             self.assertFalse(re.search(r"mkfs|\bdd\b.*\bof=|by-name|/dev/sd|userdata|/dev/block", text), name)
         start = (HERE / "steamos-start").read_text()

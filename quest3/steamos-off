@@ -1,0 +1,10 @@
+#!/bin/bash
+echo "Stopping SteamVR and Steam, writing everything to the PC, then the headset restarts into Quest OS ..."
+/usr/bin/q3svr stop 2>/dev/null
+for ((second = 0; second < 15; second++)); do
+  [ "$(cat /tmp/q3svr/state 2>/dev/null || echo stopped)" = stopped ] && break
+  sleep 1
+done
+sudo -n systemctl stop q3s-meta quest3-steam 2>/dev/null
+sync
+sudo -n systemctl reboot || echo "That did not work. Hold Power for 10 seconds."

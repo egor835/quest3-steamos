@@ -95,6 +95,7 @@ waitlog() {   # waitlog <name> <seconds> <text>
 }
 
 trap finish EXIT; trap 'exit 1' TERM INT HUP
+[ ! -x /opt/quest3/tracking-load ] || /opt/quest3/tracking-load || abort "the drivers were not loaded"
 . $M/q2/paths || abort "$M is not unpacked"   # SYSTEM, VENDOR, TRACKER: where each program finds its libraries
 mount --make-rprivate / || abort "own mounts"
 fuser -v /dev/syncboss* > $O/users.txt 2>&1 && abort "somebody uses the SyncBoss: $(cat $O/users.txt)"

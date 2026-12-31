@@ -19,7 +19,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 11, 2026-12-30 20:38, with the compute queue asked for (`vrasync`) | **SteamVR runs.** 89.9 pictures a second at 3264x1744, drawn straight into the display's buffers, 898 of 899 on time in the last 10 s, GPU 59 % busy, 75 °C. Steam connected to it after 15 s. Stopped after 34 s on request, and the desktop came back. The wearer has not judged lenses and edges yet |
 | 12, 2026-12-30 20:57, head tracking | **Not reached.** The files arrived (176 MB packed, 13 s) and the motion chip's drivers loaded, but the desktop did not come. Its self-test compares the middle of the screen, where the mouse pointer was: grey against black and white (repaired and reproduced on the PC). Four of 18 drivers were missing: `qcom_ramdump` is shared with Wi-Fi and was not there yet. The wheel's sensor works: 1625, which is 63 mm |
 | 13, 2026-12-30 21:28, the same again | **Partly.** Desktop up after 13 s, all 19 drivers loaded, the tracking processor started, the motion chip's firmware check passed, SteamVR ran beside it. Meta's sensor service ended: it did not find the wheel's sensor. The headset's setting `ro.iad.sysfs_nodes` names two files, 118 characters, and the base's helper keeps 91; besides, the sensor is another `iio:device` here. Also missing: `/dev/cvp` (its clocks come from `videocc_anorak`, which was not in the image) and the memory of `fastrpc` (its driver started before `qrtr`, and cannot be started twice) |
-| 14, with these three repaired | Not run yet |
+| 14, 2026-12-30 21:36, with these three repaired | **Head tracking runs.** 800 positions a second, 2 ms old, no gap over 3.7 ms, 6DoF; leaning and stepping are followed; the right controller is tracked too. Two faults: the world moved when the head was tilted, and Steam's pictures had red bands and missing parts |
+| 15, picture angle repaired, tracking drivers only with SteamVR | Not run yet |
 
 What test 1 answered:
 
@@ -37,6 +38,20 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - The tilt itself cannot be read from the photos: the camera was held at an angle, once 37 and once 28 degrees come out
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
+
+## Test 15: the picture's angle, and Steam's missing pictures
+
+**The angle.** `GetProjectionRaw` of SteamVR's drivers names its values the wrong way round: in [Valve's formula](https://github.com/ValveSoftware/openvr/wiki/IVRSystem::GetProjectionRaw) "bottom" is how far the eye sees **up**, "top" minus how far it sees down. The driver had them as the names say. The Quest 2 sees 48 and 50 degrees up and down, so there it is a small error (the middle is 5 degrees off, left as it is). The Quest 3 sees 44 and 55: the picture was 27 degrees off, and the world turned around the wrong point. `quest3/src/vr_lens_check.cpp` had made the same assumption. It now uses Valve's formula.
+
+**The missing pictures.** `steamwebhelper` reads memory at address 0 or memory it has already given back (`GPU PAGE FAULT` in `kernel.log`): 4 and 24 times in the two runs with all tracking drivers, never in the seven before. That is the only thing known. Two things could be behind it: one of `qcom_q6v5_pas`, `frpc_adsprpc`, `msm_eva`, `camera`, or graphics caches damaged when the headset was switched off while it wrote. The kernel's hand-over of the graphics chip's clocks (`gpu_cc-anorak: sync-state`) is not it, one of the two runs did not have it. So this image empties Steam's graphics caches once, and loads the tracking drivers only when SteamVR starts (`quest3/steamos-tracking-load`):
+
+| What happens | Then it is |
+| --- | --- |
+| No errors at all | The caches |
+| Errors only after SteamVR was started | One of the drivers |
+| Errors before that | Neither, Mesa has to be looked at |
+
+`kernel.log` counts them every minute. `off` in the terminal ends SteamVR and Steam, writes everything to the PC and restarts, so nothing is cut off.
 
 ## Test 12: head tracking
 

@@ -29,6 +29,8 @@ printf '[Unit]\nDescription=Quest 3: Wi-Fi, then Steam\nAfter=NetworkManager.ser
 ln -sf ../quest3-wifi.service $W/multi-user.target.wants/
 cp /etc/quest3-tracking $NR/opt/quest3/tracking
 cp /etc/quest3-receive $NR/opt/quest3/receive
+cp /etc/quest3-tracking-load $NR/opt/quest3/tracking-load
+cp /etc/quest3-off $NR/usr/bin/off
 printf '[Unit]\nDescription=Quest 3: files and drivers of Meta tracking\nAfter=q3s-desktop.service\n\n[Service]\nExecStart=/opt/quest3/tracking\n' > $W/quest3-tracking.service
 ln -sf ../quest3-tracking.service $W/multi-user.target.wants/
 cp /etc/quest3-status $NR/opt/quest3/status

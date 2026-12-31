@@ -50,5 +50,10 @@ done
 say "the clock says $(date '+%F %T %Z') after $second s, internet: $(nmcli networking connectivity check 2>/dev/null)"
 [ -e $own/nosteam ] && exit 0
 until [ -e /tmp/q3sglenv.done ]; do sleep 1; done
+if [ ! -e $own/caches.1 ]; then
+  find /home/steamos/.local/share/Steam/config /home/steamos/.cache /home/steamos/.steam -xdev -type d \( -name GPUCache -o -name GrShaderCache -o -name ShaderCache -o -name GraphiteDawnCache -o -name DawnCache -o -name DawnGraphiteCache -o -name DawnWebGPUCache -o -name 'mesa_shader_cache*' \) -prune -exec rm -rf {} + 2>/dev/null
+  touch $own/caches.1
+  say "Steam's graphics caches are empty, it makes new ones"
+fi
 say "starting Steam"
 systemd-run --unit quest3-steam --remain-after-exit -E HOME=/root -E XDG_RUNTIME_DIR=/run -E DISPLAY=:0 -E LANG=C.UTF-8 /usr/bin/q3ssteam start

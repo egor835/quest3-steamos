@@ -7,7 +7,7 @@ heat() {
   local zone fan part
   fan=$(cat /sys/class/hwmon/hwmon*/rpm 2>/dev/null | head -n 1)
   part=$(for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | grep -v '^ ' | sort -n | tail -n 1)
-  say "hottest: $part, fan: ${fan:-?} rpm, battery: $(cat /sys/class/power_supply/bq27z561-0/capacity 2>/dev/null) %, $(cat /sys/class/power_supply/bq27z561-0/current_now 2>/dev/null) uA, SteamVR: $(cat /tmp/q3svr/state 2>/dev/null)"
+  say "hottest: $part, fan: ${fan:-?} rpm, battery: $(cat /sys/class/power_supply/bq27z561-0/capacity 2>/dev/null) %, $(cat /sys/class/power_supply/bq27z561-0/current_now 2>/dev/null) uA, SteamVR: $(cat /tmp/q3svr/state 2>/dev/null), graphics memory errors: $(dmesg | grep -c 'GPU PAGE FAULT')"
 }
 steamvr() {
   local logs=/var/log/q3s/vrlogs file

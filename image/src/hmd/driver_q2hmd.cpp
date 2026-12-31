@@ -180,7 +180,7 @@ public:
 	void GetProjectionRaw(EVREye e, float *l, float *r, float *t, float *b) override
 	{
 		if (OLDLENS) { *l = -TPROJ; *r = TPROJ; *t = -TPROJ; *b = TPROJ; return; }
-		*l = e == Eye_Left ? -T_OUT : -T_IN; *r = e == Eye_Left ? T_IN : T_OUT; *t = -T_UP; *b = T_DN;
+		*l = e == Eye_Left ? -T_OUT : -T_IN; *r = e == Eye_Left ? T_IN : T_OUT; *t = Q3 ? -T_DN : -T_UP; *b = Q3 ? T_UP : T_DN;
 	}
 	DistortionCoordinates_t ComputeDistortion(EVREye e, float u, float v) override
 	{

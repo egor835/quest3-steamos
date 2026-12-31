@@ -31,7 +31,8 @@ int main()
 					continue;
 				double scale = lens_curve(a * a + b * b);
 				DistortionCoordinates_t at = display.ComputeDistortion(eye, i / 96.0f, j / 96.0f);
-				double u = left + at.rfGreen[0] * (right - left) - a * scale, v = top + at.rfGreen[1] * (bottom - top) - b * scale;
+				double across_it = (2 * a * scale - (right + left)) / (right - left), up_it = (-2 * b * scale - (bottom + top)) / (bottom - top);
+				double u = at.rfGreen[0] - (1 + across_it) / 2, v = at.rfGreen[1] - (1 - up_it) / 2;
 				double off = u * u + v * v;
 				worst = off > worst ? off : worst;
 				double all[4] = { -a * scale, a * scale, -b * scale, b * scale };
