@@ -1,13 +1,21 @@
 #!/bin/bash
 say() { echo "quest3-wifi: $*" > /dev/kmsg; }
+load() {
+  local loaded=${1%.ko} try
+  for try in 1 2 3; do
+    grep -q "^${loaded//-/_} " /proc/modules && return
+    insmod "$1" 2>/dev/null && return
+    sleep 0.5
+  done
+  missing="$missing $1"
+}
 own=/var/lib/quest3
 mkdir -p $own
 cd /opt/quest3/modules || exit 1
 
 missing=
 for name in $(cat quest3.wifi); do
-  loaded=${name%.ko}
-  grep -q "^${loaded//-/_} " /proc/modules || insmod "$name" 2>/dev/null || missing="$missing $name"
+  load "$name"
 done
 say "drivers loaded, missing:${missing:- none}"
 

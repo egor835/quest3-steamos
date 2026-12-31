@@ -120,7 +120,7 @@ class ImageTest(unittest.TestCase):
         self.assertTrue(all(f"lib/modules/{name}" in files for name in wifi) and not set(wifi) & set(order))
         tracking = files["lib/modules/quest3.tracking"].decode().split()
         self.assertEqual({"camera.ko", "syncboss_spi.ko", "meta_swd.ko", "cdsp_loader.ko"} - set(tracking), set())
-        self.assertTrue(all(f"lib/modules/{name}" in files for name in tracking) and not set(tracking) & {*order, *wifi})
+        self.assertTrue(all(f"lib/modules/{name}" in files for name in tracking) and not set(tracking) & set(order))
         self.assertEqual(files["lib/firmware/qca6490/m3.bin"], b"m3")
         self.assertIn(b"q3s_rootdev=nbd0", made[44:1580])
         self.assertNotIn(b"q3s_storage", made[44:1580])

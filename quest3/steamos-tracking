@@ -1,6 +1,15 @@
 #!/bin/bash
 say() { echo "quest3-tracking: $*" > /dev/kmsg; }
 lines() { sed -u -E 's/(serial[^:=]*[:=] *)[^ ,]+/\1<hidden>/Ig; s/\b[0-9a-f]{16}\b/<id>/Ig' | cut -c1-260 | while IFS= read -r line; do say "| $line"; done; }
+load() {
+  local loaded=${1%.ko} try
+  for try in 1 2 3; do
+    grep -q "^${loaded//-/_} " /proc/modules && return
+    insmod "$1" 2>/dev/null && return
+    sleep 0.5
+  done
+  missing="$missing $1"
+}
 state() { echo "$*" > /run/quest3-tracking; }
 own=/var/lib/quest3
 mkdir -p $own
@@ -21,11 +30,9 @@ sync
 missing=
 cd /opt/quest3/modules || exit 1
 for name in $(cat quest3.tracking); do
-  loaded=${name%.ko}
-  grep -q "^${loaded//-/_} " /proc/modules && continue
   say "loading $name"
   sleep 0.1
-  insmod "$name" 2>/dev/null || missing="$missing $name"
+  load "$name"
 done
 sleep 5
 rm -f $own/tracking.try

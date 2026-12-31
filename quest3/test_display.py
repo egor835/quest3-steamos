@@ -188,6 +188,8 @@ class DisplayTest(unittest.TestCase):
         down, across = numpy.mgrid[0:high, 0:wide]
         drawn = numpy.zeros((high, wide, 4), numpy.uint8)
         drawn[..., 0], drawn[..., 1], drawn[..., 2] = across * 255 // wide, down * 255 // high, 200
+        near = (abs(across - wide // 2) < 44) & (abs(down - high // 2) < 44)
+        drawn[near] = (((across + down) % 2)[near] * 255)[:, None]
         with open(picture, "r+b") as file:
             file.seek(head[0] + head[19] * 12)
             file.write(drawn.tobytes())
@@ -230,6 +232,8 @@ class DisplayTest(unittest.TestCase):
                         self.assertEqual(there.tolist(), [0, 0, 0])
                         continue
                     u, v = (a * lens.scale(r2) / 0.66 / 2 + 0.5) * wide, (b * lens.scale(r2) / (0.66 * high / wide) / 2 + 0.5) * high
+                    if abs(u - wide / 2) < 48 and abs(v - high / 2) < 48:
+                        continue
                     if 8 < u < wide - 8 and 8 < v < high - 8:
                         self.assertLess(max(abs(there - [u * 255 / wide, v * 255 / high, 200])), 4, (right, x, y, u, v, there.tolist()))
                         checked += 1

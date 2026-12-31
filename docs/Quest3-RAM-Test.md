@@ -17,7 +17,8 @@ The smallest system that says whether our kernel runs on a Quest 3: kernel, 150 
 | 9, 2026-12-30 20:26, SteamVR's picture | **Not shown.** SteamVR started and found the display, then `vrcompositor` ended: the display layer was built with a newer compiler and needed a function that is not there (`__aarch64_swp4_acq_rel`). The build now refuses that. The fan works: off at 59 °C, 4990 rpm at 80 °C |
 | 10, 2026-12-30 20:33, the same again | **Not shown.** SteamVR took the panel at 3264x1744, then `vrcompositor` ended at `pComputeQueue != VK_NULL_HANDLE`. The base's start script asks SteamVR for the graphics chip's separate compute queue (`enableLinuxVulkanAsync`) only when it finds its older driver `/opt/q2tu`, which the Quest 3 image leaves out. The driver in use, `/opt/q2gpu`, has that queue as well |
 | 11, 2026-12-30 20:38, with the compute queue asked for (`vrasync`) | **SteamVR runs.** 89.9 pictures a second at 3264x1744, drawn straight into the display's buffers, 898 of 899 on time in the last 10 s, GPU 59 % busy, 75 °C. Steam connected to it after 15 s. Stopped after 34 s on request, and the desktop came back. The wearer has not judged lenses and edges yet |
-| 12, head tracking | Not run yet |
+| 12, 2026-12-30 20:57, head tracking | **Not reached.** The files arrived (176 MB packed, 13 s) and the motion chip's drivers loaded, but the desktop did not come. Its self-test compares the middle of the screen, where the mouse pointer was: grey against black and white (repaired and reproduced on the PC). Four of 18 drivers were missing: `qcom_ramdump` is shared with Wi-Fi and was not there yet. The wheel's sensor works: 1625, which is 63 mm |
+| 13, the same again | Not run yet |
 
 What test 1 answered:
 

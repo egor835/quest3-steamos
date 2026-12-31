@@ -126,7 +126,7 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     order = load_order(names, depends)
     later = load_order(names, depends, ("gpucc_anorak", "msm_kgsl"), order) if extra else []
     wifi = load_order(names, depends, WIFI, [*order, *later]) if mesa else []
-    tracking = load_order(names, depends, TRACKING, [*order, *later, *wifi]) if mesa else []
+    tracking = load_order(names, depends, TRACKING, [*order, *later]) if mesa else []
     needed = {*order, *later, *wifi, *tracking}
     own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),

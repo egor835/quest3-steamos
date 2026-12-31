@@ -2819,6 +2819,8 @@ for attempt in range(3):
     srcpx, diff = min(((v, max(abs(((cvt(v) >> s) & 255) - ((centre >> s) & 255)) for s in (0, 8, 16))) for v in srcs), key=lambda x: x[1])
     log('self-test %d: first full frame %.0f ms, border %s, centre %08x vs source %08x' %
         (attempt + 1, tfull * 1000, 'ok' if not bad else 'WRONG %s' % bad, centre, cvt(srcpx)))
+    if Q3:
+        diff = max(max(min(tones) - tone, tone - max(tones), 0) for tone, tones in (((centre >> s) & 255, [(cvt(v) >> s) & 255 for v in srcs]) for s in (0, 8, 16)))
     if not bad and diff <= 80:
         break
 else:
@@ -3194,7 +3196,7 @@ WA="-w $(arg -w) -h $(arg -h) -b $(arg -b) -s $(arg -s) -f $(arg -f)"
 # Quest 3S: the warp goes in the GPU's first lane (see TU_KGSL_PRIO below); behind Steam's drawing it showed 82 to 85 pictures a second instead of 89
 LANE=""; [ -d /opt/q3s ] && LANE="TU_KGSL_PRIO=1,1,1,9"
 fails=0
-while [ $fails -lt 3 ]; do
+while [ $fails -lt 3 ] || [ -e /etc/quest3 ]; do
   rm -f /tmp/q2warp.ready
   env $GE $LANE DISPLAY=:0 python3 /usr/bin/q2gpuwarp --xwd $XWD --shm /dev/shm/q2warp --ready /tmp/q2warp.ready $WA >>/tmp/q2-gpuwarp.log 2>&1 &
   WP=$!
