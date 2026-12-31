@@ -1,0 +1,47 @@
+#version 450
+layout(local_size_x = 16, local_size_y = 4) in;
+
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(set = 0, binding = 1, std430) writeonly buffer Screen { uvec4 px[]; } screen;
+layout(set = 0, binding = 2, std140) uniform Settings {
+	vec4 unused[6];
+	ivec4 size;
+	vec4 unused2;
+	ivec4 flags;
+	vec4 unused3;
+} settings;
+layout(set = 0, binding = 3, std430) readonly buffer Grid { vec2 move[]; } grid;
+
+const int CELLS = 64, NODES = CELLS + 1;
+
+uint colour(vec3 c)
+{
+	uvec3 b = uvec3(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
+	return b.b | (b.g << 8) | (b.r << 16) | 0xff000000u;
+}
+
+void main()
+{
+	ivec2 g = ivec2(gl_GlobalInvocationID.x * 4u, gl_GlobalInvocationID.y), size = settings.size.xy;
+	if (g.x >= size.x || g.y >= size.y) return;
+	uvec4 result;
+	if (settings.flags.z == 0) {
+		for (int k = 0; k < 4; k++) result[k] = colour(texelFetch(src, g + ivec2(k, 0), 0).rgb);
+	} else {
+		int width = size.x / 2, side = g.x >= width ? 1 : 0;
+		vec2 scale = float(CELLS) / vec2(width, size.y), at = (vec2(g.x - side * width, g.y) + 0.5) * scale;
+		ivec2 cell = min(ivec2(at), ivec2(CELLS - 1));
+		at -= vec2(cell);
+		int n = side * NODES * NODES + cell.y * NODES + cell.x;
+		vec2 left = mix(grid.move[n], grid.move[n + NODES], at.y), right = mix(grid.move[n + 1], grid.move[n + NODES + 1], at.y);
+		vec2 step1 = (right - left) * scale.x, from = vec2(g) + 0.5 + mix(left, right, at.x);
+		float low = float(side * width), high = low + float(width);
+		for (int k = 0; k < 4; k++) {
+			vec2 p = from + vec2(float(k), 0.0) + step1 * float(k);
+			bool inside = p.x >= low && p.x <= high && p.y >= 0.0 && p.y <= float(size.y);
+			p.x = clamp(p.x, low + 0.5, high - 0.5);
+			result[k] = inside ? colour(textureLod(src, p / vec2(size), 0.0).rgb) : 0xff000000u;
+		}
+	}
+	screen.px[(g.y * settings.size.z + g.x) >> 2] = result;
+}

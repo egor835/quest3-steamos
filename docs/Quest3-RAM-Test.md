@@ -268,6 +268,30 @@ The processor's higher speed only made heat, which then slowed the graphics chip
 
 The head's prediction stays at 26 ms, by calculation: the light comes 2.8 ms later than at 90 Hz, and the next tick, from which SteamVR counts, too.
 
+**Result.** SteamVR ran at 72 Hz (panel log: vtotal 6447). Beat Saber drew a picture every 13.9 to 14.2 ms in calm minutes and was "noticeably smoother", with some stutters. The processor stayed at 74 to 79 degrees. The screens were a little dimmer. Fast head turns and hard arm movements moved the world a little.
+
+## Test 41: the late turn, brightness, louder speakers
+
+**The moving world.** The tracker is not the cause: gaps of 2.5 ms at most, no lost camera picture. SteamVR draws for the place where the head will be about 40 ms later, a guess that is wrong whenever the movement changes in between, and nothing corrected it. Calculated from 15 recordings of 30 s, seen from the light:
+
+| | Error on average | 1 of 100 above | Jumps over 0.2 degrees from picture to picture |
+| --- | --- | --- | --- |
+| Until now | 0.101 degrees | 0.48 | 956 of 32175 |
+| Turned 7 ms before the refresh | 0.035 | 0.12 | 132 |
+| The same with a wrong time for the drawing, 13.9 ms too early | 0.110 | 0.63 | 2461 |
+
+`image/src/layer/q3steady.c.inc` does it: 7 ms before each refresh it takes SteamVR's newest finished picture, compares the head position it was drawn for with the newest one, and `q3steady.comp` copies the picture turned by the difference, through the lens (a grid of 64 x 64 fields for each eye). A picture that SteamVR did not finish in time is shown again, but turned. It only turns: a step to the side is not corrected. The base's own `Q2VR_TW` does the same for the Quest 2's lens and holds SteamVR's head position for a whole tick, this one leaves SteamVR's own guess alone.
+
+**What is not known:** when a game took its head position. Beat Saber's log says 13.3 ms before the tick at which SteamVR composes. If SteamVR turns the game's picture itself, setting 1 is right, otherwise 2. `vr steady 1`, `2` and `off` work at once. `vrdash` now also calculates for which moment the game drew (`drawn for N ms after the start of the frame`).
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| The late turn | `steady: N pictures ... turned by`, `done after`, `shown one refresh late` |
+| The screens' light is raised by 90/72 at 72 Hz, the backlight flashes less often. `vr bright 50` changes it | `kmsd: backlight was 102, is 128, 40 % at 72 Hz` |
+| The speakers play 4 times as large a signal (12 dB). `vr sound quiet` goes back | `loudness: peak ...` |
+
+**The speakers.** Meta measures current and voltage of the voice coils and calculates their heat on the audio processor. That is still not set up. `quest3/src/loud.h` instead keeps three limits, two of them from what the speakers were allowed until now: the average power stays below that of the loudest tone possible until now (0.005 of the full scale, over half a second), notes below 300 Hz keep the old peak of 10 %, because they move the membrane furthest, and only above that peaks may reach 40 %. The amplifiers' own protection from Meta's settings stays on (warning at 115, off at 155 degrees). `quest3/src/loud_check.c` checks the limits with tones from 20 Hz to 20 kHz and noise at full scale. This is not Meta's protection, but the heat it allows on average is what was played before.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

@@ -3931,7 +3931,7 @@ else
   L "display: compositor output 1920x3664 (panel size)"
   [ ! -e /etc/quest3 ] || DISPENV="export Q2VR_DISPLAY_W=4128 Q2VR_DISPLAY_H=2208"
 fi
-[ ! -e /etc/quest3 ] || { EYESWAP=0; VRDIRECT=0; DISPENV="$DISPENV Q2VR_QUEST3=1 Q2VR_MESHRES=97 Q2VR_ANGACC=2 Q2VR_ACCMS=22"; }
+[ ! -e /etc/quest3 ] || { EYESWAP=0; VRDIRECT=0; DISPENV="$DISPENV Q2VR_QUEST3=1 Q2VR_MESHRES=97 Q2VR_ANGACC=2 Q2VR_ACCMS=22 Q2VR_STEADY=$([ -e /var/lib/q2/nosteady ] && echo 0 || echo 1)"; }
 # desk-162, from the Steam Frame's own setup (Quest1-SteamOS notes, steamframe-stack.md): SteamVR starts the compositor
 # through vrcompositor-launcher, which gives it CAP_SYS_NICE (real-time threads + a high-priority GPU queue, so it keeps
 # its frame deadlines when the app is slow).  On the Frame the launcher carries that file capability; here it did not
@@ -4934,7 +4934,7 @@ Q2PRELOAD_EOF
 # desk-442: while a PC streams (q2pcvr: /dev/shm/q2pcvr.on) there are two menus, one button each: right Oculus = the headset's own,
 # left Menu = the PC's SteamVR menu.  The driver keeps both buttons from SteamVR then; opening one menu closes the other.
 # Q2VR_DASH_HANDS=none leaves the controllers' dashboard buttons alone.
-import base64, ctypes, mmap, os, socket, struct, sys, time
+import base64, bisect, ctypes, mmap, os, socket, struct, sys, time
 
 def log(m):
     sys.stdout.write(time.strftime('%H:%M:%S ') + m + '\n'); sys.stdout.flush()
@@ -5426,6 +5426,40 @@ def where_report():
     for origin, name in ((0, 'seated'), (1, 'standing'), (2, 'raw')):
         p = (Pose * 1)(); power_menu.poses(origin, 0.0, p, 1)
         if p[0].valid: log('measured head, %s: %s' % (name, ' '.join('%.2f' % x for x in p[0].m)))
+def drawn_report(path='/dev/shm/q3heads', poses=None, fr=None):
+    if poses is None:
+        if not os.path.exists(path): return
+        fr = frames(128); raw = open(path, 'rb').read(); poses = []
+        for k in range(1024):
+            t, w, x, y, z = struct.unpack_from('<d4f', raw, 64 + 24 * k)
+            if t: poses.append((t, w, x, y, z))
+    poses.sort(); fr = sorted((x for x in fr if x.pose.valid), key=lambda x: x.index)
+    log('pictures of the game: flags %s, shown %s' % (sorted({'%x' % x.reproj for x in fr}), ''.join(str(min(x.presents, 9)) for x in fr[-60:])))
+    if len(fr) < 30 or len(poses) < 100: return
+    clock = time.clock_gettime(time.CLOCK_MONOTONIC) - fr[-1].systime
+    times = [p[0] for p in poses]
+    def head(t):
+        k = bisect.bisect(times, t)
+        if not 0 < k < len(times): return None
+        a, b = poses[k - 1], poses[k]; f = (t - a[0]) / (b[0] - a[0] or 1); sign = 1 if sum(p * q for p, q in zip(a[1:], b[1:])) > 0 else -1
+        w, x, y, z = (p * (1 - f) + sign * q * f for p, q in zip(a[1:], b[1:])); n = w * w + x * x + y * y + z * z
+        return [1 - 2 * (y * y + z * z) / n, 2 * (x * y - w * z) / n, 2 * (x * z + w * y) / n, 2 * (x * y + w * z) / n, 1 - 2 * (x * x + z * z) / n, 2 * (y * z - w * x) / n,
+                2 * (x * z - w * y) / n, 2 * (y * z + w * x) / n, 1 - 2 * (x * x + y * y) / n]
+    def spread(ms):
+        turns = []
+        for x in fr[::2]:
+            r = head(x.systime + ms / 1000)
+            if not r: continue
+            m = x.pose.m; a = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]
+            turns.append([sum(a[3 * i + k] * r[3 * j + k] for k in range(3)) for i in range(3) for j in range(3)])
+        if len(turns) < 15: return None
+        mean = [sum(t[k] for t in turns) / len(turns) for k in range(9)]
+        return 57.3 * (sum((t[k] - mean[k]) ** 2 for t in turns for k in range(9)) / 2 / len(turns)) ** 0.5
+    found = [(s, ms) for ms in range(-20, 91, 3) for s in [spread(ms)] if s is not None]
+    if not found: return log('pictures of the game: no head positions for their time, clock %.4f s apart' % clock)
+    best = min(found); worst = max(found)
+    log('pictures of the game: drawn for %d ms after the start of the frame (fits to %.3f degrees, %s, at worst %.3f), last frame started %.1f ms ago' %
+        (best[1], best[0], ', '.join('%.3f at %d' % (s, ms) for s, ms in found if ms in (13, 25, 40, 55)), worst[0], 1000 * clock))
 t_timing = t_tune = time.time()
 try: tuner = make_tuner()
 except Exception as e: tuner = None; log('no measuring of games: %s' % e)
@@ -5494,7 +5528,7 @@ def step():
         pass
     if timings and time.time() - t_timing > (10 if os.path.exists('/tmp/q2dashreq') else 60):      # often only for the benchmarks
         t_timing = time.time()
-        try: timing_report(); where_report()
+        try: timing_report(); where_report(); drawn_report()
         except Exception as e: log('frame timing: %s' % e); timings = None
     if timings and tuner and time.time() - t_tune > 10:
         t_tune = time.time()
@@ -6192,12 +6226,17 @@ def serve(fd, info):
         except OSError as e:
             P('kmsd: planes %s: %s' % ('+'.join(map(str, pair)), e))
     if q3s and not split: subprocess.run(['pkill', '-9', '-x', 'q2logo'], capture_output=True); os.unlink('/run/q2kms.taken'); fail('no %d planes take the mode %s' % (COLUMNS, m['name']))
-    if Q3:
+    def light(hz):
+        if not Q3: return
+        try: percent = min(100, max(5, int(open('/var/lib/q2/bright').read())))
+        except (OSError, ValueError): percent = 40
+        level = min(255, round(percent * 2.55 * 90 / hz))
         try:
-            with open('/sys/class/backlight/panel0-backlight/brightness', 'r+') as light:
-                level = int(light.read()); light.seek(0); light.write('102')
-            P('kmsd: backlight was %d, is 102' % level)
+            with open('/sys/class/backlight/panel0-backlight/brightness', 'r+') as knob:
+                old = int(knob.read()); knob.seek(0); knob.write(str(level))
+            P('kmsd: backlight was %d, is %d, %d %% at %d Hz' % (old, level, percent, hz))
         except (OSError, ValueError) as e: P('kmsd: backlight: %s' % e)
+    light(m['vrefresh'])
     try:
         if q3s: raise OSError('not read on a Quest 3S')
         en, ht, vt = intf_timing()
@@ -6327,6 +6366,7 @@ def serve(fd, info):
             except OSError: pass
         m_ = con['modes'][idx]
         P('kmsd: refresh rate %d Hz (mode %s, vtotal %d) in %.0f ms' % (hz, m_['name'], m_['vtotal'], 1000 * (time.time() - t0))); save()
+        light(hz)
         return 'OK %d' % hz
     save()
     desk_blit(False)   # a q2kmsd that died during VR left it stopped

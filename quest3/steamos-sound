@@ -114,6 +114,7 @@ pipe=/run/q3s-sound
 /opt/quest3/pipe $pipe 2>&1 | while IFS= read -r line; do say "$line"; done &
 say "ready"
 while :; do
-  ( in_android /vendor/bin/q3stone - 0.1 ) < $pipe 2>&1 | grep -a -E 'refused|: -|rror' | lines
+  if [ -e $own/quiet ]; then touch $root/data/vendor/audio/quiet; else rm -f $root/data/vendor/audio/quiet; fi
+  ( in_android /vendor/bin/q3stone - 0.1 ) < $pipe 2>&1 | grep -a -E 'refused|loudness|: -|rror' | lines
   sleep 0.2
 done

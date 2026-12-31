@@ -15,6 +15,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef QUEST3
+#include "../quest3/src/loud.h"
+#endif
+
 #define SPEAKER "TDM-LPAIF_WSA-RX-PRIMARY"   /* resourcemanager_anorak_max98388.xml */
 #define SESSION 100
 
@@ -40,6 +44,10 @@ int main(int argc, char **argv)
 	bool in = argc > 1 && !strcmp(argv[1], "-");
 	/* shortcut: 10 % at most. Quest OS also runs a second stream that measures the speakers' heat; go louder when we have it */
 	if (!(level >= 0 && level <= 0.1)) level = 0.1;
+#ifdef QUEST3
+	static struct loud loud; loud_start(&loud);
+	bool more_loud = in && access("/data/vendor/audio/quiet", F_OK);
+#endif
 	setvbuf(stdout, NULL, _IONBF, 0);
 	__android_log_set_logger(__android_log_stderr_logger);
 	struct pollfd more = { STDIN_FILENO, POLLIN, 0 };
@@ -75,6 +83,10 @@ int main(int argc, char **argv)
 			while (got < sizeof(pcm) && poll(&more, 1, 10) > 0 && (c = read(STDIN_FILENO, (char *)pcm + got, sizeof(pcm) - got)) > 0) got += c;
 			quiet = got ? 0 : quiet + 1;
 			if (c <= 0 || quiet > 150) break;
+#ifdef QUEST3
+			if (more_loud) for (int i = 0; i < 960 * 2; i += LOUD_STEP * 2) loud_step(&loud, pcm + i);
+			else
+#endif
 			for (int i = 0; i < 960 * 2; i++) pcm[i] *= level;
 		} else for (int i = 0; i < 960; i++) {
 			double at = n * 960 + i, end = total * 960.0, fade = fmin(1, fmin(at, end - at) / 2400);
@@ -88,6 +100,9 @@ int main(int argc, char **argv)
 	/* the DSP takes a buffer when one has been played, so this is close to the tone's length (4 buffers of 20 ms less) */
 	printf("%d of %d buffers refused, %.2f s of sound went out in %.2f s\n", bad, sent, sent / 50.0,
 	       b.tv_sec - a.tv_sec + (b.tv_nsec - a.tv_nsec) / 1e9);
+#ifdef QUEST3
+	if (more_loud) printf("loudness: peak %.2f, heat at most %.4f of %.4f, held back %.1f %% of the time\n", loud.peak, loud.heat_max, LOUD_HEAT, loud.steps ? 100.0 * loud.eased / loud.steps : 0);
+#endif
 	F("agm_session_stop")(h); F("agm_session_close")(h); F("agm_session_aif_connect")(SESSION, id, false); F("agm_deinit")();
 	return bad != 0;
 }

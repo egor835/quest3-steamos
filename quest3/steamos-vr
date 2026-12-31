@@ -37,6 +37,28 @@ case "${1:-start}" in
       *) echo "vr speed auto|full, now $([ -e /var/lib/quest3/fullspeed ] && echo full || echo auto)"; exit 1 ;;
     esac
     ;;
+  bright)
+    now=$(cat /var/lib/q3s/bright 2>/dev/null || echo 40)
+    [[ ${2:-} =~ ^([5-9]|[1-9][0-9]|100)$ ]] || { echo "The screens are at $now %. 'vr bright 50' is brighter and warmer, 40 is normal. A change works at once."; exit 1; }
+    hz=$(cat /run/q3svrhz 2>/dev/null || echo 90)
+    level=$((($2 * 255 * 90 + 50 * hz) / (100 * hz)))
+    echo "$2" | sudo tee /var/lib/q3s/bright > /dev/null
+    echo $((level > 255 ? 255 : level)) | sudo tee /sys/class/backlight/panel0-backlight/brightness > /dev/null && echo "$2 %, was $now."
+    ;;
+  steady)
+    now=$(cat /var/lib/q3s/steady 2>/dev/null || echo 1)
+    [[ ${2:-} =~ ^(off|1|2)$ ]] || { echo "vr steady 1|2|off, now ${now/#0/off}. It turns each picture to where your head is just before you see it. 1 and 2 assume different times at which a game drew it. A change works at once."; exit 1; }
+    echo "${2/off/0}" | sudo tee /var/lib/q3s/steady > /dev/null && echo "$2, was ${now/#0/off}."
+    ;;
+  sound)
+    case "${2:-}" in
+      loud) sudo rm -f /var/lib/quest3/quiet ;;
+      quiet) sudo touch /var/lib/quest3/quiet ;;
+      *) echo "vr sound loud|quiet, now $([ -e /var/lib/quest3/quiet ] && echo quiet || echo loud). It is for the built-in speakers."; exit 1 ;;
+    esac
+    sudo pkill -x q3stone
+    echo "The speakers are $2 now."
+    ;;
   hz)
     now=$(cat /var/lib/q3s/vrhz 2>/dev/null || echo 90)
     [[ ${2:-} =~ ^(72|90)$ ]] || { echo "vr hz 72|90, now $now. 72 gives a game more time for each picture."; exit 1; }
@@ -66,7 +88,7 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
     ;;
   *)
-    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 90, vr controller frame"
+    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 72, vr bright 40, vr steady 1, vr sound loud, vr controller frame"
     exit 1
     ;;
 esac

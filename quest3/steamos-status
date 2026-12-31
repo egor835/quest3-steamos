@@ -45,11 +45,12 @@ bindings() {
 }
 timing() {
   local file=/var/log/q3s/vrlogs/vrdash.txt size
-  size=$(grep -a -c "frame timing\|measur" "$file" 2>/dev/null) || return
+  size=$(grep -a -c "frame timing\|measur\|pictures of the game" "$file" 2>/dev/null) || return
   [ "${shown[$file]:-0}" != "$size" ] || return
   [ "$size" -gt "${shown[$file]:-0}" ] || shown[$file]=0
   say "== frames of the game: $(cat /run/q3sgame 2>/dev/null)"
-  grep -a "frame timing\|measur" "$file" | tail -n +$((${shown[$file]:-0} + 1)) | tail -n 6 | lines 900
+  grep -a "frame timing\|measur\|pictures of the game" "$file" | tail -n +$((${shown[$file]:-0} + 1)) | tail -n 8 | lines 900
+  grep -a "steady: " /var/log/q3s/vrlogs/vrcompositor-stdout.txt | tail -n 2 | lines 400
   shown[$file]=$size
 }
 crowd() {

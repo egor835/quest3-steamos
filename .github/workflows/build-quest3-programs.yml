@@ -8,6 +8,7 @@ on:
       - '.github/workflows/build-quest3-programs.yml'
       - 'quest3s/q3nbd.c'
       - 'quest3s/q3stone.c'
+      - 'quest3/src/loud.h'
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
       - 'image/src/island/**'
@@ -46,6 +47,7 @@ jobs:
         run: |
           cd image/src/layer
           glslangValidator -V --target-env vulkan1.1 --vn q2warp_spv -o q2warp_spv.h q2warp.comp
+          glslangValidator -V --target-env vulkan1.1 --vn q3steady_spv -o q3steady_spv.h q3steady.comp
           mkdir /tmp/layer
           clang --target=aarch64-linux-gnu -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so.6 -o /tmp/layer/libc.so.6 libcstub.c
           clang --target=aarch64-linux-gnu -O2 -fPIC -shared -nostdlib -ffreestanding -fno-stack-protector -fvisibility=hidden -I/tmp/vkh/include -fuse-ld=lld \
@@ -56,9 +58,14 @@ jobs:
           /tmp/share
       - name: Rebuilding the VR display leaves nothing behind
         run: |
-          sed 's/5760 15828480/13056 22769664/; s/1440/3264/g; s/2748/1744/g' tools/test_layer_leak.c > tools/quest3_leak.c
+          sed 's/5760 15828480/13056 22769664/; s/1440/3264/g; s/2748/1744/g; s/page\[8192\]/page[300000]/; s/static struct dev d; d.in/static struct dev d; the_device = \&d; d.in/; s/^static int live, calls/static void *the_device; &/' tools/test_layer_leak.c > tools/quest3_leak.c
           clang -w -g -Iimage/src/layer -I/tmp/vkh/include tools/test_layer_leak.c -lpthread -o /tmp/leak0
           clang -w -g -Iimage/src/layer -I/tmp/vkh/include tools/quest3_leak.c -lpthread -o /tmp/leak1
+          clang -w -O2 -Iimage/src/layer -I/tmp/vkh/include quest3/src/steady_check.c -lpthread -lm -o /tmp/steady
+          /tmp/steady
+          clang -w -g -Iimage/src/layer -I/tmp/vkh/include quest3/src/steady_run.c -lpthread -lm -o /tmp/run
+          timeout 60 /tmp/run 2>/tmp/run.txt || { tail -5 /tmp/run.txt; exit 1; }
+          Q2VR_STEADY=1 Q2VR_QUEST3=1 timeout 60 /tmp/leak1 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }
           for quest3 in 0 1; do Q2VR_QUEST3=$quest3 timeout 60 /tmp/leak$quest3 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }; done
       - name: The helpers for Meta's tracking
         run: |
@@ -74,8 +81,10 @@ jobs:
           for name in Q2ISLAND-BLOCKED-FW syncboss_update_firmware syncboss_input_unpair 'syncboss packet'; do grep -aq "$name" $out/libq2island.so; done
       - name: The player for the speakers
         run: |
+          clang -Wall -O2 quest3/src/loud_check.c -lm -o /tmp/loud
+          /tmp/loud
           mkdir -p quest3/prebuilt/sound
-          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -O2 -s -Wl,--build-id=none -o quest3/prebuilt/sound/q3stone quest3s/q3stone.c -llog -lm -ldl
+          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -O2 -DQUEST3 -s -Wl,--build-id=none -o quest3/prebuilt/sound/q3stone quest3s/q3stone.c -llog -lm -ldl
           test "$(readelf -d quest3/prebuilt/sound/q3stone | grep -o 'lib[a-z]*\.so' | sort | xargs)" = "libc.so libdl.so liblog.so libm.so"
       - name: Put them into the repository
         run: |
