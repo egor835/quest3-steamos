@@ -152,6 +152,17 @@ static void quest3(int eye, float u, float v, float uv[3][2])
 	float s = cr10(x * x + y * y, LA3), l = eye == 0 ? -T_OUT : -T_IN, r = eye == 0 ? T_IN : T_OUT;
 	for (int c = 0; c < 3; c++) { float k = s * (1.0f + FRINGE[c] * 0.001f); uv[c][0] = (x * k - l) / (r - l); uv[c][1] = (y * k + T_UP) / (T_UP + T_DN); }
 }
+static bool quest3_back(int eye, uint32_t c, float u, float v, float *out)
+{
+	float l = eye == 0 ? -T_OUT : -T_IN, r = eye == 0 ? T_IN : T_OUT, k = 1.0f + (c < 3 ? FRINGE[c] : 0) * 0.001f;
+	float tx = (u * (r - l) + l) / k, ty = (v * (T_UP + T_DN) - T_UP) / k, far = __builtin_sqrtf(tx * tx + ty * ty), low = 0, high = 4.0f;
+	if (!(far < 20.0f)) return false;
+	for (int i = 0; i < 40; i++) { float m = (low + high) * 0.5f; if (m * cr10(m * m, LA3) < far) low = m; else high = m; }
+	float near = far > 1e-6f ? low / far : 1.0f, down = eye ? -SIN21 : SIN21, across = -COS21;
+	float a = tx * near * FOCAL3 - (eye ? SHIFT3 : -SHIFT3), b = ty * near * FOCAL3;
+	out[0] = (a * across - b * down) / EW3 + 0.5f; out[1] = (a * down + b * across) / EH3 + 0.5f;
+	return true;
+}
 static int OLDLENS = 0;
 
 // viewport (u across the panel = 0..1920, v down the eye's 1832 panel rows) -> render-target UV of that eye
@@ -216,7 +227,7 @@ public:
 		return d;
 	}
 	bool ComputeInverseDistortion(HmdVector2_t *res, EVREye e, uint32_t ch, float u, float v) override
-	{ (void)e; (void)ch; (void)res; (void)u; (void)v; return false; }
+	{ return Q3 && !OLDLENS && res && quest3_back(e == Eye_Left ? 0 : 1, ch, u, v, res->v); }
 };
 
 // ---- head rotation from q2headtrack: /dev/shm/q2pose = seq u32 (seqlock), then at +8: qw qx qy qz t wx wy wz (doubles)

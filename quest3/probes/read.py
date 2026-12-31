@@ -67,3 +67,21 @@ for what in sys.argv[2:]:
         show(first, last)
     elif kind == "calls":
         callers(int(rest, 16))
+    elif kind == "names":
+        rela = next(s for s in sections if s[0] == ".rela.dyn")
+        found = []
+        for k in range(rela[3] // 24):
+            place, info, addend = struct.unpack_from("<QQq", data, rela[2] + 24 * k)
+            if info == 1027 and (spot := offset(addend)):
+                raw = data[spot:spot + 90].split(b"\0")[0]
+                if raw.endswith((b"_vs", b"_ps", b"_gs", b"_hs", b"_ds", b"_cs", b".spv")) or rest and rest.encode() in raw:
+                    found.append((place, raw.decode()))
+        last = 0
+        for place, name in sorted(found):
+            print(f"{place:x} +{place - last:x} {name}")
+            last = place
+    elif kind == "find":
+        for k, word in enumerate(words):
+            here = text[1] + 4 * k
+            if word & 0xFFC00000 in (0xF9000000, 0xF9400000) and (word >> 10 & 0xFFF) * 8 == int(rest, 16):
+                print(f"{here:x} {'load' if word & 0x400000 else 'store'} x{word & 31} at x{word >> 5 & 31}+{rest}")

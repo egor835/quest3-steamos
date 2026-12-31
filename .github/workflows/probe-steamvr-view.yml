@@ -7,6 +7,10 @@ on:
         description: "Arguments for quest3/probes/read.py"
         default: "strings HeadsetView"
 
+      shaders:
+        description: "Shaders to print"
+        default: ""
+
 permissions:
   contents: read
 
@@ -32,5 +36,9 @@ jobs:
           (cd quest3 && python3 -c "import pathlib, valve; valve.disk(pathlib.Path('/mnt/steamos/rootfs.img'))")
           mkdir -p /tmp/root && sudo mount -t btrfs -o ro,loop /mnt/steamos/rootfs.img /tmp/root
           mkdir -p /tmp/vrc && sudo cp /tmp/root/opt/steamvr/bin/linuxarm64/vrcompositor /tmp/vrc/ && sudo cp -r /tmp/root/opt/steamvr/resources/shaders/vulkan /tmp/vrc/shaders && sudo chown -R "$USER" /tmp/vrc
+      - name: Shaders
+        run: |
+          sudo apt-get install -y -q spirv-cross >/dev/null 2>&1 || (sudo apt-get update -q && sudo apt-get install -y -q spirv-cross) >/dev/null
+          for name in ${{ inputs.shaders }}; do echo "== $name"; spirv-cross /tmp/vrc/shaders/$name.spv --vulkan-semantics || true; done
       - name: Look
         run: python3 quest3/probes/read.py /tmp/vrc/vrcompositor ${{ inputs.what }}
