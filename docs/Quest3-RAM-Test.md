@@ -41,6 +41,8 @@ What test 2 answered (measured in the owner's photos, one per lens):
 
 ## Test 27: the USB port after a replug
 
+**Result.** SteamOS came back 42 s after the PC had noticed the lost connection (`pc.log`, 01:27:22 to 01:28:04) and went on. `kernel.log` did not: the program that sends it opened `/dev/kmsg` again, and after `switch_root` that path is gone for it. It keeps the file open now and starts from its beginning. So it is not known yet what the 42 s were spent on.
+
 **Why.** In test 26 the cable was pulled and plugged in again, and SteamOS did not come back. `pc.log` ends with the lost connection at 00:20:33, nothing came from the headset after that. `quest3/init` writes `peripheral` to `a600000.ssusb/mode` once. In Quest OS the USB-C manager (`ucsi_glink`) sets that role to none and back at each replug (`ucsi_handle_connector_change`), which restarts the port and its two PHYs. It is not loaded here, so nothing did.
 
 `q3nbd` does it now (`care_for_usb`): when the port is not `configured` for 4 s, then every 12 s, and when it is configured but the PC does not come for 25 s. It runs from memory, so it works while SteamOS waits for its disk.

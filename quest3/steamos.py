@@ -83,11 +83,15 @@ def look(port):
         except OSError:
             link.close()
             continue
-        link.settimeout(None)
-        link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        link.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        if hasattr(socket, "SIO_KEEPALIVE_VALS"):
-            link.ioctl(socket.SIO_KEEPALIVE_VALS, (1, 5000, 1000))
+        try:
+            link.settimeout(None)
+            link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            link.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            if hasattr(socket, "SIO_KEEPALIVE_VALS"):
+                link.ioctl(socket.SIO_KEEPALIVE_VALS, (1, 5000, 1000))
+        except OSError:
+            link.close()
+            continue
         return link
     return None
 

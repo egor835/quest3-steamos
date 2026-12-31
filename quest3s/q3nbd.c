@@ -209,6 +209,23 @@ static int one_answer(char **data, size_t *room)
 	return 1;
 }
 
+static void send_log(int l, int k)
+{
+	char record[8192];	/* the kernel gives one record per read */
+	ssize_t n;
+
+	for (;;) {
+		int s = accept4(l, NULL, NULL, SOCK_CLOEXEC);
+
+		if (s < 0) continue;
+		lively(s);
+		lseek(k, 0, SEEK_SET);
+		while ((n = read(k, record, sizeof(record))) > 0 || (n < 0 && errno == EPIPE))	/* EPIPE: some were overwritten */
+			if (n > 0 && send(s, record, n, MSG_NOSIGNAL) != n) break;
+		close(s);
+	}
+}
+
 static int usb_state = -1, usb_role = -1, lights[3] = { -1, -1, -1 }, beat = 1000;
 enum { RED, GREEN, BLUE, OFF_FOR = 4, AGAIN = 12, SILENT_FOR = 25 };
 
@@ -315,6 +332,15 @@ int main(int argc, char **argv)
 	socklen_t size = sizeof(a);
 	int one = 1;
 
+	if (argc == 3) {
+		int records = open(argv[2], O_RDONLY);
+
+		door = socket(AF_INET, SOCK_STREAM, 0);
+		if (bind(door, (void *)&a, sizeof(a)) || listen(door, 4) || getsockname(door, (void *)&a, &size)) die("bind");
+		printf("%d\n", ntohs(a.sin_port));
+		fflush(stdout);
+		send_log(door, records);
+	}
 	kernel_side = atoi(argv[1]);
 	messages = 2;
 	if (argc > 3) { usb_state = open(argv[2], O_RDONLY); usb_role = open(argv[3], O_WRONLY | O_APPEND); beat = 20; }
@@ -356,26 +382,11 @@ static int listen_on(const char *interface, int port)
 	return l;
 }
 
-static void send_log(int l)
-{
-	char record[8192];	/* the kernel gives one record per read */
-	ssize_t n;
-
-	for (;;) {
-		int s = accept4(l, NULL, NULL, SOCK_CLOEXEC), k = open("/dev/kmsg", O_RDONLY | O_CLOEXEC);
-
-		if (s < 0 || k < 0) _exit(1);
-		lively(s);
-		while ((n = read(k, record, sizeof(record))) > 0 || (n < 0 && errno == EPIPE))	/* EPIPE: some were overwritten */
-			if (n > 0 && send(s, record, n, MSG_NOSIGNAL) != n) break;
-		close(s); close(k);
-	}
-}
 
 int main(int argc, char **argv)
 {
 	struct hello hello;
-	int pair[2], patient;
+	int pair[2], patient, records;
 	int one = 1, ready[2], minutes, l, log, s, n;
 	char ok = 0;
 
@@ -416,13 +427,14 @@ int main(int argc, char **argv)
 	    ioctl(n, NBD_SET_TIMEOUT, patient ? 600UL : 90UL) ||	/* closes the connection, which ends NBD_DO_IT below; a full SSD in the PC was seen to freeze for 56 s */
 	    ioctl(n, NBD_SET_SOCK, (unsigned long)s)) die("nbd");
 
+	if ((records = open("/dev/kmsg", O_RDONLY | O_CLOEXEC)) < 0) die("/dev/kmsg");	/* after switch_root there is no such path here */
 	if (fork() == 0) {
 		setsid();
 		argv[0][0] = '@';	/* see below */
 		signal(SIGHUP, SIG_IGN);
 		close(s); close(n);
 		if (patient) { close(pair[1]); close(pc_side); close(l); }
-		send_log(log);
+		send_log(log, records);
 	}
 	if (patient && fork() == 0) {
 		setsid();

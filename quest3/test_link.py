@@ -149,6 +149,20 @@ class LinkTest(unittest.TestCase):
         self.assertFalse(self.worker.is_alive())
         self.assertIn("the headset itself restarted", self.notes[-1])
 
+    def test_the_log_is_sent_again(self):
+        records = pathlib.Path(self.folder.name) / "records"
+        records.write_bytes(b"6,1,1000000,-;one\n")
+        sender = subprocess.Popen([self.program, "log", str(records)], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(sender.stdout.close)
+        self.addCleanup(sender.wait)
+        self.addCleanup(sender.kill)
+        port = int(sender.stdout.readline())
+        records.rename(records.with_name("moved"))
+        for _ in range(2):
+            with socket.create_connection(("127.0.0.1", port)) as link, link.makefile("rb") as lines:
+                link.settimeout(5)
+                self.assertEqual(lines.readline(), b"6,1,1000000,-;one\n")
+
     def test_the_log_goes_on(self):
         path = pathlib.Path(self.folder.name) / "log"
         after = -1
