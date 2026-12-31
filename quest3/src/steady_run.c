@@ -68,7 +68,7 @@ static void *screen_thread(void *arg)
 }
 int main(void)
 {
-	setenv("Q2VR_QUEST3", "1", 1); int steady = !getenv("PLAIN"); setenv("Q2VR_STEADY", steady ? "1" : "0", 1); setenv("Q2VR_PANEL_HZ", "72", 1); setenv("Q2VR_KMSTRIM", "0", 1);
+	setenv("Q2VR_QUEST3", "1", 1); int steady = !getenv("PLAIN"); setenv("Q2VR_STEADY", steady ? "1" : "0", 1); setenv("Q2VR_PANEL_HZ", "72", 1); setenv("Q2VR_KMSTRIM", "0", 1); setenv("Q2VR_STEADYMODE", "1", 1);
 	leak_main();
 	*run = *(struct dev *)the_device; run->key = token; run->queue = (void *)&token; run->QueueSubmit = (void *)submit; g_panel_P = 13888889; start = now_ns();
 	VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.minImageCount = 3; ci.imageExtent.width = 3264; ci.imageExtent.height = 1744;

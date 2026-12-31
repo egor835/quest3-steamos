@@ -137,7 +137,7 @@ class DisplayTest(unittest.TestCase):
             time.sleep(0.05)
         self.assertTrue(ready.exists(), said.getvalue())
         self.assertEqual(sorted(fake.state), [71, 97, 100, 103])
-        self.assertEqual(light.read_text(), "102")
+        self.assertEqual(light.read_text(), "128")
         time.sleep(0.2)
 
         def ask(size):

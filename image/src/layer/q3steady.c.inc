@@ -157,7 +157,7 @@ static void *steady_thread(void *arg)
 		uint64_t now = now_ns(); int busy = 0;
 		if (now - settings > 500000000ull) {
 			settings = now;
-			g_steady_mode = file_int("/var/lib/q2/steady", 0); g_steady_ahead = file_int("/var/lib/q2/aheadms", envi("Q2VR_PHOTON_MS", 26));
+			g_steady_mode = file_int("/var/lib/q2/steady", envi("Q2VR_STEADYMODE", 0)); g_steady_ahead = file_int("/var/lib/q2/aheadms", envi("Q2VR_PHOTON_MS", 26));
 			g_steady_game = file_int("/run/q3sgame", 0) > 0;
 		}
 		pthread_mutex_lock(&g_steady_lock);
