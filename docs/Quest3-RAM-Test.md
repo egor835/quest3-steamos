@@ -246,6 +246,28 @@ Unlike Gorilla Tag, this game is limited by the graphics chip, and neither chip 
 | A game that keeps the graphics chip busy for 45 % and more over 30 s gets 690 MHz, Meta's highest level, until it ends or the chip reaches 80 degrees | `graphics: slowest allowed level 0` |
 | In a game the processor does not go below 90 % of its speed, as long as it is below 88 degrees. `touch /var/lib/quest3/slowcores` turns this off | `average speed` |
 
+**Result, 12:15.** No stripes after a change of settings, and no page fault. Beat Saber feels no smoother.
+
+| Measured | Before (12:01) | Now |
+| --- | --- | --- |
+| Processor's hottest part | 63 to 70 degrees | 79 to 94 |
+| Drawn from the battery while plugged in | 1.4 to 1.6 A | 2.5 to 3.0 A |
+| Graphics chip | 545 MHz | Between 545 and 690 MHz every few seconds, because it passed 80 degrees. The last minute stayed at 690 |
+| Time between two pictures of the game, last minute | 22.6 ms | 15.7 ms, half of them 11 and half 22 |
+| Graphics chip per picture, last minute | 12.9 ms and 2.6 for SteamVR | 8.6 ms and 3.0 for SteamVR |
+
+The processor's higher speed only made heat, which then slowed the graphics chip. And at 90 a second, 11.6 ms of work do not fit into 11.1 ms: the game changes between 90 and 45 pictures a second, which is seen as jerking.
+
+## Test 40: 72 pictures a second
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| `vr hz 72` lets the screens run at 72 Hz from the next start of SteamVR on, one of the rates in Meta's own list for them. Each picture then has 13.9 ms. `vr hz 90` goes back | `timing: SteamVR at 72 Hz (panel 72 Hz)`, `frame interval avg` near 13.9 |
+| The processor's speed is up to the kernel again, from 40 % on | `hottest` |
+| The graphics chip keeps 690 MHz up to 87 degrees and gets it back below 78 | `graphics: slowest allowed level` |
+
+The head's prediction stays at 26 ms, by calculation: the light comes 2.8 ms later than at 90 Hz, and the next tick, from which SteamVR counts, too.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

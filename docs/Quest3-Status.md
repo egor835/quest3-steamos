@@ -19,7 +19,7 @@ Updated 2026-12-30.
 | Bluetooth | Headphones paired and played (test 22), SteamOS stopped once when they were connected again after a restart (test 23), not in test 24. In Steam's settings only while SteamVR runs, `bt` in the terminal always |
 | Recentering, floor | Work (test 23) |
 | Lost cable | SteamOS waits up to 5 minutes and goes on (test 27) |
-| Windows games | Gorilla Tag runs online with the right picture (test 29), below 90 pictures a second. Sound and sticks work (tests 29 and 31). It makes 30 to 46 pictures a second, SteamVR fills in the rest. The game's main thread is the limit, not the graphics chip (test 32). Head tracking keeps its memory while a game loads (test 34). Beat Saber runs with the right picture, at about 45 pictures a second (test 39). No microphone yet, others do not hear you |
+| Windows games | Gorilla Tag runs online with the right picture (test 29), below 90 pictures a second. Sound and sticks work (tests 29 and 31). It makes 30 to 46 pictures a second, SteamVR fills in the rest. The game's main thread is the limit, not the graphics chip (test 32). Head tracking keeps its memory while a game loads (test 34). Beat Saber runs with the right picture, at 45 to 64 pictures a second. 72 Hz for the screens is to be tested (test 40). No microphone yet, others do not hear you |
 | Installer for Windows | Works from the repository (test 19), the single program was not tried with a headset yet |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
 | Head tracking, tracking cameras | Works (test 17) |

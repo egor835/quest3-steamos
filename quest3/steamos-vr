@@ -37,6 +37,11 @@ case "${1:-start}" in
       *) echo "vr speed auto|full, now $([ -e /var/lib/quest3/fullspeed ] && echo full || echo auto)"; exit 1 ;;
     esac
     ;;
+  hz)
+    now=$(cat /var/lib/q3s/vrhz 2>/dev/null || echo 90)
+    [[ ${2:-} =~ ^(72|90)$ ]] || { echo "vr hz 72|90, now $now. 72 gives a game more time for each picture."; exit 1; }
+    echo "$2" | sudo tee /var/lib/q3s/vrhz > /dev/null && echo "$2 pictures a second from the next start of SteamVR on: 'vr stop', then 'vr'."
+    ;;
   controller)
     case "${2:-}" in
       touch) echo oculus_touch | sudo tee /var/lib/q3s/vrctltype > /dev/null && echo "Games see Touch controllers from the next start of SteamVR on: 'vr stop', then 'vr'. Steam's own menu may not react to them." ;;
@@ -61,7 +66,7 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
     ;;
   *)
-    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr controller frame"
+    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 26, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 90, vr controller frame"
     exit 1
     ;;
 esac

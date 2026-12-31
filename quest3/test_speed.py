@@ -40,14 +40,6 @@ class SpeedTest(unittest.TestCase):
         (self.folder / "state").write_text("running\n")
         self.assertEqual(speeds("speeds"), "")
         self.assertEqual([self.value("policy0/scaling_min_freq"), self.value("policy2/scaling_min_freq")], ["800000", "1200000"])
-        zone = self.folder / "thermal/thermal_zone0"
-        zone.mkdir(parents=True)
-        (zone / "type").write_text("cpu-1-0-0\n")
-        (self.folder / "game").write_text("620980")
-        for heat, wanted in ((70000, "2700000"), (89000, "1200000")):
-            (zone / "temp").write_text(f"{heat}\n")
-            speeds("speeds")
-            self.assertEqual(self.value("policy2/scaling_min_freq"), wanted)
         (self.folder / "fullspeed").touch()
         speeds("speeds")
         self.assertEqual(self.value("policy0/scaling_governor"), "performance")
@@ -70,7 +62,7 @@ class SpeedTest(unittest.TestCase):
             part = part.replace(old, str(new))
         done = subprocess.run(["bash", "-c", 'say() { echo "$*"; }\n' + part + "lowest=9\n" + "graphics\n" * rounds], capture_output=True, text=True)
         self.assertEqual(done.stderr, "")
-        self.assertEqual(done.stdout.count("\n"), 2 if busy >= 45 and rounds > 2 and heat < 80000 else 1)
+        self.assertEqual(done.stdout.count("\n"), 2 if busy >= 45 and rounds > 2 and heat < 87000 else 1)
         return (kgsl / "min_pwrlevel").read_text().strip()
 
     def test_graphics(self):
@@ -81,7 +73,8 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(self.graphics(70000, busy=55, rounds=2), "3")
         self.assertEqual(self.graphics(70000, busy=55, rounds=4), "0")
         self.assertEqual(self.graphics(70000, busy=38, rounds=9), "3")
-        self.assertEqual(self.graphics(81000, busy=55, rounds=9), "3")
+        self.assertEqual(self.graphics(81000, busy=55, rounds=9), "0")
+        self.assertEqual(self.graphics(88000, busy=55, rounds=9), "3")
         (self.folder / "slowgraphics").touch()
         self.assertEqual(self.graphics(70000), "9")
 
