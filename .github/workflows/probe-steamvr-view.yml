@@ -1,0 +1,30 @@
+name: probe-steamvr-view
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Script in quest3/probes that reads SteamVR's files"
+        default: "view.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q btrfs-progs spirv-tools spirv-cross binutils-aarch64-linux-gnu
+          pip install --break-system-packages -q zstandard capstone || pip install -q zstandard capstone
+      - name: SteamOS from Valve's server
+        run: |
+          sudo mkdir -p /mnt/steamos && sudo chown "$USER" /mnt/steamos
+          cd quest3 && python3 -c "import pathlib, valve; valve.disk(pathlib.Path('/mnt/steamos/rootfs.img'))"
+          mkdir -p /tmp/root && sudo mount -t btrfs -o ro,loop /mnt/steamos/rootfs.img /tmp/root
+      - name: Look
+        run: bash "quest3/probes/${{ inputs.script }}" /tmp/root
