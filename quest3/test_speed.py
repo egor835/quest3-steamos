@@ -44,6 +44,45 @@ class SpeedTest(unittest.TestCase):
         speeds("speeds")
         self.assertEqual(self.value("policy0/scaling_governor"), "performance")
 
+    def graphics(self, heat, playing=True):
+        kgsl, zone = self.folder / "kgsl", self.folder / "thermal/thermal_zone0"
+        for folder in (kgsl, zone):
+            folder.mkdir(parents=True, exist_ok=True)
+        if not (kgsl / "min_pwrlevel").exists():
+            (kgsl / "min_pwrlevel").write_text("9\n")
+        (kgsl / "gpu_available_frequencies").write_text("690000000 640000000 599000000 545000000 492000000 456000000 421000000 350000000 317000000 285000000 \n")
+        (zone / "type").write_text("gpuss-0\n")
+        (zone / "temp").write_text(f"{heat}\n")
+        (self.folder / "state").write_text("running\n")
+        (self.folder / "game").write_text("1533390" if playing else "")
+        text = (HERE / "steamos-power").read_text()
+        part = text[text.index("kgsl="):text.index("declare -A floors")]
+        for old, new in (("/sys/class/kgsl/kgsl-3d0", kgsl), ("/sys/class/thermal", self.folder / "thermal"), ("/tmp/q3svr/state", self.folder / "state"), ("/run/q3sgame", self.folder / "game"), ("/var/lib/quest3/", f"{self.folder}/")):
+            part = part.replace(old, str(new))
+        done = subprocess.run(["bash", "-c", 'say() { echo "$*"; }\n' + part + "lowest=9\ngraphics; graphics"], capture_output=True, text=True)
+        self.assertEqual(done.stderr, "")
+        self.assertEqual(done.stdout.count("\n"), 1)
+        return (kgsl / "min_pwrlevel").read_text().strip()
+
+    def test_graphics(self):
+        self.assertEqual(self.graphics(70000), "3")
+        self.assertEqual(self.graphics(91000), "9")
+        self.assertEqual(self.graphics(70000), "3")
+        self.assertEqual(self.graphics(70000, False), "9")
+        (self.folder / "slowgraphics").touch()
+        self.assertEqual(self.graphics(70000), "9")
+
+    def test_graphics_shares(self):
+        kgsl = self.folder / "kgsl"
+        kgsl.mkdir()
+        for name, text in (("gpu_available_frequencies", "690000000 545000000 285000000 "), ("gpu_clock_stats", "0 100 300 "), ("max_pwrlevel", "0"), ("min_pwrlevel", "2"), ("thermal_pwrlevel", "0"), ("gpu_busy_percentage", "40 %"), ("temp", "60000")):
+            (kgsl / name).write_text(text + "\n")
+        text = (HERE / "steamos-status").read_text()
+        part = text[text.index("paint=\n"):text.index("declare -A ticks")].replace("/sys/class/kgsl/kgsl-3d0", str(kgsl))
+        done = subprocess.run(["bash", "-c", f'say() {{ echo "$*"; }}\n{part}paints; echo "900 200 300" > {kgsl}/gpu_clock_stats; paints'], capture_output=True, text=True)
+        self.assertEqual(done.stderr, "")
+        self.assertEqual([line.split(", levels")[0] for line in done.stdout.splitlines()], ["graphics chip: 545 MHz 25 %, 285 MHz 75 %", "graphics chip: 690 MHz 90 %, 545 MHz 10 %"])
+
     def test_clocks(self):
         more = f"\nprintf '300000 400\\n2000000 100\\n' > {self.folder}/cpufreq/policy0/stats/time_in_state\nclocks"
         said = self.run_part("steamos-status", "declare -A ticks", "steamvr() {", "clocks" + more).splitlines()

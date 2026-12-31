@@ -102,6 +102,27 @@ It is not known yet whether the name is the cause. If the game's settings leave 
 | The base's program that puts SteamVR's compositor and the game before Steam's interface did not run here, because its core numbers are for eight cores | It runs with numbers for the Quest 3: Steam's interface on cores 0 to 3, the game's three busiest threads and the compositor on 2 to 5. Meta's tracker still goes before all of them |
 | How many pictures the game really makes was not in the log | `== frames of the game` and `== threads of the game's processes` once a minute |
 
+**Result, 07:00.** The right stick turns the player. The translation table was there all along, under a full path, and names the stick correctly, so why SteamVR did not use it is not known. The second name `/input/joystick` is what changed. The log has a single start of SteamVR, with the Frame's controllers, so `vr controller touch` was not needed.
+
+The speed feels the same. For the first time the log has the numbers, with the game in a room:
+
+| Measured | Value |
+| --- | --- |
+| Time between two pictures of the game | 21.6 ms, about 46 a second. SteamVR shows 90 and fills in the others |
+| Graphics chip per picture of the game | 15.3 ms, 11.1 would be needed for 90 a second |
+| Busiest thread of the game | 77 to 85 % of one core at its highest speed, by a short measurement |
+| All other threads of the game | 20 % of a core and less, so more cores do not help |
+
+## Test 32: the graphics chip's speed
+
+The graphics chip chooses its speed from 285 to 690 MHz by how busy it is, and it was busy only 31 to 49 % of the time in the game. Which speed it chose was not in the log. If it was a low one, the 15.3 ms can shrink.
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| While a game runs in SteamVR, the graphics chip does not go below 545 MHz, one of Meta's own levels. Above 90 degrees this is lifted until it is below 82. `touch /var/lib/quest3/slowgraphics` turns it off | `graphics: slowest allowed level` |
+| The share of time at each speed, once a minute | `graphics chip: ... MHz ... %` |
+| The threads' share is measured over 4 seconds | `== threads of the game's processes` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

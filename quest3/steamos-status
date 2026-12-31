@@ -56,8 +56,19 @@ crowd() {
   local task
   [ -s /run/q3sgame ] || return
   say "== threads of the game's processes, core and share"
-  top -b -H -n 1 -w 160 -d 2 2>/dev/null | sed -n '7,20p' | lines
+  top -b -H -n 2 -w 160 -d 4 2>/dev/null | awk '/^top -/ { part++; row = 0 } part == 2 && ++row >= 7 && row <= 26' | lines
   for task in $(pgrep -x vrcompositor) $(pgrep -x vrserver); do say "| $(cat /proc/$task/comm): $(taskset -pc $task 2>/dev/null | sed 's/.*: //'), nice $(ps -o ni= -p $task)"; done
+}
+paint=
+paints() {
+  local kgsl=/sys/class/kgsl/kgsl-3d0 now
+  now=$(cat $kgsl/gpu_clock_stats 2>/dev/null) || return
+  say "graphics chip: $(awk -v speeds="$(xargs < $kgsl/gpu_available_frequencies)" -v now="$(echo $now)" -v old="$paint" 'BEGIN {
+    count = split(now, a, " "); split(old, b, " "); split(speeds, f, " ")
+    for (i = 1; i <= count; i++) all += a[i] - b[i]
+    for (i = 1; i <= count; i++) if (all > 0 && (a[i] - b[i]) / all >= 0.01) printf "%d MHz %d %%, ", f[i] / 1000000, 100 * (a[i] - b[i]) / all
+  }')levels $(cat $kgsl/max_pwrlevel) to $(cat $kgsl/min_pwrlevel), limit by heat $(cat $kgsl/thermal_pwrlevel 2>/dev/null), busy $(cat $kgsl/gpu_busy_percentage 2>/dev/null), $(cat $kgsl/temp 2>/dev/null)"
+  paint=$(echo $now)
 }
 declare -A ticks work
 clocks() {
@@ -121,7 +132,7 @@ for ((round = 0; ; round++)); do
     say "report finished"
   fi
   [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; }
-  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; timing; crowd; }
+  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)
       vr=$((vr + 1))

@@ -21,11 +21,32 @@ speeds() {
   done
   [ -z "$said" ] || say "speed:$said"
 }
+kgsl=/sys/class/kgsl/kgsl-3d0
+lowest=
+floor=
+hot=0
+graphics() {
+  local want heat
+  [ -w $kgsl/min_pwrlevel ] || return
+  [ -n "$lowest" ] || lowest=$(cat $kgsl/min_pwrlevel)
+  heat=$(for zone in /sys/class/thermal/thermal_zone*; do case "$(cat "$zone/type")" in gpuss-*) cat "$zone/temp" ;; esac; done 2>/dev/null | sort -n | tail -n 1)
+  heat=${heat:-0}
+  if [ $heat -ge 90000 ]; then hot=1; elif [ $heat -lt 82000 ]; then hot=0; fi
+  want=$lowest
+  if [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] && [ -s /run/q3sgame ] && [ $hot = 0 ] && [ ! -e /var/lib/quest3/slowgraphics ]; then
+    want=$(tr ' ' '\n' < $kgsl/gpu_available_frequencies | awk -v lowest="$lowest" '$1 >= 545000000 { level = NR - 1 } END { print level == "" ? lowest : level }')
+  fi
+  [ "$want" != "$floor" ] || return
+  floor=$want
+  echo "$want" > $kgsl/min_pwrlevel
+  say "graphics: slowest allowed level $(cat $kgsl/min_pwrlevel) of $(xargs < $kgsl/gpu_available_frequencies), $((heat / 1000)) degrees"
+}
 declare -A floors
 before=
 low=0
 for ((round = 0; ; round++)); do
   speeds
+  graphics
   if [ -e $supply/usb/online ]; then
     if [ "$(value usb/online)" = 1 ]; then
       case "$(speed)" in super-speed*) wanted=900000 ;; *) wanted=500000 ;; esac
