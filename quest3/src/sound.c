@@ -194,7 +194,7 @@ int main(int argc, char **argv)
 #endif
 	fcntl(3, F_SETFL, fcntl(3, F_GETFL) | O_NONBLOCK);
 	struct pollfd more = { STDIN_FILENO, POLLIN, 0 };
-	mlockall(MCL_CURRENT | MCL_FUTURE);
+	if (!geteuid()) mlockall(MCL_CURRENT | MCL_FUTURE);
 	while (poll(&more, 1, 200) <= 0 && !(set("mic") && !failed("mic"))) {}
 	if (!load()) return 1;
 
@@ -204,6 +204,9 @@ int main(int argc, char **argv)
 	bool no_phones = false, first = false;
 	int quiet = 0, idle = 0, refused = 0, sent = 0;
 	loud_start(&loud);
+	pthread_attr_t small;
+	pthread_attr_init(&small);
+	pthread_attr_setstacksize(&small, 256 * 1024);
 	while (idle < 60) {
 		if (heard && now() - heard > 3) {
 			printf("error: the microphone is silent since 3 s\n");
@@ -213,7 +216,11 @@ int main(int argc, char **argv)
 		if (!listening && !broken && set("mic") && !failed("mic")) {
 			pthread_t thread;
 			listening = true;
-			if (pthread_create(&thread, NULL, listen_thread, NULL)) listening = false; else pthread_detach(thread);
+			if (pthread_create(&thread, &small, listen_thread, NULL)) {
+				printf("error: no thread for the microphone\n");
+				listening = false;
+				broken = true;
+			} else pthread_detach(thread);
 		}
 		if (!out && poll(&more, 1, 50) <= 0) { idle = listening ? 0 : idle + 1; continue; }
 		idle = 0;
