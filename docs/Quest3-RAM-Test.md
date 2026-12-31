@@ -338,13 +338,17 @@ The brightness is free (`brightness changes were blocked`), and the light could 
 | Tracking and SteamVR's driver read their settings from a copy in memory, renewed once a second | Test 42 | `quest3-settings: N settings are in memory` |
 | Meta's tracking programs, the bridge to SteamVR and the controllers' reader keep their memory, 64 MB stay free for the kernel | Test 42 | `kept free 65536` |
 | One program for all sound, `quest3/src/sound.c`, instead of the base's test player | The calls are those of `quest3s/q3stone.c` | `now: speakers` |
-| Headphone socket: `MI2S-LPAIF-RX-PRIMARY`, two channels, 16 bit, keys `A2000002`. A fifth of full scale at most | `resourcemanager_anorak_max98388.xml`, `mixer_paths_anorak_max98388.xml` (`headphones`), and the graph is in `acdb_cal.acdb` | `now: headphone socket` |
+| Headphone socket: `MI2S-LPAIF-RX-PRIMARY`, two channels, 16 bit, keys `A2000002`. A fifth of full scale at most (two fifths since the result below) | `resourcemanager_anorak_max98388.xml`, `mixer_paths_anorak_max98388.xml` (`headphones`), and the graph is in `acdb_cal.acdb` | `now: headphone socket` |
 | The plug: switch `SW_HEADPHONE_INSERT` of the kernel's own `AK4333 Headphone` input | `sound/soc/codecs/ak4333.c` of Meta's kernel | `plug: in` |
 | Microphones: `CODEC_DMA-LPAIF_RXTX-TX-3`, keys `A3000004` and `B1000009` (raw recording), three channels with 24 bit from the microphones, one channel out | The same files (`three-mic`, `PAL_DEVICE_IN_HANDSET_MIC`), the graph is in `acdb_cal.acdb` | `now: microphone`, `loudness: microphone` |
 
 The microphones are on only while a program listens, `vr mic off` keeps them off. If the headset stops within 8 s after the socket or the microphones went on for the first time, the next start leaves them out once. After three failures they are left out until the next start, the speakers go on. There is no echo cancelling yet: others may hear the game through the speakers. The microphone of a headset in the socket is not connected, the chip behind the socket only plays.
 
 `quest3/test_sound.py` runs the program against a pretend sound library. Which keys and channels the real one takes, only the headset shows.
+
+**Result, 14:01.** All of it works at the first try. Tracking did not freeze while Gorilla Tag loaded. The socket switches with the plug in both directions, the microphones work in Steam's test and in Gorilla Tag's voice chat: 249 s in one piece with three channels and 24 bit, no piece lost. The headphones were a little quiet, they get two fifths of full scale now instead of one.
+
+**Screenshots and recordings** are upside down, too bright, and show what is further down than the eyes look. The headset's own picture is right. SteamVR makes them separately. Not solved yet, `quest3/probes/view.sh` looks at which of its programs do it.
 
 ## Test 27: the USB port after a replug
 

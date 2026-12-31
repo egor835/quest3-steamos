@@ -41,7 +41,8 @@ The Quest 3 starts everything from memory: the bootloader loads one image into R
 | Bluetooth | Works, best through SteamVR's own Bluetooth page. SteamOS stopped once while headphones connected, cause unknown |
 | Recentering, floor height | Work |
 | Windows VR games | Gorilla Tag runs, not at full speed |
-| Headphone socket, microphones | New, not tested on a headset yet |
+| Headphone socket, microphones | Work. The microphone of a wired headset does not |
+| Screenshots, recordings | Upside down and too bright |
 | Passthrough | Not yet |
 | Installing on the headset | Not possible, on purpose |
 

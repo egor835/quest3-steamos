@@ -19,7 +19,7 @@
 
 enum { FRAMES = 960, QUIET = 150, PLAY = 100, LISTEN = 101 };
 #define QUIET_LEVEL 0.1f
-#define PHONES_LEVEL 0.2f
+#define PHONES_LEVEL 0.4f
 #define MIC_GAIN 8.0f
 
 struct media { uint32_t rate, channels, format, data_format; };

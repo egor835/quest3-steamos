@@ -90,8 +90,8 @@ class PlayerTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("both 2 a2000000=a2000002 ac000000=ac000002", log)
         peaks = [int(peak) for peak in re.findall(r"close peak (\d+)", log)]
-        self.assertLessEqual(peaks[1], 32767 * 0.2)
-        self.assertGreater(peaks[1], 3000)
+        self.assertLessEqual(peaks[1], 32767 * 0.4)
+        self.assertGreater(peaks[1], 7000)
 
     def test_the_microphone_is_only_on_while_wanted(self):
         said, log, sound, code, _ = self.play("", "+mic", "-mic")
