@@ -38,9 +38,12 @@ class LinkTest(unittest.TestCase):
         path.write_bytes(b"".join(struct.pack(">Q", block) * 512 for block in range(BLOCKS)))
         self.disk = steamos.serve.Disk(str(path))
         self.addCleanup(self.disk.changes.close)
+        self.state, self.role = pathlib.Path(self.folder.name) / "state", pathlib.Path(self.folder.name) / "role"
+        self.state.write_text("configured\n")
+        self.role.touch()
         self.kernel, other = socket.socketpair()
         self.kernel.settimeout(20)
-        self.headset = subprocess.Popen([self.program, str(other.fileno())], pass_fds=[other.fileno()], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.headset = subprocess.Popen([self.program, str(other.fileno()), str(self.state), str(self.role)], pass_fds=[other.fileno()], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         other.close()
         self.addCleanup(self.stop)
         self.port = int(self.headset.stdout.readline())
@@ -113,6 +116,24 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(self.answer({5: 1}), (5, struct.pack(">Q", 7) * 512))
         self.assertIsNone(self.headset.poll())
         self.assertIn("Only the USB connection was gone", self.notes[-1])
+
+    def test_the_port_is_started_again(self):
+        self.away = True
+        self.cut()
+        self.state.write_text("not attached\n")
+        for _ in range(200):
+            if self.role.read_text().count("peripheral") >= 2:
+                break
+            time.sleep(0.02)
+        self.state.write_text("configured\n")
+        self.away = False
+        self.ask(0, 6, 9, 1)
+        self.assertEqual(self.answer({6: 1}), (6, struct.pack(">Q", 9) * 512))
+        time.sleep(0.2)
+        said = self.role.read_text()
+        self.assertTrue(said.startswith("noneperipheralnoneperipheral"), said)
+        time.sleep(0.6)
+        self.assertEqual(self.role.read_text(), said)
 
     def test_the_end(self):
         self.session.shutdown()

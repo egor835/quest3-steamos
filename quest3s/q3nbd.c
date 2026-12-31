@@ -6,6 +6,7 @@
  * q3nbd bootloader     restarts the headset into its boot menu; busybox can't
  *
  * A PC that says Q3SDISK2 may lose the connection for 5 minutes: open requests are kept and asked again (keep_the_disk).
+ * After a replug nothing else in this system starts the USB port again, so care_for_usb does what Android does then.
  *
  * Exits with 0 once the disk is there; a process stays behind that restarts the headset (into Quest OS, nothing is
  * flashed) when the connection ends, when the PC leaves a request unanswered for 90 s, or after <minutes>. It keeps working after switch_root: it is static and needs no file. */
@@ -13,6 +14,7 @@
 #include <endian.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <linux/nbd.h>
 #include <net/if.h>
 #include <poll.h>
@@ -207,11 +209,58 @@ static int one_answer(char **data, size_t *room)
 	return 1;
 }
 
+static int usb_state = -1, usb_role = -1, lights[3] = { -1, -1, -1 }, beat = 1000;
+enum { RED, GREEN, BLUE, OFF_FOR = 4, AGAIN = 12, SILENT_FOR = 25 };
+
+static void light(int color)
+{
+	for (int i = 0; i < 3; i++) if (lights[i] >= 0) (void)!pwrite(lights[i], i == color ? "60" : "0", i == color ? 2 : 1, 0);
+}
+
+static void role(const char *name)
+{
+	if (usb_role >= 0) (void)!pwrite(usb_role, name, strlen(name), 0);
+}
+
+static void *care_for_usb(void *nothing)
+{
+	char state[32] = "", before[32] = "";
+	int off = 0, silent = 0, shown = GREEN, turns = 0;
+
+	for (;;) {
+		ssize_t n;
+		int attached, connected, wanted;
+
+		usleep(beat * 1000);
+		if (lseek(usb_state, 0, SEEK_SET) || (n = read(usb_state, state, sizeof(state) - 1)) <= 0) continue;
+		state[n] = 0;
+		state[strcspn(state, "\n")] = 0;
+		if (strcmp(state, before) && messages >= 0) dprintf(messages, "<4>quest3-disk: USB: %s\n", state);
+		strcpy(before, state);
+		attached = !strcmp(state, "configured");
+		pthread_mutex_lock(&send_lock);
+		connected = pc_side >= 0;
+		pthread_mutex_unlock(&send_lock);
+		off = attached ? 0 : off + 1;
+		silent = attached && !connected ? silent + 1 : 0;
+		wanted = attached && connected ? GREEN : attached ? BLUE : off >= 2 ? RED : shown;
+		if (wanted != shown) light(shown = wanted);
+		if (attached && connected) turns = 0;
+		if (off == OFF_FOR || (off > OFF_FOR && !((off - OFF_FOR) % AGAIN)) || (silent && !(silent % SILENT_FOR))) {
+			tell("<4>quest3-disk: USB is switched off and on, time %ld\n", ++turns, 0);
+			role("none");
+			usleep(beat * 1500);
+			role("peripheral");
+		}
+	}
+	return nothing;
+}
+
 static void keep_the_disk(void)
 {
 	size_t room = ROOM + sizeof(struct reply);
 	char *data = malloc(room);
-	pthread_t sender;
+	pthread_t sender, carer;
 
 	if (!data) _exit(1);
 	memset(data, 0, room);
@@ -222,6 +271,7 @@ static void keep_the_disk(void)
 	mlockall(MCL_CURRENT | MCL_FUTURE);
 	lively(pc_side);
 	if (pthread_create(&sender, NULL, to_the_pc, NULL)) _exit(1);
+	if (usb_state >= 0 && usb_role >= 0 && pthread_create(&carer, NULL, care_for_usb, NULL)) _exit(1);
 	for (;;) {
 		long lost, left;
 		uint64_t ring = 1;
@@ -267,6 +317,7 @@ int main(int argc, char **argv)
 
 	kernel_side = atoi(argv[1]);
 	messages = 2;
+	if (argc > 3) { usb_state = open(argv[2], O_RDONLY); usb_role = open(argv[3], O_WRONLY | O_APPEND); beat = 20; }
 	bell = eventfd(0, EFD_CLOEXEC);
 	door = socket(AF_INET, SOCK_STREAM, 0);
 	setsockopt(door, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
@@ -281,6 +332,16 @@ int main(int argc, char **argv)
 }
 #else
 static void restart(int sig) { (void)sig; reboot(RB_AUTOBOOT); _exit(1); }
+
+static int open_first(const char *pattern, int how)
+{
+	glob_t found;
+	int f = -1;
+
+	if (!glob(pattern, 0, NULL, &found) && found.gl_pathc) f = open(found.gl_pathv[0], how | O_CLOEXEC);
+	globfree(&found);
+	return f;
+}
 
 /* on the cable only, never Wi-Fi */
 static int listen_on(const char *interface, int port)
@@ -341,6 +402,11 @@ int main(int argc, char **argv)
 		pc_side = s; kernel_side = pair[1]; door = l; disk_size = hello.size;
 		bell = eventfd(0, EFD_CLOEXEC);
 		messages = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+		usb_state = open_first("/sys/class/udc/*/state", O_RDONLY);
+		usb_role = open_first("/sys/bus/platform/devices/*.ssusb/mode", O_WRONLY);
+		lights[RED] = open_first("/sys/class/leds/red/brightness", O_WRONLY);
+		lights[GREEN] = open_first("/sys/class/leds/green/brightness", O_WRONLY);
+		lights[BLUE] = open_first("/sys/class/leds/blue/brightness", O_WRONLY);
 		s = pair[0];
 	} else close(l);
 	if ((n = open("/dev/nbd0", O_RDWR | O_CLOEXEC)) < 0) die("/dev/nbd0");

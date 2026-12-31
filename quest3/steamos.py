@@ -126,6 +126,7 @@ class Session:
 
     def again(self):
         start = asked = time.monotonic()
+        networks = {name for _, name in socket.if_nameindex()}
         while not self.ended and time.monotonic() - start < self.patience:
             link = self.look(serve.PORT)
             waited = time.monotonic() - start
@@ -136,13 +137,19 @@ class Session:
                     continue
                 self.note(f"The headset is back after {waited:.0f} s and SteamOS goes on. Only the USB connection was gone: check the cable and the PC's port.")
                 return True
+            now = {name for _, name in socket.if_nameindex()}
+            if now != networks:
+                self.note(f"After {waited:.0f} s: {len(now - networks)} network connections came, {len(networks - now)} went.")
+                networks = now
             if time.monotonic() - asked > 5 * self.pause:
                 asked = time.monotonic()
                 if self.home():
                     self.note(f"Quest OS runs again {waited:.0f} s later: the headset itself restarted.")
                     return False
             time.sleep(self.pause)
-        if not self.ended:
+        if self.ended:
+            self.note(f"Stopped on this PC after waiting {time.monotonic() - start:.0f} s.")
+        else:
             self.note(f"The headset did not come back within {self.patience} s.")
         return False
 

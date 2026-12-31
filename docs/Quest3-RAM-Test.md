@@ -39,6 +39,20 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 27: the USB port after a replug
+
+**Why.** In test 26 the cable was pulled and plugged in again, and SteamOS did not come back. `pc.log` ends with the lost connection at 00:20:33, nothing came from the headset after that. `quest3/init` writes `peripheral` to `a600000.ssusb/mode` once. In Quest OS the USB-C manager (`ucsi_glink`) sets that role to none and back at each replug (`ucsi_handle_connector_change`), which restarts the port and its two PHYs. It is not loaded here, so nothing did.
+
+`q3nbd` does it now (`care_for_usb`): when the port is not `configured` for 4 s, then every 12 s, and when it is configured but the PC does not come for 25 s. It runs from memory, so it works while SteamOS waits for its disk.
+
+| Light | Meaning |
+| --- | --- |
+| Red | The port has no connection to a PC |
+| Blue | The PC sees the headset, its program has not connected yet |
+| Green | The disk is there |
+
+`pc.log` now also says when network connections come and go on the PC, and when somebody pressed Stop.
+
 ## Test 26: the connection to the PC may break
 
 Test 25 stopped 133 s after the start, 1.4 s into a head turn of 97 degrees a second, in the middle of the log and without an error, although an error in the kernel no longer stops everything. Test 23 had ended the same way. What both have in common is not known for certain, but one cause looks exactly like this: `q3nbd` restarted the headset into Quest OS as soon as the connection to SteamOS's disk on the PC was gone, and could not say so, because the log goes the same way.
