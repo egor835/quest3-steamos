@@ -10,6 +10,7 @@ import threading
 import time
 import zipfile
 
+import backup
 import boot
 import firmware
 import image
@@ -124,8 +125,13 @@ def image_is_fresh():
         return False
     root = HERE.parent
     sources = [*HERE.glob("*"), *(HERE / "prebuilt").rglob("*"), *PARTS.glob("*"), *(HERE / "firmware").rglob("*"), *(root / "quest3s").glob("*"), *(root / "tools" / "q2apps").glob("*"), root / "image" / "src" / "init" / "init"]
-    skip = {steamos.IMAGE.name, "ram-test.img", "checked.json"}
+    skip = {steamos.IMAGE.name, backup.IMAGE.name, "ram-test.img", "checked.json"}
     return steamos.IMAGE.stat().st_mtime > newest(path for path in sources if path.name not in skip)
+
+
+def backup_image_is_fresh():
+    sources = [HERE / "init", HERE / "image.py", HERE / "prebuilt" / "q3keep", HERE / "prebuilt" / "picture", HERE / "prebuilt" / "kernel" / "ufs_qcom.ko", PARTS / "Image", PARTS / "modules.tar.gz"]
+    return backup.IMAGE.is_file() and backup.IMAGE.stat().st_mtime > newest(sources)
 
 
 def result(code):
@@ -238,6 +244,51 @@ def start(phone):
         result(steamos.main(lambda text: phone.say(text) or True, phone.running))
     except SystemExit as error:
         raise Problem(str(error)) from None
+
+
+def used_by_apps(found):
+    line = found["ask"]("df -k /storage/emulated/0/Android/data 2>/dev/null | tail -n 1").split()
+    return int(line[2]) << 10 if len(line) > 3 and line[2].isdigit() else 0
+
+
+def back_up(phone):
+    if not have_parts():
+        raise Problem("Press Prepare first: the backup needs the kernel.")
+    found, wrong = headset()
+    if not found:
+        raise Problem(wrong)
+    problems, build, _ = check(found)
+    if problems:
+        raise Problem("\n".join(problems))
+    used, free = used_by_apps(found), shutil.disk_usage(HERE).free
+    least = 16 * GIGABYTE + used
+    if free < least:
+        raise Problem(f"The backup needs about {least // GIGABYTE} GB on this drive. {free // GIGABYTE} GB are free.")
+    if not phone.confirm("This copies everything on the headset's storage to this PC: Quest OS, your apps and your data.\n\n"
+                         "It only reads. Every partition is locked against writing first.\n\n"
+                         f"Apps and data use about {max(1, round(used / GIGABYTE))} GB. It takes 15 to 60 minutes, and the headset restarts into Quest OS at the end.\n\n"
+                         "Anyone who has the backup's folder has your headset's data, so keep it to yourself.\n\nStart the backup now?"):
+        raise valve.Stopped
+    if not backup_image_is_fresh():
+        phone.say("Building the backup image ...")
+        result(image.main(["--backup"]))
+    into_bootloader(phone)
+    try:
+        folder, about = backup.take(phone.say, phone.progress, phone.stop.is_set, lambda text: phone.say(text) or True)
+    except backup.Stopped:
+        raise valve.Stopped from None
+    except (SystemExit, backup.Broken, backup.Lost) as error:
+        raise Problem(str(error)) from None
+    if not about["apps"]:
+        raise Problem("Quest OS itself is saved, but your apps and data are not: this drive is too full.")
+
+
+def last_backup():
+    found = backup.ready()
+    if not found:
+        return "No backup of Quest OS yet."
+    folder, about = found[-1]
+    return f"Backup of Quest OS: {about['made'][:16]}, {sum(entry['bytes'] for entry in about['partitions']) / GIGABYTE:.0f} GB, checked."
 
 
 def run(phone, step):

@@ -140,6 +140,28 @@ class ImageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             image.build(*kernel_parts(self.folder, ["ufs_qcom"]))
 
+    def test_backup(self):
+        driver = self.folder / "ufs_qcom.ko"
+        driver.write_bytes(b"\0vermagic=5.10.252-test SMP\0depends=phy-qcom-ufs\0")
+        program = self.folder / "prebuilt"
+        program.mkdir()
+        for name in ("picture", "q3keep"):
+            (program / name).write_bytes(b"\x7fELF" + name.encode())
+        real = image.HERE
+        with mock.patch.object(image.check_module, "problems", return_value=([], 0, [])), mock.patch.object(image, "HERE", self.folder), mock.patch.object(image, "text", lambda name: (real / name).read_bytes()):
+            made, order = image.build(*kernel_parts(self.folder), keep=driver)
+        files = self.contents(made)
+        storage = files["lib/storage/order"].decode().split()
+        self.assertEqual(storage[-1], "ufs_qcom.ko")
+        self.assertIn("phy_qcom_ufs_qmp_v4_anarok.ko", storage)
+        self.assertTrue(all(f"lib/storage/{name}" in files for name in storage) and not set(storage) & set(order))
+        self.assertIn(b"quest3_keep=1", made[44:1580])
+        self.assertFalse([name for name in files if name.startswith("lib/modules/") and "ufs" in name])
+        self.assertEqual(files["usr/bin/q3keep"], b"\x7fELFq3keep")
+        self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])
+        with mock.patch.object(image.check_module, "problems", return_value=(["another kernel"], 0, [])), self.assertRaisesRegex(ValueError, "does not fit"):
+            image.build(*kernel_parts(self.folder), keep=driver)
+
     def test_a_driver_without_the_block_is_refused(self):
         with self.assertRaisesRegex(ValueError, "motion chip"):
             image.build(*kernel_parts(self.folder, guard=b""))

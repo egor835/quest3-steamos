@@ -86,6 +86,24 @@ def graphics(firmware, test=None):
     return (port.unpacked(test) if test else []) + found
 
 
+def storage(driver, modules_path, order):
+    data = driver.read_bytes()
+    wrong = check_module.problems(data, modules_path)[0]
+    if wrong:
+        raise ValueError(f"the storage driver does not fit: {'; '.join(wrong)}")
+    names = {}
+    with tarfile.open(modules_path) as files:
+        for item in files:
+            if item.isfile() and item.name.endswith(".ko"):
+                names[plain(item.name)] = files.extractfile(item).read()
+    needs = re.search(rb"\0depends=([^\0]*)\0", data)[1].decode().split(",")
+    wanted = load_order([f"{name}.ko" for name in names], dependencies(modules_path), [name for name in ("phy_qcom_ufs", "phy_qcom_ufs_qmp_v4_anarok", *needs) if name], order)
+    if (missing := {plain(name) for name in ("phy_qcom_ufs_qmp_v4_anarok", *needs) if name} - {plain(name) for name in [*wanted, *order]}):
+        raise ValueError(f"the storage driver needs {sorted(missing)}")
+    found = [(f"lib/storage/{name}", names[plain(name)], 0o100644) for name in wanted] + [("lib/storage/ufs_qcom.ko", data, 0o100644)]
+    return [("lib/storage", b"", 0o40755), *found, ("lib/storage/order", ("\n".join([*wanted, "ufs_qcom.ko"]) + "\n").encode(), 0o100644), ("usr/bin/q3keep", (HERE / "prebuilt" / "q3keep").read_bytes(), 0o100755)]
+
+
 def text(name):
     return (HERE / name).read_bytes().replace(b"\r\n", b"\n")
 
@@ -119,7 +137,7 @@ def desktop(mesa):
     return [(name, data, mode) for name, (data, mode) in files.items()]
 
 
-def build(kernel_path, modules_path, extra=(), mesa=None):
+def build(kernel_path, modules_path, extra=(), mesa=None, keep=None):
     kernel, drivers = port.built(kernel_path, modules_path)
     forbidden = words("quest3-left-out.txt")
     names = [pathlib.PurePosixPath(name).name for name, _, _ in drivers]
@@ -150,6 +168,8 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
             print(f"The faster waiting for Windows games is left out: {'; '.join(wrong)}.")
         else:
             own.append((f"usr/share/q3svr/ntsync-{check_module.release(module)}.ko", module, 0o100644))
+    if keep:
+        own += storage(keep, modules_path, order)
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
@@ -157,15 +177,22 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     linux, _ = port.alpine(LINUX.read_bytes())
     ramdisk = b"\0" * 4 + linux + gzip.compress(archive, 6, mtime=0)
     pages = lambda data: data + b"\0" * (-len(data) % PAGE)
-    return header(len(kernel), len(ramdisk), OPTIONS + (STEAMOS if mesa else "")) + pages(kernel) + pages(ramdisk), order
+    return header(len(kernel), len(ramdisk), OPTIONS + (STEAMOS if mesa else " quest3_keep=1" if keep else "")) + pages(kernel) + pages(ramdisk), order
 
 
 def main(arguments=None):
     options = argparse.ArgumentParser(description="Makes the Quest 3's RAM test image. It is for fastboot boot only.")
     options.add_argument("--parts", type=pathlib.Path, default=HERE / "parts", help="folder with Image and modules.tar.gz of the quest3-kernel build")
     options.add_argument("--steamos", action="store_true", help="the image that starts SteamOS, with its disk on the PC (steamos.py)")
+    options.add_argument("--backup", action="store_true", help="the image that reads the headset's storage for backup.py")
     options.add_argument("--out", type=pathlib.Path)
     chosen = options.parse_args(arguments)
+    if chosen.backup:
+        image, _ = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", keep=HERE / "prebuilt" / "kernel" / "ufs_qcom.ko")
+        out = chosen.out or HERE / "backup.img"
+        out.write_bytes(image)
+        print(f"{out}: {len(image) / 2**20:.1f} MiB")
+        return None
     extra = graphics(HERE / "firmware", None if chosen.steamos else chosen.parts / "q3sgputest.tar.gz")
     mesa = chosen.parts / "q2gl.tar.gz" if chosen.steamos else None
     if mesa and not mesa.is_file():

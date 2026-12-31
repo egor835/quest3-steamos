@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/build-quest3-programs.yml'
       - 'quest3s/q3nbd.c'
+      - 'quest3/src/keep.c'
       - 'quest3/src/sound.c'
       - 'quest3/src/fake_agm.c'
       - 'quest3/src/loud.h'
@@ -31,6 +32,10 @@ jobs:
           git clone --depth 1 --branch v1.4.335 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/vkh
       - name: The program for the disk on the PC
         run: aarch64-linux-gnu-gcc -D_GNU_SOURCE -O2 -static -pthread -s -Wl,--build-id=none -o quest3/prebuilt/q3nbd quest3s/q3nbd.c
+      - name: The program that reads the headset's storage for the backup
+        run: |
+          aarch64-linux-gnu-gcc -D_GNU_SOURCE -O2 -march=armv8-a+crc -static -pthread -s -Wl,--build-id=none -o quest3/prebuilt/q3keep quest3/src/keep.c
+          python3 -B quest3/test_backup.py
       - name: The disk on the PC survives a lost cable
         run: python3 -B quest3/test_link.py
       - name: The lenses in SteamVR's driver are the ones that were checked in the headset
@@ -97,7 +102,7 @@ jobs:
           sha256sum quest3/prebuilt/*.so quest3/prebuilt/tracking/* quest3/prebuilt/sound/*
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add quest3/prebuilt/q3nbd quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/tracking quest3/prebuilt/sound
+          git add quest3/prebuilt/q3nbd quest3/prebuilt/q3keep quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/tracking quest3/prebuilt/sound
           git diff --cached --quiet && exit 0
           git commit -m "Quest 3: programs built from the sources [skip ci]"
           git pull --rebase

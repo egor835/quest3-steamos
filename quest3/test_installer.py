@@ -92,8 +92,19 @@ class InstallerTest(unittest.TestCase):
         with mock.patch.object(setup, "into_bootloader", side_effect=AssertionError), self.assertRaises(valve.Stopped):
             setup.start(setup.Phone())
 
+    def test_backup_asks_first(self):
+        found = {"ask": {"df -k /storage/emulated/0/Android/data 2>/dev/null | tail -n 1": "/dev/block/dm-48 469762048 3460300 466301748 1% /data"}.get}
+        self.assertEqual(setup.used_by_apps(found), 3460300 << 10)
+        with mock.patch.object(setup, "have_parts", return_value=True), mock.patch.object(setup, "headset", return_value=(found, "")), mock.patch.object(setup, "check", return_value=([], setup.BUILD, 90)), \
+                mock.patch.object(setup.shutil, "disk_usage", return_value=mock.Mock(free=1 << 40)) as disk, mock.patch.object(setup, "into_bootloader", side_effect=AssertionError):
+            with self.assertRaises(valve.Stopped):
+                setup.back_up(setup.Phone())
+            disk.return_value.free = 10 << 30
+            with self.assertRaisesRegex(setup.Problem, "needs about 19 GB"):
+                setup.back_up(setup.Phone())
+
     def test_the_installer_cannot_flash(self):
-        for name in ("setup_steps.py", "installer.py", "installer_exe.py", "valve.py", "steamos.py", "boot.py"):
+        for name in ("setup_steps.py", "installer.py", "installer_exe.py", "valve.py", "steamos.py", "boot.py", "backup.py"):
             text = (HERE / name).read_text(encoding="utf-8")
             self.assertFalse(re.search(r"[\"'](flash|erase|format|flashing|update|set_active|oem)[\"' ]", text), name)
         import boot

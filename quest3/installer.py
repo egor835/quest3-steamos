@@ -13,7 +13,7 @@ import valve
 
 BACK, PANEL, LINE, TEXT, SOFT, BLUE, GREEN, RED = "#12161c", "#1b212a", "#2c3541", "#e8edf3", "#93a1b1", "#2f8cff", "#3ecf8e", "#ff6b6b"
 FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
-LATER = "Installing SteamOS on the headset itself is not possible yet. This program never writes to the headset."
+LATER = "Installing SteamOS on the headset itself comes next, and it needs this backup first. This program does not write to the headset yet."
 
 
 class Window(setup.Phone):
@@ -53,6 +53,10 @@ class Window(setup.Phone):
         self.main.pack(side="left")
         self.halt = self.button(buttons, "Stop", LINE, self.end)
         self.halt.pack(side="left", padx=10)
+        self.keep = self.button(buttons, "Back up Quest OS", LINE, lambda: self.go(setup.back_up))
+        self.keep.pack(side="right")
+        self.kept = self.label(self.window, "", 10, SOFT)
+        self.kept.pack(anchor="w", padx=24, pady=(0, 8))
         self.label(self.window, LATER, 9, SOFT).pack(side="bottom", anchor="w", padx=24, pady=(0, 12))
         self.log = tkinter.Text(self.window, background="#0c0f13", foreground=SOFT, relief="flat", font=("Consolas" if sys.platform == "win32" else "DejaVu Sans Mono", 9), height=8, wrap="word", state="disabled", padx=10, pady=8)
         self.log.pack(fill="both", expand=True, padx=24, pady=(0, 10))
@@ -135,17 +139,24 @@ class Window(setup.Phone):
             mark.configure(text="\u25cb" if step in left else "\u2713", foreground=SOFT if step in left else GREEN)
         self.main.configure(text="Prepare" if left else "Start SteamOS", state="normal")
         self.halt.configure(state="disabled")
+        self.keep.configure(state="normal" if setup.STEPS[0] not in left and setup.STEPS[1] not in left else "disabled")
+        self.kept.configure(text=setup.last_backup())
         self.draw(0, f"{len(left)} of {len(setup.STEPS)} steps are left." if left else "Everything is ready.")
 
-    def go(self):
+    def go(self, job=None):
         self.stop.clear()
         self.main.configure(state="disabled")
+        self.keep.configure(state="disabled")
         self.halt.configure(state="normal")
-        self.worker = threading.Thread(target=self.work, daemon=True)
+        self.worker = threading.Thread(target=self.work, args=(job,), daemon=True)
         self.worker.start()
 
-    def work(self):
+    def work(self, job=None):
         try:
+            if job:
+                self.speed = (0, 0, 0)
+                setup.run(self, job)
+                return
             left = setup.missing()
             for step in left:
                 self.speed = (0, 0, 0)
