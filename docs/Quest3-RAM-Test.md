@@ -280,9 +280,9 @@ The head's prediction stays at 26 ms, by calculation: the light comes 2.8 ms lat
 | Turned 7 ms before the refresh | 0.035 | 0.12 | 132 |
 | The same with a wrong time for the drawing, 13.9 ms too early | 0.110 | 0.63 | 2461 |
 
-`image/src/layer/q3steady.c.inc` does it: 7 ms before each refresh it takes SteamVR's newest finished picture, compares the head position it was drawn for with the newest one, and `q3steady.comp` copies the picture turned by the difference, through the lens (a grid of 64 x 64 fields for each eye). A picture that SteamVR did not finish in time is shown again, but turned. It only turns: a step to the side is not corrected. The base's own `Q2VR_TW` does the same for the Quest 2's lens and holds SteamVR's head position for a whole tick, this one leaves SteamVR's own guess alone.
+`image/src/layer/q3steady.c.inc` does it: 7 ms before each refresh it takes SteamVR's newest finished picture, compares the head position it was drawn for with the newest one, and `q3steady.comp` copies the picture turned by the difference, through the lens (a grid of 64 x 64 fields for each eye). `quest3/test_steady_shader.py` runs it on a software renderer. A picture that SteamVR did not finish in time is shown again, but turned. It only turns: a step to the side is not corrected. The base's own `Q2VR_TW` does the same for the Quest 2's lens and holds SteamVR's head position for a whole tick, this one leaves SteamVR's own guess alone.
 
-**What is not known:** when a game took its head position. Beat Saber's log says 13.3 ms before the tick at which SteamVR composes. If SteamVR turns the game's picture itself, setting 1 is right, otherwise 2. `vr steady 1`, `2` and `off` work at once. `vrdash` now also calculates for which moment the game drew (`drawn for N ms after the start of the frame`).
+**What is not known:** when a game took its head position. Beat Saber's log says 13.3 ms before the tick at which SteamVR composes. If SteamVR turns the game's picture itself, setting 1 is right, otherwise 2. `vr steady 1`, `2` and `off` work at once, `/var/lib/q3s/nosteady` leaves the whole late turn out from the next start of SteamVR on. `vrdash` now also calculates for which moment the game drew (`drawn for N ms after the start of the frame`).
 
 | Change | What to look for in `kernel.log` |
 | --- | --- |
