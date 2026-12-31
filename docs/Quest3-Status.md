@@ -14,11 +14,11 @@ Updated 2026-12-30.
 | SteamOS's desktop | Works (test 7) |
 | Mouse and keyboard through the PC | Works (test 7) |
 | Wi-Fi, Steam on the desktop | Works (test 8) |
-| Sound | Written, not run yet (test 18) |
+| Sound from the speakers | Works, at most 10 % loud on purpose (test 18). Headphone socket and microphones not started |
 | Bluetooth, charging | Not started |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
 | Head tracking, tracking cameras | Works (test 17) |
-| Controllers | Both tracked, buttons arrive. The lasers pointed the wrong way, changed and not looked at yet (test 18) |
+| Controllers, lasers | Work (test 18) |
 | Steam's pictures | Complete in test 15, no errors in that run |
 | SteamOS on the headset's own storage | Not planned before everything above works |
 

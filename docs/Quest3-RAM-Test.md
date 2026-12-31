@@ -41,6 +41,10 @@ What test 2 answered (measured in the owner's photos, one per lens):
 
 ## Test 18: lasers and sound
 
+**Result: all three work.** The test tone was heard on the desktop, Steam and SteamVR have sound, and the lasers point where the controllers aim, with `vr aim` at 0. From the log: the audio processor ran 6 s after its drivers were started, the sound card was there at once, SteamVR took all seven points of both controllers, and there were no graphics memory errors. No buffer was refused in the 18 s of sound that were counted. Ten of the amplifiers' settings were refused: eight only because `tinymix` wants 1 and 0 instead of On and Off (corrected, not run yet), two because it does not know the value `-6dBFS`.
+
+The battery went from 89 to 84 % in five minutes with SteamVR (2.5 to 2.9 A, chip at 70 to 78 °C), although the cable was connected.
+
 **What test 17 showed.** "A lot better": the head's timing is right. 30 seconds of motion with eight usable pieces also give the point Meta reports: 10 cm above and 11 cm in front of the axis the head turns around, 2 mm to the side. That is between the eyes, so leaving out the base's 7 cm was right.
 
 **The lasers** start at the controllers but point the wrong way. SteamVR asks for a point called `/pose/tip`. Our driver never said where that is and left it to SteamVR to find out. It is not known what SteamVR used instead. Now the driver gives all seven points of the Touch Plus controller (`Points()` in `driver_q2hmd.cpp`), with the numbers from SteamVR's own model of it. The laser gets exactly the direction Meta's tracker reports. `vr aim 10` turns it up by 10 degrees, Ctrl+Alt+Up and Ctrl+Alt+Down by 2, at once.

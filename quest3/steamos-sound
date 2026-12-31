@@ -75,7 +75,7 @@ table=$root/vendor/etc/mixer_paths_anorak_max98388.xml
 wrong=0
 while IFS='|' read -r name value; do
   ( in_android /system/bin/tinymix "$name" "$value" ) < /dev/null > /dev/null 2>&1 || { wrong=$((wrong + 1)); say "not set: $name = $value"; }
-done < <({ sed '/<path /,$d' "$table" | grep -E 'name="(Left|Right)Spk '; sed -n '/<path name="speaker">/,/<\/path>/p' "$table"; } | grep -v 'VI Sense' | sed -n 's/.*<ctl name="\([^"]*\)" value="\([^"]*\)".*/\1|\2/p')
+done < <({ sed '/<path /,$d' "$table" | grep -E 'name="(Left|Right)Spk '; sed -n '/<path name="speaker">/,/<\/path>/p' "$table"; } | grep -v 'VI Sense' | sed -n 's/.*<ctl name="\([^"]*\)" value="\([^"]*\)".*/\1|\2/p' | sed 's/|On$/|1/; s/|Off$/|0/')
 say "amplifiers are set, $wrong settings refused"
 ( in_android /vendor/bin/q3stone 1 0.05 ) 2>&1 | tail -n 12 | lines
 say "that was the test tone"
