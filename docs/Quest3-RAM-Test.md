@@ -39,6 +39,26 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 17: drawn too far ahead
+
+**What test 16 showed.** The world still came along in every fast head movement, and it was worse than before. The 30 seconds of motion in the log say: the tracker's turn rate is right (100.1 to 100.2 % of the real turn in all three axes, up to 343 degrees per second). There were no graphics memory errors in this run either.
+
+**The mistake.** Test 16 took SteamVR's time as counted from the current tick. [Valve's formula](https://github.com/ValveSoftware/openvr/wiki/IVRSystem::GetDeviceToAbsoluteTrackingPose) is "length of a refresh, minus the time since the last tick, plus the time to the light", so it counts from the **next** tick, 11 ms later. The recorded motion, drawn with each setting and compared with where the head really was 37 ms after the tick:
+
+| Setting | Mean error in turns over 60 degrees per second | Along the turn |
+| --- | --- | --- |
+| Test 15: 27 ms, 75 % | 1.6 degrees | 1.4 behind |
+| Test 16: 37 ms, 100 % | 2.1 | 2.0 ahead |
+| Test 16 with 40 ms | 2.6 | 2.6 ahead |
+| Now: 26 ms, 100 % | 0.75 | 0.1 ahead |
+| Now, with 60 % of the change of the turn rate | 0.41 | 0.1 ahead |
+
+It is calculated from SteamVR's documentation and one recording, and fits what was seen both times. The light's 37 ms after the tick are still calculated too. The change of the turn rate (`Q2VR_ANGACC=2`, `Q2VR_ACCMS=22`) is off on the Quest 2, whose tracker gave a rougher turn rate.
+
+**The point it turns around** could not be told from this recording: with a walking or leaning head the four usable pieces give 6 to 10 cm, with 6 cm to the side, which cannot be. The 7 cm stay off.
+
+**Sound.** `quest3/sound.py` copies what the audio processor and its programs need from the headset, only reading. The next step is to start them.
+
 ## Test 16: the world comes along when the head turns
 
 **What test 15 showed.** No picture is missing any more, and the graphics chip had no memory error before or after the tracking drivers were loaded. By the table below it was the caches. That is one run of five minutes, so the count stays in the log. Turning the head still pulled the world along for a moment.
@@ -56,7 +76,7 @@ SteamVR was told 27 ms, and got 75 % of the turn rate (a setting against the Que
 
 **The point it turns around.** The base moves Meta's head position up by 7 cm, because newer trackers are said to report a point in the neck. Six positions from the logs of tests 14 and 15 say otherwise for this headset: the reported point is about 11 cm in front of the axis the head turns around, and above it, so it already is between the eyes. The 7 cm are gone (`meta_eye_offset`). Six positions are few, so the next run writes 30 seconds of head motion into the log (`quest3/steamos-motion`), and `python quest3\motion.py <kernel.log>` works out the point and checks the turn rate.
 
-**To correct it while looking:** Ctrl+Alt+= draws 3 ms further ahead, Ctrl+Alt+- 3 ms less, `vr ahead 40` sets it. It works at once, and `vr ahead` says the value.
+**To correct it while looking** (test 17's value is 26, not 37): Ctrl+Alt+= draws 3 ms further ahead, Ctrl+Alt+- 3 ms less, `vr ahead 26` sets it. It works at once, and `vr ahead` says the value.
 
 | What is seen while turning the head | Then |
 | --- | --- |

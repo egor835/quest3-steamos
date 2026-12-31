@@ -21,12 +21,12 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/panelscale > /dev/null && echo "$2 % from the next start on."
     ;;
   ahead)
-    now=$(cat /var/lib/q3s/ahead 2>/dev/null || cat /var/lib/q3s/photonms)
-    [[ ${2:-} =~ ^([0-9]|[1-8][0-9]|90)$ ]] || { echo "The picture is drawn for $now ms ahead. 'vr ahead 40' changes it at once, more when the world comes along with your head, less when it runs away from it."; exit 1; }
-    echo "$2" | sudo tee /var/lib/q3s/ahead > /dev/null && echo "$2 ms ahead, was $now ms."
+    now=$(cat /var/lib/q3s/aheadms 2>/dev/null || cat /var/lib/q3s/photonms)
+    [[ ${2:-} =~ ^([0-9]|[1-8][0-9]|90)$ ]] || { echo "SteamVR draws $now ms ahead. 'vr ahead 26' is the calculated value, a change works at once."; exit 1; }
+    echo "$2" | sudo tee /var/lib/q3s/aheadms > /dev/null && echo "$2 ms ahead, was $now ms."
     ;;
   *)
-    echo "vr, vr stop, vr size 80, vr ahead 40"
+    echo "vr, vr stop, vr size 80, vr ahead 26"
     exit 1
     ;;
 esac

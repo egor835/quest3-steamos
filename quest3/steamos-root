@@ -14,9 +14,12 @@ if [ "$(cat $NR/opt/q2gl/.quest3 2>/dev/null)" != "$mesa" ]; then
   tar -xzf /usr/share/quest3gl.tar.gz -C $NR/opt/q2gl && echo "$mesa" > $NR/opt/q2gl/.quest3 && log "Mesa is in /opt/q2gl"
 fi
 
-for line in cefmode=gpu stayawake= vrasync=1 photonms=37 predict=100 "meta_eye_offset=0 0 0" probe80.done= composer82.done= "cefflags.ok9=GALLIUM_DRIVER=llvmpipe MESA_VK_WSI_DEBUG=sw --use-angle=vulkan --disable-angle-features=supportsExtendedDynamicState --enable-angle-features=disableFlippingBlitWithCommand"; do
+for line in cefmode=gpu stayawake= vrasync=1 predict=100 "meta_eye_offset=0 0 0" probe80.done= composer82.done= "cefflags.ok9=GALLIUM_DRIVER=llvmpipe MESA_VK_WSI_DEBUG=sw --use-angle=vulkan --disable-angle-features=supportsExtendedDynamicState --enable-angle-features=disableFlippingBlitWithCommand"; do
   [ -e "$NR/var/lib/q3s/${line%%=*}" ] || echo "${line#*=}" > "$NR/var/lib/q3s/${line%%=*}"
 done
+
+echo 26 > $NR/var/lib/q3s/photonms
+rm -f $NR/var/lib/q3s/ahead
 
 rm -rf $NR/opt/quest3/modules
 mkdir -p $NR/opt/quest3/modules $W/sysinit.target.wants

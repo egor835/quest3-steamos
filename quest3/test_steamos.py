@@ -100,6 +100,8 @@ class SteamosTest(unittest.TestCase):
         for name in ("wlan.ko", "quest3.wifi", "quest3.tracking"):
             (here / "lib/modules" / name).write_text(name)
         (root / "var/lib/q3s/cefmode").write_text("cpu\n")
+        (root / "var/lib/q3s/photonms").write_text("37\n")
+        (root / "var/lib/q3s/ahead").write_text("40\n")
         archive = here / "usr/share/quest3gl.tar.gz"
         script = (HERE / "steamos-root").read_text().replace("cp /etc/", f"cp {here}/etc/").replace("/usr/share/", f"{here}/usr/share/").replace(" /lib/modules/", f" {here}/lib/modules/")
 
@@ -117,7 +119,8 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking"})
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
-        self.assertEqual([(root / "var/lib/q3s" / name).read_text() for name in ("photonms", "predict", "meta_eye_offset")], ["37\n", "100\n", "0 0 0\n"])
+        self.assertEqual([(root / "var/lib/q3s" / name).read_text() for name in ("photonms", "predict", "meta_eye_offset")], ["26\n", "100\n", "0 0 0\n"])
+        self.assertFalse((root / "var/lib/q3s/ahead").exists())
         self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
         self.assertEqual(str((units / "etc.mount").readlink()), "/dev/null")
         self.assertTrue((root / "etc/q3s-nosteam").exists() and (root / "etc/quest3").exists())

@@ -64,7 +64,8 @@ def listing(text):
 
 
 class Headset:
-    def __init__(self, adb, serial):
+    def __init__(self, adb, serial, folder=None):
+        self.folder = folder or TARGET
         self.adb = [adb, "-s", serial]
         self.files, self.taken, self.bytes, self.problems = {}, set(), 0, []
 
@@ -103,7 +104,7 @@ class Headset:
             path = posixpath.normpath(posixpath.join(posixpath.dirname(path), entry["target"]))
         if deny.search(path):
             return None, b""
-        data = self.fetch(path, TARGET / "files" / path.lstrip("/"), entry["size"])
+        data = self.fetch(path, self.folder / "files" / path.lstrip("/"), entry["size"])
         if path not in self.taken:
             self.taken.add(path)
             self.bytes += len(data)

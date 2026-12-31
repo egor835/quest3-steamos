@@ -331,11 +331,11 @@ static volatile double g_ahead = 0;
 static void ahead_poll()
 {
 	static const int photon = envi("Q2VR_PHOTON_MS", 16);
-	int fd = open("/var/lib/q2/ahead", 0), v = photon;
+	int fd = open("/var/lib/q2/aheadms", 0), v = photon;
 	if (fd >= 0) { char b[8] = { 0 }; long n = read(fd, b, 7); close(fd); if (n > 0 && b[0] >= '0' && b[0] <= '9') { v = 0; for (int i = 0; i < n && b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (b[i] - '0'); } }
 	if (v > 90) v = 90;
 	double e = (v - photon) * 1e-3;
-	if (e != g_ahead) { Log("q2hmd: the picture is drawn for %d ms after the vsync tick\n", v); g_ahead = e; }
+	if (e != g_ahead) { Log("q2hmd: SteamVR draws for %d ms after the next vsync tick\n", v); g_ahead = e; }
 }
 static double g_aacc[3];
 static int angacc_mode() { static int m = -1; if (m < 0) m = envi("Q2VR_ANGACC", 0); return m; }
@@ -1597,7 +1597,7 @@ public:
 			if (!held && angacc_mode()) {
 				double aw[3]; if (local) for (int i = 0; i < 3; i++) aw[i] = g_aacc[i]; else qrot(q4, g_aacc, aw);
 				if (angacc_mode() == 2) {   // folded in: the mean rate over the prediction (photon time + pose age)
-					static double T = envi("Q2VR_PHOTON_MS", 16) * 1e-3;
+					static double T = envi("Q2VR_ACCMS", envi("Q2VR_PHOTON_MS", 16)) * 1e-3;
 					double hT = 0.5 * (T - p.poseTimeOffset);
 					for (int i = 0; i < 3; i++) p.vecAngularVelocity[i] += aw[i] * hT;
 				} else for (int i = 0; i < 3; i++) p.vecAngularAcceleration[i] = aw[i];

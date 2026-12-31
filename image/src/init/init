@@ -1075,9 +1075,9 @@ DESK = {22: ('PC mode', lambda: run('/usr/bin/q2usbpc')),                    # U
 if os.path.exists('/etc/quest3'):
     def ahead_default():
         try: return int(open('/var/lib/q2/photonms').read().strip())
-        except Exception: return 37
-    HOT[13] = ('picture drawn 3 ms further ahead', lambda: adjust('ahead', 3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
-    HOT[12] = ('picture drawn 3 ms less far ahead', lambda: adjust('ahead', -3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
+        except Exception: return 26
+    HOT[13] = ('picture drawn 3 ms further ahead', lambda: adjust('aheadms', 3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
+    HOT[12] = ('picture drawn 3 ms less far ahead', lambda: adjust('aheadms', -3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
     DESK[13], DESK[12] = HOT[13], HOT[12]
 for k in (26, 27, 39, 40, 35, 18, 23, 24, 25): DESK[k] = HOT[k]
 HOT[49] = DESK[49]                                                                    # desk-251b: Ctrl+Alt+N works in VR too                       # [ ] ; ' H E I work outside VR too
@@ -3883,7 +3883,7 @@ else
   L "display: compositor output 1920x3664 (panel size)"
   [ ! -e /etc/quest3 ] || DISPENV="export Q2VR_DISPLAY_W=4128 Q2VR_DISPLAY_H=2208"
 fi
-[ ! -e /etc/quest3 ] || { EYESWAP=0; VRDIRECT=0; DISPENV="$DISPENV Q2VR_QUEST3=1 Q2VR_MESHRES=97"; }
+[ ! -e /etc/quest3 ] || { EYESWAP=0; VRDIRECT=0; DISPENV="$DISPENV Q2VR_QUEST3=1 Q2VR_MESHRES=97 Q2VR_ANGACC=2 Q2VR_ACCMS=22"; }
 # desk-162, from the Steam Frame's own setup (Quest1-SteamOS notes, steamframe-stack.md): SteamVR starts the compositor
 # through vrcompositor-launcher, which gives it CAP_SYS_NICE (real-time threads + a high-priority GPU queue, so it keeps
 # its frame deadlines when the app is slow).  On the Frame the launcher carries that file capability; here it did not
