@@ -1,0 +1,144 @@
+import contextlib
+import io
+import pathlib
+import random
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import steamos
+
+BLOCK, BLOCKS = 4096, 256
+
+
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("gcc"), "needs Linux and gcc")
+class LinkTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.place = tempfile.TemporaryDirectory()
+        cls.program = f"{cls.place.name}/q3nbd"
+        subprocess.run(["gcc", "-D_GNU_SOURCE", "-O1", "-Wall", "-Werror", "-pthread", "-DQ3NBD_TEST", "-o", cls.program, HERE.parent / "quest3s/q3nbd.c"], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.place.cleanup()
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        path = pathlib.Path(self.folder.name) / "rootfs.img"
+        path.write_bytes(b"".join(struct.pack(">Q", block) * 512 for block in range(BLOCKS)))
+        self.disk = steamos.serve.Disk(str(path))
+        self.addCleanup(self.disk.changes.close)
+        self.kernel, other = socket.socketpair()
+        self.kernel.settimeout(20)
+        self.headset = subprocess.Popen([self.program, str(other.fileno())], pass_fds=[other.fileno()], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        other.close()
+        self.addCleanup(self.stop)
+        self.port = int(self.headset.stdout.readline())
+        self.notes, self.away, self.quest_os = [], False, False
+        self.session = steamos.Session(self.disk, self.notes.append, look=self.look, home=lambda: self.quest_os, patience=8, pause=0.05)
+        self.worker = threading.Thread(target=self.session.run, args=(self.look(0),), daemon=True)
+        self.worker.start()
+        while not self.session.link:
+            time.sleep(0.01)
+
+    def stop(self):
+        self.headset.kill()
+        self.headset.wait()
+        self.headset.stdout.close()
+        self.headset.stderr.close()
+        self.kernel.close()
+
+    def look(self, _):
+        with contextlib.suppress(OSError):
+            return None if self.away else socket.create_connection(("127.0.0.1", self.port))
+
+    def cut(self):
+        with contextlib.suppress(OSError):
+            self.session.link.shutdown(2)
+
+    def ask(self, kind, handle, block=0, count=0, data=b""):
+        self.kernel.sendall(struct.pack(">IIQQI", 0x25609513, kind, handle, block * BLOCK, count * BLOCK) + data)
+
+    def answer(self, open_reads):
+        magic, error, handle = struct.unpack(">IIQ", steamos.serve.receive(self.kernel, 16))
+        self.assertEqual((magic, error), (0x67446698, 0))
+        return handle, steamos.serve.receive(self.kernel, open_reads.get(handle, 0) * BLOCK)
+
+    def test_nothing_is_lost(self):
+        chance = random.Random(3)
+        now = {block: struct.pack(">Q", block) * 512 for block in range(BLOCKS)}
+        cuts, handle = 0, 0
+        for turn in range(150):
+            reads, expected = {}, {}
+            blocks = chance.sample(range(0, BLOCKS, 32), 8)
+            for block in blocks:
+                handle += 1
+                count = chance.randint(1, 32)
+                if chance.random() < 0.5:
+                    data = chance.randbytes(count * BLOCK)
+                    for at in range(count):
+                        now[block + at] = data[at * BLOCK:(at + 1) * BLOCK]
+                    self.ask(1, handle, block, count, data)
+                    expected[handle] = b""
+                else:
+                    reads[handle], expected[handle] = count, b"".join(now[block + at] for at in range(count))
+                    self.ask(0, handle, block, count)
+                if chance.random() < 0.04:
+                    self.cut()
+                    cuts += 1
+            while expected:
+                found, data = self.answer(reads)
+                self.assertEqual(bytes(data), expected.pop(found))
+        self.assertGreater(cuts, 20)
+        self.assertTrue(any("SteamOS goes on" in note for note in self.notes))
+        self.assertEqual(b"".join(self.disk.read(block * BLOCK, BLOCK) for block in range(BLOCKS)), b"".join(now[block] for block in range(BLOCKS)))
+
+    def test_waits_for_the_cable(self):
+        self.away = True
+        self.cut()
+        time.sleep(0.3)
+        self.ask(0, 5, 7, 1)
+        time.sleep(1)
+        self.away = False
+        self.assertEqual(self.answer({5: 1}), (5, struct.pack(">Q", 7) * 512))
+        self.assertIsNone(self.headset.poll())
+        self.assertIn("Only the USB connection was gone", self.notes[-1])
+
+    def test_the_end(self):
+        self.session.shutdown()
+        self.assertEqual(self.headset.wait(5), 0)
+        self.worker.join(5)
+        self.assertFalse(self.worker.is_alive())
+        self.assertEqual(self.notes, [])
+
+    def test_the_headset_restarted(self):
+        self.away = self.quest_os = True
+        self.headset.kill()
+        self.worker.join(5)
+        self.assertFalse(self.worker.is_alive())
+        self.assertIn("the headset itself restarted", self.notes[-1])
+
+    def test_the_log_goes_on(self):
+        path = pathlib.Path(self.folder.name) / "log"
+        after = -1
+        for records in (b"6,1,1000000,-;one\n6,2,2000000,-;two\n", b"6,1,1000000,-;one\n SUB=x\n6,2,2000000,-;two\n6,3,3000000,-;three\n"):
+            ours, headset = socket.socketpair()
+            headset.sendall(records)
+            headset.close()
+            with contextlib.redirect_stdout(io.StringIO()):
+                after = steamos.follow(ours, path, "SERIAL", after=after)
+        self.assertEqual([line.split()[-1] for line in path.read_text().splitlines()], ["one", "two", "three"])
+
+
+if __name__ == "__main__":
+    unittest.main()

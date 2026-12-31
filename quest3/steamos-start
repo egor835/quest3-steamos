@@ -20,7 +20,7 @@ make_writable() {
 
 steamos() {
   tell "Waiting for SteamOS's disk" "keep the window on the PC open"
-  q3nbd usb0 10809 120 || { tell "No disk from the PC" ""; return 1; }
+  q3nbd usb0 10809 1440 || { tell "No disk from the PC" ""; return 1; }
   kill $timer
   echo 0 > /proc/sys/kernel/panic_on_oops
   make_writable || { tell "SteamOS's disk cannot be changed" "see the log on the PC"; return 1; }

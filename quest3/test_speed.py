@@ -18,7 +18,7 @@ class SpeedTest(unittest.TestCase):
             (policy / "stats").mkdir(parents=True)
             for file, value in (("scaling_governor", "performance"), ("cpuinfo_min_freq", lowest), ("cpuinfo_max_freq", highest), ("scaling_min_freq", lowest)):
                 (policy / file).write_text(f"{value}\n")
-            (policy / "stats/time_in_state").write_text(f"{lowest} 100\n{highest} 100\n")
+            (policy / "stats/time_in_state").write_text(f"{lowest} 100\n{highest} 100\n0 0\nN/A 08\n")
 
     def value(self, name):
         return (self.folder / "cpufreq" / name).read_text().strip()

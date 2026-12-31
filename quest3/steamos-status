@@ -15,12 +15,14 @@ clocks() {
   for policy in /sys/devices/system/cpu/cpufreq/policy*; do
     [ -r "$policy/stats/time_in_state" ] || continue
     name=${policy##*policy} all=0 sum=0
-    while read -r speed time; do
+    while read -r speed time _; do
+      [[ $speed =~ ^[1-9][0-9]*$ && $time =~ ^[1-9][0-9]*$ ]] || continue
       all=$((all + time)) sum=$((sum + speed / 1000 * time))
     done < "$policy/stats/time_in_state"
     [ $((all - ${ticks[$name]:-0})) -le 0 ] || text="$text cpu$name $(((sum - ${work[$name]:-0}) / (all - ${ticks[$name]:-0}))) of $(($(cat $policy/cpuinfo_max_freq) / 1000)) MHz ($(cat $policy/scaling_governor)),"
     ticks[$name]=$all work[$name]=$sum
   done
+  [ -n "$text" ] || text=" unknown, $(head -c 80 /sys/devices/system/cpu/cpufreq/policy0/stats/time_in_state 2>&1 | tr '\n\t' '  ')"
   say "average speed:${text%,}"
 }
 steamvr() {
@@ -65,11 +67,11 @@ for ((round = 0; ; round++)); do
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
-  [ $((round % 20)) -ne 19 ] || { heat; clocks; }
+  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)
       vr=$((vr + 1))
-      [ $vr -ne 1 ] || /opt/quest3/motion &
+      [ $vr -ne 1 ] || [ -e /run/quest3-motion.done ] || { touch /run/quest3-motion.done; /opt/quest3/motion & }
       [ $vr -ne 12 ] && [ $vr -ne 60 ] || steamvr
       ;;
     stopping)

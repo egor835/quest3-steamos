@@ -39,7 +39,24 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 26: the connection to the PC may break
+
+Test 25 stopped 133 s after the start, 1.4 s into a head turn of 97 degrees a second, in the middle of the log and without an error, although an error in the kernel no longer stops everything. Test 23 had ended the same way. What both have in common is not known for certain, but one cause looks exactly like this: `q3nbd` restarted the headset into Quest OS as soon as the connection to SteamOS's disk on the PC was gone, and could not say so, because the log goes the same way.
+
+| Change | Where |
+| --- | --- |
+| A lost connection no longer ends SteamOS. Open requests are kept and asked again, for up to 5 minutes | `quest3s/q3nbd.c`, only for a PC that says `Q3SDISK2` |
+| The PC connects again by itself and continues `kernel.log` | `quest3/steamos.py` |
+| `pc.log` beside `kernel.log` says how it ended: "Only the USB connection was gone" or "the headset itself restarted" | `quest3/steamos.py` |
+| SteamOS no longer restarts after 2 hours, but after 24 | `quest3/steamos-start` |
+
+`quest3/test_link.py` cuts the connection again and again while blocks are read and written, and compares every byte.
+
+The average speed was not written in test 25: a line that is no number ended `steamos-status`. Such lines are left out now.
+
 ## Test 25: the processor's speed, and coloured edges
+
+**Result.** The cores were switched to `schedutil` 10 s after the start. SteamVR drew 896 and 894 pictures in 10 s, as before. Too short for a judgement of the heat.
 
 **Speed.** The bootloader starts the kernel with `cpufreq.default_governor=performance` (Kernel command line in `kernel.log`), so all cores ran at their highest speed all the time. The base changes that in `quest3s/hardware.sh`, which the Quest 3's image leaves out. `quest3/steamos-power` now does it: `schedutil`, and at least 40 % of the highest speed while SteamVR runs, a chosen value against late pictures. `vr speed full` goes back for comparing. `average speed` in `kernel.log` says every minute how fast the cores really ran.
 

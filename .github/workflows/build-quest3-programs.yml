@@ -28,7 +28,9 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross clang lld glslang-tools
           git clone --depth 1 --branch v1.4.335 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/vkh
       - name: The program for the disk on the PC
-        run: aarch64-linux-gnu-gcc -D_GNU_SOURCE -O2 -static -s -Wl,--build-id=none -o quest3/prebuilt/q3nbd quest3s/q3nbd.c
+        run: aarch64-linux-gnu-gcc -D_GNU_SOURCE -O2 -static -pthread -s -Wl,--build-id=none -o quest3/prebuilt/q3nbd quest3s/q3nbd.c
+      - name: The disk on the PC survives a lost cable
+        run: python3 -B quest3/test_link.py
       - name: The lenses in SteamVR's driver are the ones that were checked in the headset
         run: |
           clang++ -w -O1 -fno-exceptions -fno-rtti -std=c++17 -isystem image/src/hmd/stub -Iimage/src/hmd -o /tmp/check quest3/src/vr_lens_check.cpp
