@@ -5421,6 +5421,11 @@ def timing_report():
         with open('/dev/kmsg', 'w') as k: k.write('q2-vr: ' + msg[:1000] + '\n')
     except Exception:
         pass
+def where_report():
+    if not power_menu: return
+    for origin, name in ((0, 'seated'), (1, 'standing'), (2, 'raw')):
+        p = (Pose * 1)(); power_menu.poses(origin, 0.0, p, 1)
+        if p[0].valid: log('measured head, %s: %s' % (name, ' '.join('%.2f' % x for x in p[0].m)))
 t_timing = t_tune = time.time()
 try: tuner = make_tuner()
 except Exception as e: tuner = None; log('no measuring of games: %s' % e)
@@ -5489,7 +5494,7 @@ def step():
         pass
     if timings and time.time() - t_timing > (10 if os.path.exists('/tmp/q2dashreq') else 60):      # often only for the benchmarks
         t_timing = time.time()
-        try: timing_report()
+        try: timing_report(); where_report()
         except Exception as e: log('frame timing: %s' % e); timings = None
     if timings and tuner and time.time() - t_tune > 10:
         t_tune = time.time()
@@ -11618,6 +11623,9 @@ class SleepSession:
 
     def panel_off(self, crtc):
         """After PAUSE: q2kmsd took the picture away, but the panel is still on, glows and gets warm."""
+        if os.path.exists(self.p('/etc/quest3')):
+            self.log('panel stays on, dark', to_kmsg=True)
+            return
         try:
             fd = self.drm_open()
             try:

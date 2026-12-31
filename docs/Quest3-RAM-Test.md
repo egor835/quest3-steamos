@@ -192,6 +192,24 @@ Not started on the Quest 3 yet. The base ran it on a Quest 2 (`HISTORY.md` 439, 
 | The layer decides for each shared image how the game stores it: plain rows with the flag for extended usage, the driver's choice without it. If the sizes of both sides differ, it takes the other way from the next image on and remembers it until the restart (`quest3/src/share_check.c` tests this) | `shared images of kind 1: plain layout`, both sizes equal |
 | `/var/log/q3s` is in memory, 96 MB at most | `log folder: tmpfs`, `biggest gap` |
 
+**Result, 08:09.** Beat Saber's picture is right: both sides have 18325504 bytes, and there were no more page faults. 50 to 60 pictures a second in the menu. Three new problems:
+
+| Seen | Known |
+| --- | --- |
+| The menu is upside down and below the floor, recentering does not help. The sabers follow the hands | Not known. Gorilla Tag, which does not use OpenXR, is upright |
+| Only the left eye saw the loading picture | Not known |
+| After sleep the left eye stays black (end of the 07:52 run) | Asleep, the display was switched off as a whole, and on again without a picture. The log says that all went well. The Quest 3 has two screens on one connection. Why the left one stayed dark is not known |
+
+## Test 37: sleep, and what is upside down
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| Asleep, both screens keep their power and only go dark. This costs a little more battery during sleep | `panel stays on, dark` |
+| Where the head is for SteamVR, once a minute, in the three ways a game can ask for it | `measured head, seated / standing / raw` |
+| The game's own log and SteamVR's room file, without account numbers and long keys | `Player.log`, `chaperone_info.vrchap` |
+
+The last two only collect facts for the upside-down menu.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

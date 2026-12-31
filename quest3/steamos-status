@@ -97,6 +97,17 @@ worker() {
   settings=$(tr '\0' '\n' < /proc/$task/environ | sed -n 's/^FEX_APP_CONFIG=//p')
   [ ! -r "$settings" ] || tr -d '\n' < "$settings" | tr -s ' ' | lines 900
 }
+letters() {
+  local file now
+  for file in /home/steamos/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users/steamuser/AppData/LocalLow/*/*/Player.log /home/steamos/.local/share/Steam/logs/*[xX][rR]*.txt /home/steamos/.local/share/Steam/logs/vrclient_*.txt /home/steamos/.local/share/Steam/config/chaperone_info.vrchap; do
+    [ -f "$file" ] && [ "$file" -nt /proc/1/stat ] || { [ "${file##*.}" = vrchap ] && [ -f "$file" ]; } || continue
+    now=$(stat -c %s "$file")
+    [ "${shown[$file]:-0}" != "$now" ] || continue
+    say "== ${file#/home/steamos/.local/share/Steam/}, $now bytes"
+    { [ "${shown[$file]:-0}" != 0 ] || head -c 5000 "$file"; echo; tail -c +$((${shown[$file]:-0} + 1)) "$file" | grep -a -i -E 'xr|origin|recenter|flip|graphics|direct3d|vulkan|error|exception|stereo|space' | tail -n 50; } | sed -E 's/7656[0-9]{13}/<id>/g; s/[A-Za-z0-9+_-]{32,}/<long>/g; s/[^ ]+@[^ ]+/<mail>/g' | lines 300
+    shown[$file]=$now
+  done
+}
 declare -A ticks work
 clocks() {
   local policy name all=0 sum=0 speed time text=
@@ -159,7 +170,7 @@ for ((round = 0; ; round++)); do
     say "report finished"
   fi
   [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; }
-  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; [ ! -s /run/q3sgame ] || { room; worker; }; }
+  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)
       vr=$((vr + 1))
