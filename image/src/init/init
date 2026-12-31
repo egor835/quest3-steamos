@@ -1866,7 +1866,7 @@ while [ \$k -lt 30 ]; do
   # OPAQUE_FD timeline semaphores with the compositor.  Turnip on KGSL cannot export those; SteamVR's own processes get
   # them from our layer (q2vrdisplay emulates them), Steam did not -> the webhelper segfaulted (signal 11) right after
   # its overlay Vulkan setup and Steam quit (desk-186/187: every ~15 s).  So Steam gets the layer too while VR runs.
-  LAY=""; [ -n "\$VRA" ] && [ ! -e /var/lib/q2/nosteamlayer ] && LAY="Q2VR_LAYER=1 Q2VR_LOGDIR=1 Q2VR_STATUS=0 Q2VR_EXTTRACE=0 Q2VR_EXTLINEAR=\$( [ -e /var/lib/q2/extlinear ] && echo 1 || echo 0 )"
+  LAY=""; [ -n "\$VRA" ] && [ ! -e /var/lib/q2/nosteamlayer ] && LAY="Q2VR_LAYER=1 Q2VR_LOGDIR=1 Q2VR_STATUS=0 Q2VR_EXTTRACE=\$( [ -e /var/lib/q2/exttrace ] && echo 1 || echo 0 ) Q2VR_EXTLINEAR=\$( [ -e /var/lib/q2/extlinear ] && echo 1 || echo 0 )"
   # desk-439: a game's eye images are shared with SteamVR in the plain layout SteamVR uses (else: coloured lines)
   [ -n "\$LAY" ] && [ -e /var/lib/q2/nogamelinear ] && LAY="\$LAY Q2VR_GAMELINEAR=0"
   # desk-439: VR games render in tiles (Beat Saber 39.5 -> 14.7 ms GPU per frame)
@@ -3922,7 +3922,7 @@ export HOME="$HOMED" USER=$U XDG_RUNTIME_DIR=/run/user/$UIDN DISPLAY=:0 LANG=C.U
 # every process (since desk-253) cost the compositor ~3 ms a frame (7.6 -> 10.7 ms GPU, ~30% frames dropped); the panel
 # test's variant F proved Steam's VR panels work without it.  /var/lib/q2/extlinear = old behaviour.
 Q2EXTLIN=0; [ -e /var/lib/q2/extlinear ] && Q2EXTLIN=1
-export VK_ICD_FILENAMES="$ICD" LD_LIBRARY_PATH="$B:/opt/q2gl/lib" Q2VR_LAYER=1 Q2VR_HOSTIMPORT=$VRDIRECT Q2VR_EXTTRACE=0 Q2VR_EXTLINEAR=\$Q2EXTLIN
+export VK_ICD_FILENAMES="$ICD" LD_LIBRARY_PATH="$B:/opt/q2gl/lib" Q2VR_LAYER=1 Q2VR_HOSTIMPORT=$VRDIRECT Q2VR_EXTTRACE=$( [ -e /var/lib/q2/exttrace ] && echo 1 || echo 0 ) Q2VR_EXTLINEAR=\$Q2EXTLIN
 $DISPENV
 export VRCOMPOSITOR_TU_DEBUG="$CTU"
 # desk-363: vsync ticks this many us ahead of the real refresh, so the compositor starts early enough for our copy +

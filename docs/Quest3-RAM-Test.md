@@ -59,6 +59,10 @@ SteamOS's disk had 10 GB, 3 of them free, too little for a game together with Pr
 | Meta's tracker starts again, up to 3 times, when it ended by itself while SteamVR runs. Not after its firmware watchdog stopped it | `quest3/steamos-tracking` |
 | Crashed programs no longer leave copies of their memory on the disk | `coredump.conf.d/quest3.conf` |
 
+**Second try, 02:07.** The file system grew to 100 GB, Gorilla Tag (1533390) and Proton were installed, the game started after 16 s and showed coloured blocks instead of its picture. No graphics memory errors, 890 pictures in 10 s, 278 MB of memory left with the game running. The connection broke once more by itself at 302 s and was back after a second.
+
+**The blocks.** The base knows them from Beat Saber (`HISTORY.md`, 439): one side of a shared eye image is compressed (UBWC), the other is not. On the Quest 2 SteamVR's side is plain, so the display layer makes the game's side plain too. In Mesa an image that shaders write to is only compressed where `supports_uav_ubwc` is set (`ubwc_possible()` in `tu_image.cc`): not for the Adreno 650, but for the Adreno 740 (`a7xx_gen2` in `freedreno_devices.py`). So SteamVR's side should be compressed here, and making the game's side plain is what breaks it. `nogamelinear` turns that off for the Quest 3, and `exttrace` writes the sizes of both sides into `kernel.log` (`== shared images`) to check this.
+
 There is no way back to an older version of this program once the file system has grown: it would show a disk that is too small.
 
 ## Test 27: the USB port after a replug

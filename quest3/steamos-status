@@ -24,6 +24,16 @@ games() {
     esac
   done
 }
+pictures() {
+  local file size words='ext-image|ext-memory|shared images|tiled rendering'
+  for file in /tmp/q2vrdisplay-*.log /var/log/q3s/vrlogs/vrcompositor-stdout.txt; do
+    size=$(grep -a -c -E "$words" "$file" 2>/dev/null) || continue
+    [ "${shown[$file]:-0}" != "$size" ] || continue
+    say "== shared images, ${file##*/}"
+    grep -a -E "$words" "$file" | tail -n +$((${shown[$file]:-0} + 1)) | tail -n 40 | lines
+    shown[$file]=$size
+  done
+}
 declare -A ticks work
 clocks() {
   local policy name all=0 sum=0 speed time text=
@@ -84,7 +94,7 @@ for ((round = 0; ; round++)); do
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
-  [ $((round % 5)) -ne 4 ] || games ""
+  [ $((round % 5)) -ne 4 ] || { games ""; pictures; }
   [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)

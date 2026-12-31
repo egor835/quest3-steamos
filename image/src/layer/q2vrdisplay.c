@@ -1863,8 +1863,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_CreateImage(VkDevice dv, const VkImageCr
 	// desk-439: with it off, SteamVR still creates a game's eye images uncompressed, while the game's side (Proton: with a
 	// format list) came out compressed: 18382848 bytes needed, 18137088 given -> Beat Saber showed coloured lines.  So in
 	// a game's own process the OPAQUE_FD images it shares with SteamVR stay plain.  Q2VR_GAMELINEAR=0 turns that off.
-	int norm = 0, all = envi("Q2VR_EXTLINEAR", 1);
-	if (all || (is_game() && envi("Q2VR_GAMELINEAR", 1))) {
+	int norm = 0, all = envi("Q2VR_EXTLINEAR", 1), plain = all || (is_game() && envi("Q2VR_GAMELINEAR", 1));
+	if (plain || is_game()) {
 		uint32_t ht = 0; int mod = 0;
 		for (const VkBaseInStructure *p = ci->pNext; p; p = p->pNext) {
 			if (p->sType == VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO) ht = ((const VkExternalMemoryImageCreateInfo *)p)->handleTypes;
@@ -1874,7 +1874,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL q_CreateImage(VkDevice dv, const VkImageCr
 		int compressed = ci->format >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && ci->format <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK;
 		if ((ht & (VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT | (all ? VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT : 0))) && !mod && !depth && !compressed
 		    && ci->tiling == VK_IMAGE_TILING_OPTIMAL && ci->samples == VK_SAMPLE_COUNT_1_BIT) {
-			norm = 1; if (is_game() && (ht & VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT)) game_tu_vr();
+			norm = plain; if (is_game() && (ht & VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT)) game_tu_vr();
 		}
 	}
 	VkResult r;
