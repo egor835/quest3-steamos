@@ -69,13 +69,13 @@ static void *screen_thread(void *arg)
 int main(void)
 {
 	setenv("Q2VR_QUEST3", "1", 1); int steady = !getenv("PLAIN"); setenv("Q2VR_STEADY", steady ? "1" : "0", 1); setenv("Q2VR_PANEL_HZ", "72", 1); setenv("Q2VR_KMSTRIM", "0", 1); setenv("Q2VR_STEADYMODE", "1", 1);
+	qthread a, b, h; pthread_create(&h, 0, head_thread, 0); sleep_ns(50000000);
 	leak_main();
 	*run = *(struct dev *)the_device; run->key = token; run->queue = (void *)&token; run->QueueSubmit = (void *)submit; g_panel_P = 13888889; start = now_ns();
 	VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.minImageCount = 3; ci.imageExtent.width = 3264; ci.imageExtent.height = 1744;
 	ci.imageFormat = VK_FORMAT_B8G8R8A8_SRGB; ci.imageArrayLayers = 1;
 	VkSwapchainKHR s = 0; offer = 1; fail_at = 0;
-	qthread a, b, h;
-	pthread_create(&a, 0, clock_thread, 0); pthread_create(&h, 0, head_thread, 0); sleep_ns(50000000);
+	pthread_create(&a, 0, clock_thread, 0); sleep_ns(50000000);
 	CHECK(create_swapchain(run, &ci, &s) == VK_SUCCESS, "%s", "swapchain");
 	struct swapchain *c = shown = sc_of(s); CHECK(!c->tw == !steady, "%s", "the late turn is set up");
 	pthread_create(&b, 0, order_thread, 0); pthread_create(&b, 0, screen_thread, 0);
