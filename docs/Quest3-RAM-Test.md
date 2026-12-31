@@ -354,7 +354,7 @@ The microphones are on only while a program listens, `vr mic off` keeps them off
 
 A screenshot from Gorilla Tag is 960x1080, half of 1920x1080: one eye cut out of a picture with both, as SteamVR's "Headset View" does it. The laser, a straight line, bends by 10 pixels in it, so the lenses' correction is in the picture. With the way the right eye's screen is mounted all lines of the menu come out level within about 2 degrees, with the left eye's they are off by 45. So it is a part of the finished picture for the screens. Which part, one screenshot does not tell.
 
-**Result, 15:17.** Two screenshots, and SteamVR never made its "Headset View". Its log says `VRScreenshotType_Stereo` with 1920x1080, and that size belongs to another part of its compositor, the "Video Capture View" (`DrawVideoCaptureView`, `UpdateVideoCaptureViewUVs`). It takes the finished picture for the screens and looks up for each point of the screenshot where it is on the screens. Read from the program:
+**Result, 15:17.** Two screenshots. The notes of the display layer were looked for in the wrong file (the compositor's output ends up in `vrserver-stdout.txt`), so whether SteamVR made its "Headset View" is not known. Its own log says `VRScreenshotType_Stereo` with 1920x1080, and that size belongs to another part of its compositor, the "Video Capture View" (`DrawVideoCaptureView`, `UpdateVideoCaptureViewUVs`). It takes the finished picture for the screens and looks up for each point of the screenshot where it is on the screens. Read from the program:
 
 - The lookup needs a table that is filled only under a condition. When the table has not its full size, the point is used as it is. The screenshot fits that: screens' picture, bent, turned by 180 and 21 degrees. That the table is empty here follows from the picture, it was not read on the headset.
 - The left eye is expected in the left half of the screens' picture. On the Quest 3 it is in the right half. So the "left eye" of the screenshot was the right one, and a filled table would not be enough.
@@ -366,6 +366,8 @@ A screenshot from Gorilla Tag is 960x1080, half of 1920x1080: one eye cut out of
 | --- | --- |
 | When SteamVR draws a picture of 1920x1080 or 960x540 from the screens' picture, the display layer uses its own fragment shader (`image/src/layer/q3view.frag`, `q3view.c.inc`). It knows the lenses, the 21 degrees, which half belongs to which eye, and the brightness. Everything else SteamVR draws keeps its own shaders. `touch /var/lib/q3s/rawshots` and a restart of SteamVR switch it off | `screenshots: drawn straight`. `left alone` means that the picture came from somewhere else |
 | New screenshots are listed with their size | `== N screenshots` |
+
+**Result, 15:37.** Screenshots are the right way up, straight, in the right brightness and show what the wearer looked at. One from SteamVR's menu is in the log. The line `drawn straight` is missing there for the reason above, `steamos-status` reads the right file now. Recordings were not tried again. The headphones are loud enough.
 
 `quest3/test_view_shader.py` draws with the real shader on a PC and compares both eyes with a known scene. `quest3/src/view_check.c` checks that nothing else gets the shader. The shader of SteamVR is recognised by its checksum, `python3 quest3/probes/read.py` with `hashes:` lists them (workflow `probe-steamvr-view`).
 

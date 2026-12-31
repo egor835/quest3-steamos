@@ -151,7 +151,7 @@ screenshots() {
   [ "$now" != "$shots" ] || return
   shots=$now
   say "== $now screenshots"
-  grep -a -h 'q2vrdisplay: screenshots:' "$logs/vrcompositor-stdout.txt" 2>/dev/null | tail -n 12 | lines
+  grep -a -h 'q2vrdisplay: screenshots:' "$logs"/vr*-stdout.txt 2>/dev/null | tail -n 12 | lines
   grep -a -h 'Screenshot: ' "$logs"/vrcompositor*.txt "$logs"/vrserver*.txt 2>/dev/null | tail -n 12 | lines
   find /home/steamos/.local/share/Steam/user*/ -path '*/screenshots/*' -name '*.jpg' -not -path '*/thumbnails/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 4 | cut -d' ' -f2- | python3 -c '
 import struct, sys
