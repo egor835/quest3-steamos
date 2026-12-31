@@ -73,7 +73,7 @@ def send(link, archive, version):
             if there[1:] == [version.encode()]:
                 link.sendall(b"SAME\n")
                 return
-            print("Sending the files for head tracking to SteamOS ...", flush=True)
+            print("Sending the files for head tracking and sound to SteamOS ...", flush=True)
             link.sendall(b"SEND %d %s\n" % (archive.stat().st_size, version.encode()))
             with open(archive, "rb") as file:
                 link.sendfile(file)
@@ -97,6 +97,8 @@ def main():
         archive, version = None, f"Head tracking is left out: {error}"
     if not archive:
         print(version)
+    elif not (tracking.SOUND / "inventory.json").is_file():
+        print("Sound is left out: python quest3\\sound.py copies its files from the headset in Quest OS.")
     disk = serve.Disk(str(DISK))
     window = None
     serial = boot.start(IMAGE)

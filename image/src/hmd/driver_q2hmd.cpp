@@ -701,6 +701,42 @@ public:
 	double lastcnt = -1; int stale = 100000; int lastbatt = -1; int src = -1;
 	double mo_q[4] = { 1, 0, 0, 0 }, mo_t[3] = { 0, 0, 0 }; int mdbg = 0;   // desk-251: Meta pose -> SteamVR controller frame
 	DriverPose_t pose = {};
+	VRInputComponentHandle_t points[8]; int npoints = 0, aimdeg = -1000;
+	void Points()
+	{
+		static const struct { const char *name; double x, y, z, deg; bool ray; } P[] = {
+			{ "/pose/raw", 0, 0, 0, 0, false },
+			{ "/pose/tip", 0.016694, -0.02522, 0.024687, -39.4, true },
+			{ "/pose/openxr_aim", 0.007, -0.03894766, 0.00949694, -39.4, true },
+			{ "/pose/openxr_grip", 0.007, -0.00182941, 0.1019482, 20.6, false },
+			{ "/pose/openxr_handmodel", -0.01125, -0.00182941, 0.1019482, -39.4, false },
+			{ "/pose/handgrip", 0, 0.003, 0.097, 5.037, false },
+			{ "/pose/grip", 0, 0.003, 0.097, 5.037, false },
+		};
+		int up = 0, fd = open("/var/lib/q2/aimdeg", 0);
+		if (fd >= 0) { char b[8] = { 0 }; if (read(fd, b, 7) > 0) { int i = b[0] == '-'; while (b[i] >= '0' && b[i] <= '9') up = up * 10 + (b[i++] - '0'); if (b[0] == '-') up = -up; } close(fd); }
+		if (up > 90) up = 90;
+		if (up < -90) up = -90;
+		if (up == aimdeg || !g_input || id == k_unTrackedDeviceIndexInvalid) return;
+		aimdeg = up;
+		const int n = sizeof P / sizeof *P;
+		int bad = 0;
+		for (int i = 0; i < n; i++) {
+			if (npoints < n) {
+				points[i] = 0;
+				EVRInputError e = g_input->CreatePoseComponent(cont, P[i].name, &points[i]);
+				if (e != VRInputError_None) { Log("q2hmd: %s controller: SteamVR does not take %s (%d)\n", slot ? "right" : "left", P[i].name, (int)e); points[i] = 0; }
+			}
+			if (!points[i]) { bad++; continue; }
+			double a = (P[i].deg + (P[i].ray ? up : 0)) * 3.14159265358979 / 180;
+			float c = (float)q_cos(a), s = (float)q_sin(a);
+			HmdMatrix34_t m = { { { 1, 0, 0, (float)(slot ? -P[i].x : P[i].x) }, { 0, c, -s, (float)P[i].y }, { 0, s, c, (float)P[i].z } } };
+			EVRInputError e = g_input->UpdatePoseComponent(points[i], &m, 0);
+			if (e != VRInputError_None) { bad++; Log("q2hmd: %s controller: %s was not set (%d)\n", slot ? "right" : "left", P[i].name, (int)e); }
+		}
+		npoints = n;
+		Log("q2hmd: %s controller: %d of %d points given to SteamVR, the laser points %d degrees up from Meta's direction\n", slot ? "right" : "left", n - bad, n, up);
+	}
 	EVRInitError Activate(uint32_t unObjectId) override
 	{
 		id = unObjectId;
@@ -780,6 +816,7 @@ public:
 			qmul(qz, qy, t1); qmul(t1, qx, mo_q); mo_t[0] = v[3]; mo_t[1] = v[4]; mo_t[2] = v[5];
 			Log("q2hmd: %s controller: Meta pose offset %.1f %.1f %.1f deg, %.3f %.3f %.3f m%s\n", slot ? "right" : "left", v[0], v[1], v[2], v[3], v[4], v[5], nv ? " (meta_ctl_offset)" : " (default)");
 		}
+		if (Q3 && questModel) Points();
 		Log("q2hmd: %s controller (%s, %s, model %s) activated id %u, %d input components\n", slot ? "right" : "left", type,
 		    prof && *prof ? prof : "{oculus}/input/touch_profile.json", rm, id, nc);
 		return VRInitError_None;
@@ -1673,7 +1710,7 @@ public:
 #if Q2HMD_EXPERIMENTAL_ROOM_CALIBRATION
 		if (frames % 10 == 0 && hmd) hmd->RoomPoll();
 #endif
-		if (frames % 30 == 0 && hmd) { hmd->PollIpd(); hmd->PollHz(); hmd->PollPage(); pred_poll(); vel_poll(); ahead_poll(); }
+		if (frames % 30 == 0 && hmd) { hmd->PollIpd(); hmd->PollHz(); hmd->PollPage(); pred_poll(); vel_poll(); ahead_poll(); if (Q3) for (int h = 0; h < 2; h++) if (g_ctldev[h] && g_ctldev[h]->npoints) g_ctldev[h]->Points(); }
 		if (frames % 90 == 0 && hmd) hmd->PollWorn();
 		// q2vrtest touches /dev/shm/q2ctl-go once vrserver has answered Steam's SetActionManifestPath (fallback: ~90 s)
 		bool go = false;

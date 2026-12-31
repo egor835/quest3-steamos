@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/build-quest3-programs.yml'
       - 'quest3s/q3nbd.c'
+      - 'quest3s/q3stone.c'
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
       - 'image/src/island/**'
@@ -65,12 +66,17 @@ jobs:
           needs=$(readelf -Ws --dyn-syms $out/libq2island.so | awk '$7 == "UND" && $8 != "" { print $8 }' | sort -u | xargs)
           test "$needs" = "$(echo __errno clock_gettime close dlsym flock free malloc memcpy nanosleep open read rename strdup strlen vsnprintf | tr ' ' '\n' | sort -u | xargs)" || { echo "needs: $needs"; exit 1; }
           for name in Q2ISLAND-BLOCKED-FW syncboss_update_firmware syncboss_input_unpair 'syncboss packet'; do grep -aq "$name" $out/libq2island.so; done
+      - name: The player for the speakers
+        run: |
+          mkdir -p quest3/prebuilt/sound
+          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -O2 -s -Wl,--build-id=none -o quest3/prebuilt/sound/q3stone quest3s/q3stone.c -llog -lm -ldl
+          test "$(readelf -d quest3/prebuilt/sound/q3stone | grep -o 'lib[a-z]*\.so' | sort | xargs)" = "libc.so libdl.so liblog.so libm.so"
       - name: Put them into the repository
         run: |
-          sha256sum quest3/prebuilt/*.so quest3/prebuilt/tracking/*
+          sha256sum quest3/prebuilt/*.so quest3/prebuilt/tracking/* quest3/prebuilt/sound/*
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add quest3/prebuilt/q3nbd quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/tracking
+          git add quest3/prebuilt/q3nbd quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/tracking quest3/prebuilt/sound
           git diff --cached --quiet && exit 0
           git commit -m "Quest 3: programs built from the sources [skip ci]"
           git pull --rebase

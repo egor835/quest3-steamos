@@ -14,11 +14,11 @@ Updated 2026-12-30.
 | SteamOS's desktop | Works (test 7) |
 | Mouse and keyboard through the PC | Works (test 7) |
 | Wi-Fi, Steam on the desktop | Works (test 8) |
-| Sound | Its files are copied with `quest3/sound.py`, nothing started yet |
+| Sound | Written, not run yet (test 18) |
 | Bluetooth, charging | Not started |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
-| Head tracking, tracking cameras | Works (test 14). The world came along when turning the head: test 16 made it worse, corrected and not looked at yet (test 17) |
-| Controllers | The right one was tracked in test 14, nothing more looked at |
+| Head tracking, tracking cameras | Works (test 17) |
+| Controllers | Both tracked, buttons arrive. The lasers pointed the wrong way, changed and not looked at yet (test 18) |
 | Steam's pictures | Complete in test 15, no errors in that run |
 | SteamOS on the headset's own storage | Not planned before everything above works |
 
@@ -32,6 +32,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | Mesa | GitHub workflow `build-mesa-gl` with `4e1e46921e19f071437d67caaeaa0aa91da8a536`, put `q2gl.tar.gz` into `quest3/parts` |
 | Graphics and Wi-Fi firmware, from the headset in Quest OS | `python quest3\firmware.py` |
 | Meta's tracking files, from the headset in Quest OS | `python quest3\tracking.py` |
+| Sound files, from the headset in Quest OS | `python quest3\sound.py` |
 | Image | `python quest3\image.py --steamos` |
 | Into the bootloader | `adb reboot bootloader` |
 | Start | `python quest3\steamos.py`. It runs `fastboot boot quest3\steamos.img` after you type `yes` |
@@ -52,6 +53,7 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 | No Steam | `q3s-steam` in `kernel.log` |
 | The picture does not follow the head | `quest3-tracking` in `kernel.log`. Off: `touch /var/lib/quest3/notracking` in SteamOS |
 | The world moves when the head turns | `vr ahead`, see tests 16 and 17 |
+| No sound | `quest3-sound` in `kernel.log`. Off: `touch /var/lib/quest3/nosound` in SteamOS |
 | No SteamVR | `q3s-vr` in `kernel.log`, and the part after `quest3-status: == vrserver` |
 | It restarts by itself | After 2 hours on purpose, or the cable or the PC was gone for 90 seconds |
 

@@ -34,9 +34,9 @@ The Quest 3 starts everything from memory: the bootloader loads one image into R
 | Wi-Fi | Works |
 | Mouse and keyboard | Works, through a window on the PC |
 | SteamVR | Works at 90 Hz |
-| Head tracking | Works, with Meta's own tracker. In fast turns the world still moves a little, being worked on |
-| Touch controllers | Partly: the right one was tracked, the left one was not |
-| Sound | Not yet, being worked on |
+| Head tracking | Works, with Meta's own tracker |
+| Touch controllers | Both are tracked. The lasers' direction is being worked on |
+| Sound | Written, not tested yet |
 | Charging, battery saving, Bluetooth, microphones, passthrough | Not yet. The battery runs down while SteamOS runs |
 | Installing on the headset | Not possible, on purpose |
 

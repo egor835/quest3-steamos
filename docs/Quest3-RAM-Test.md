@@ -39,6 +39,24 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 18: lasers and sound
+
+**What test 17 showed.** "A lot better": the head's timing is right. 30 seconds of motion with eight usable pieces also give the point Meta reports: 10 cm above and 11 cm in front of the axis the head turns around, 2 mm to the side. That is between the eyes, so leaving out the base's 7 cm was right.
+
+**The lasers** start at the controllers but point the wrong way. SteamVR asks for a point called `/pose/tip`. Our driver never said where that is and left it to SteamVR to find out. It is not known what SteamVR used instead. Now the driver gives all seven points of the Touch Plus controller (`Points()` in `driver_q2hmd.cpp`), with the numbers from SteamVR's own model of it. The laser gets exactly the direction Meta's tracker reports. `vr aim 10` turns it up by 10 degrees, Ctrl+Alt+Up and Ctrl+Alt+Down by 2, at once.
+
+**Sound.** Nothing had started the audio processor so far. `quest3/steamos-sound` does what the 3S port's `sound.sh` does, with this headset's files:
+
+| Step | What |
+| --- | --- |
+| Files | 151 files and the audio processor's firmware, copied by `quest3/sound.py`, sent to SteamOS together with the tracking's |
+| Drivers | 37, after the desktop is up. If SteamOS stops while they start, the next start leaves the sound out once. Off: `touch /var/lib/quest3/nosound` |
+| Audio processor | `pd-mapper`, then the processor, then `audioadsprpcd` |
+| Amplifiers | Meta's settings from `mixer_paths_anorak_max98388.xml`, the thermal limits included |
+| Test | One second of a quiet tone, then the desktop's sound through `/run/q3s-sound` |
+
+It plays at 10 % at most, as on the 3S: the part that measures the speakers' heat is not set up. The headphone socket and the microphones are not started.
+
 ## Test 17: drawn too far ahead
 
 **What test 16 showed.** The world still came along in every fast head movement, and it was worse than before. The 30 seconds of motion in the log say: the tracker's turn rate is right (100.1 to 100.2 % of the real turn in all three axes, up to 343 degrees per second). There were no graphics memory errors in this run either.

@@ -15,6 +15,7 @@ steamvr() {
     [ -s "$logs/$file.txt" ] || continue
     say "== $file"
     grep -a -i -E 'q2hmd|q2vrdisplay|error|fail|abort|assert|distort|swapchain|frames|platform|queue|async|vulkan' "$logs/$file.txt" | grep -a -v '= NULL' | tail -n 40 | lines
+    [ $file != vrserver ] || grep -a -i -E 'points given|does not take|was not set|activated id|pose offset|rendermodel|render model|pose component' "$logs/$file.txt" | head -n 30 | lines
   done
   say "== SteamVR's programs: $(pgrep -a 'vr(server|compositor|webhelper|monitor|dashboard)' | cut -d' ' -f2 | xargs -r -n 1 basename | sort | uniq -c | xargs)"
 }

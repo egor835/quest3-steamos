@@ -1078,6 +1078,8 @@ if os.path.exists('/etc/quest3'):
         except Exception: return 26
     HOT[13] = ('picture drawn 3 ms further ahead', lambda: adjust('aheadms', 3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
     HOT[12] = ('picture drawn 3 ms less far ahead', lambda: adjust('aheadms', -3, 0, 90, ahead_default, 'picture drawn ahead (ms)', False))
+    HOT[103] = ('lasers 2 degrees up', lambda: adjust('aimdeg', 2, -90, 90, lambda: 0, 'lasers up (degrees)', False))
+    HOT[108] = ('lasers 2 degrees down', lambda: adjust('aimdeg', -2, -90, 90, lambda: 0, 'lasers up (degrees)', False))
     DESK[13], DESK[12] = HOT[13], HOT[12]
 for k in (26, 27, 39, 40, 35, 18, 23, 24, 25): DESK[k] = HOT[k]
 HOT[49] = DESK[49]                                                                    # desk-251b: Ctrl+Alt+N works in VR too                       # [ ] ; ' H E I work outside VR too

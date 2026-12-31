@@ -20,6 +20,9 @@ USB_IMAGE = ROOT / "boot_steamos_usb.img"
 STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66 q3s_vrauto=0"
 TRACKING = ("qrtr", "qrtr_smd", "videocc_anorak", "qcom_q6v5_pas", "cdsp_loader", "frpc_adsprpc", "ipclite", "synx_driver_v2", "msm_eva", "miscfifo", "dmabuf_reorder", "powerstate_mgr", "virtual_sensor", "meta_swd",
             "syncboss_miscfifo", "syncboss_powerstate", "syncboss_direct_channel", "syncboss_timesync", "syncboss_spi", "vd6281_adapter", "camera")
+SOUND = ("qrtr", "qrtr_smd", "qcom_q6v5_pas", "frpc_adsprpc", "slimbus", "stub_regulator", "pinctrl_lpi_dlkm", "swr_dlkm", "swr_ctrl_dlkm", "wcd_core_dlkm", "audio_prm_dlkm", "adsp_loader_dlkm",
+         "wcd9xxx_dlkm", "mbhc_dlkm", "stub_dlkm", "wcd938x_dlkm", "hdmi_dlkm", "wcd937x_dlkm", "wsa883x_dlkm", "lpass_cdc_dlkm", "lpass_cdc_rx_macro_dlkm", "lpass_cdc_tx_macro_dlkm", "lpass_cdc_va_macro_dlkm",
+         "lpass_cdc_wsa_macro_dlkm", "lpass_cdc_wsa2_macro_dlkm", "audpkt_ion_dlkm", "audio_pkt_dlkm", "snd_soc_max98388", "snd_soc_ak4333", "slim_qcom_ngd_ctrl", "btpower", "bt_fm_slim", "machine_dlkm")
 GUARDED, GUARD = {"syncboss_spi", "meta_swd"}, b"refused (Quest 3S SteamOS port)"
 WIFI = "qrtr", "qrtr_mhi", "btpower", "wlan"
 NOT_FOR_US = {"init", "etc/q3s-storage", "etc/q3s-hardware", "etc/q3s-sound", "lib/modules/modules.load.late", "usr/share/q3smesa.tar.gz", "usr/share/q3smodules.tar.gz",
@@ -105,7 +108,7 @@ def desktop(mesa):
     files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
               "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
               "etc/quest3-vr": (text("steamos-vr"), 0o100755), "etc/quest3-tracking": (text("steamos-tracking"), 0o100755), "etc/quest3-receive": (text("steamos-receive"), 0o100755),
-              "etc/quest3-tracking-load": (text("steamos-tracking-load"), 0o100755), "etc/quest3-off": (text("steamos-off"), 0o100755), "etc/quest3-motion": (text("steamos-motion"), 0o100755),
+              "etc/quest3-tracking-load": (text("steamos-tracking-load"), 0o100755), "etc/quest3-off": (text("steamos-off"), 0o100755), "etc/quest3-motion": (text("steamos-motion"), 0o100755), "etc/quest3-sound": (text("steamos-sound"), 0o100755),
               "usr/share/q3svr/driver_q2hmd.so": (port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes()).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
               "usr/share/q3svr/libq2vrdisplay.so": ((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes(), 0o100644),
               "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
@@ -128,12 +131,14 @@ def build(kernel_path, modules_path, extra=(), mesa=None):
     later = load_order(names, depends, ("gpucc_anorak", "msm_kgsl"), order) if extra else []
     wifi = load_order(names, depends, WIFI, [*order, *later]) if mesa else []
     tracking = load_order(names, depends, TRACKING, [*order, *later]) if mesa else []
-    needed = {*order, *later, *wifi, *tracking}
+    sound = load_order(names, depends, SOUND, [*order, *later]) if mesa else []
+    needed = {*order, *later, *wifi, *tracking, *sound}
     own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
     if mesa:
-        own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644), ("lib/modules/quest3.tracking", ("\n".join(tracking) + "\n").encode(), 0o100644)]
+        own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644), ("lib/modules/quest3.tracking", ("\n".join(tracking) + "\n").encode(), 0o100644),
+                ("lib/modules/quest3.sound", ("\n".join(sound) + "\n").encode(), 0o100644)]
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]

@@ -1,0 +1,100 @@
+#!/bin/bash
+say() { echo "quest3-sound: $*" > /dev/kmsg; }
+lines() { cut -c1-220 | while IFS= read -r line; do say "| $line"; done; }
+own=/var/lib/quest3
+root=/opt/q3s/android
+mkdir -p $own
+for ((second = 0; second < 300; second++)); do
+  [ "$(cat /run/quest3-tracking 2>/dev/null || echo busy)" = busy ] || break
+  sleep 1
+done
+[ ! -e $own/nosound ] || { say "switched off by $own/nosound"; exit 0; }
+[ -x $root/vendor/bin/q3stone ] && [ -s /opt/q3s/firmware/adsp.mdt ] || { say "no files, python quest3\\sound.py copies them"; exit 0; }
+if [ -e $own/sound.try ]; then
+  rm -f $own/sound.try
+  say "left out once: the last start stopped while the sound was starting"
+  exit 0
+fi
+
+touch $own/sound.try
+sync
+say "drivers: the graphics chip had $(dmesg | grep -c 'GPU PAGE FAULT') memory errors before them"
+missing=
+cd /opt/quest3/modules || exit 1
+for name in $(cat quest3.sound); do
+  loaded=${name%.ko}
+  grep -q "^${loaded//-/_} " /proc/modules && continue
+  say "loading $name"
+  sleep 0.05
+  for try in 1 2 3; do
+    insmod "$name" 2>/dev/null && continue 2
+    grep -q "^${loaded//-/_} " /proc/modules && continue 2
+    sleep 0.5
+  done
+  missing="$missing $name"
+done
+say "drivers loaded, missing:${missing:- none}"
+
+in_android() { LD_LIBRARY_PATH=/vendor/lib64:/apex/com.android.vndk.v34/lib64:/apex/com.android.runtime/lib64/bionic:/system/lib64 exec chroot $root "$@"; }
+mkdir -p $root/{dev,sys,proc,data/vendor/audio,vendor/firmware}
+for folder in dev sys proc; do mount --rbind /$folder $root/$folder; done
+cp /opt/q3s/firmware/*.jsn $root/vendor/firmware/
+chmod 666 /dev/adsprpc-smd* /dev/dma_heap/* 2>/dev/null
+lock=/sys/bus/platform/devices/vendor:sensorlock
+if [ -e $lock ] && [ ! -e $lock/driver ]; then
+  echo alarmtimer > $lock/driver_override
+  echo vendor:sensorlock > /sys/bus/platform/drivers_probe
+fi
+[ -e $lock/driver ] || say "the microphones' lock has no driver, the sound card may wait for it"
+
+chip=
+for remote in /sys/class/remoteproc/remoteproc*; do
+  case "$(cat "$remote/name" 2>/dev/null) $(readlink -f "$remote")" in *adsp*) chip=$remote ;; esac
+done
+( in_android /vendor/bin/pd-mapper ) 2>&1 | lines &
+sleep 1
+[ "$(cat "$chip/state" 2>/dev/null)" = running ] || echo 1 > /sys/kernel/boot_adsp/boot
+sleep 3
+say "audio processor: $(cat "$chip/state" 2>/dev/null || echo "not there")"
+( in_android /vendor/bin/audioadsprpcd audiopd ) 2>&1 | lines &
+card() { grep -q '^ *0 ' /proc/asound/cards 2>/dev/null; }
+for ((second = 0; second < 45; second++)); do
+  card && break
+  sleep 1
+done
+rm -f $own/sound.try
+if ! card; then
+  say "no sound card after 45 s, audio processor: $(cat "$chip/state" 2>/dev/null)"
+  cat /sys/kernel/debug/devices_deferred 2>/dev/null | lines
+  dmesg | grep -i -E 'spf_core|gpr|q6|adsp|audio|max98388|ak4333|asoc|apm|pdr' | grep -v quest3-sound | tail -n 60 | cut -c1-200 | lines
+  exit 1
+fi
+say "sound card after $second s: $(sed -n 1p /proc/asound/cards)"
+
+table=$root/vendor/etc/mixer_paths_anorak_max98388.xml
+wrong=0
+while IFS='|' read -r name value; do
+  ( in_android /system/bin/tinymix "$name" "$value" ) < /dev/null > /dev/null 2>&1 || { wrong=$((wrong + 1)); say "not set: $name = $value"; }
+done < <({ sed '/<path /,$d' "$table" | grep -E 'name="(Left|Right)Spk '; sed -n '/<path name="speaker">/,/<\/path>/p' "$table"; } | grep -v 'VI Sense' | sed -n 's/.*<ctl name="\([^"]*\)" value="\([^"]*\)".*/\1|\2/p')
+say "amplifiers are set, $wrong settings refused"
+( in_android /vendor/bin/q3stone 1 0.05 ) 2>&1 | tail -n 12 | lines
+say "that was the test tone"
+
+desk() { runuser -u steamos -- env XDG_RUNTIME_DIR=/run/user/1000 "$@" 2>&1; }
+(
+  for ((second = 0; second < 180; second++)); do
+    desk pactl list short sinks | grep -q quest3_speakers && break
+    sleep 1
+  done
+  desk pactl set-default-sink quest3_speakers | lines
+  [ -e $own/volume.1 ] || { desk pactl set-sink-volume quest3_speakers 100% | lines; touch $own/volume.1; }
+  desk pactl set-sink-mute quest3_speakers 0 | lines
+  say "SteamOS plays to $(desk pactl get-default-sink), $(desk pactl get-sink-volume quest3_speakers | grep -o '[0-9]*%' | head -n 1)"
+) &
+pipe=/run/q3s-sound
+[ -p $pipe ] || mkfifo -m 666 $pipe
+say "ready"
+while :; do
+  ( in_android /vendor/bin/q3stone - 0.1 ) < $pipe 2>&1 | grep -a -E 'refused|: -|rror' | lines
+  sleep 0.2
+done

@@ -22,6 +22,9 @@ APEX = ["com.android.runtime", "com.android.vndk.v34", "com.android.art", "com.a
 ALSO = ["libdtofcameratal.so", "libsyncboss.so", "libtrackingengines.so"]
 PERSIST = re.compile(r"calibration/(online/)?[\w.-]+\.(json|bin|txt)|pulsar/pulsar_host_address\.bin|IPD_(MIN|MID|MAX)(_ADC)?")
 FIRMWARE = re.compile(r"(cdsp|evass|CAMERA_ICP)\.(mdt|mbn|elf|b\d\d)|cdsp[a-z]+\.jsn")
+SOUND = HERE / "sound"
+PLAYER = HERE / "prebuilt" / "sound" / "q3stone"
+CHIPS = re.compile(FIRMWARE.pattern + r"|adsp\w*\.(mdt|mbn|elf|b\d\d|jsn)|battmgr\.jsn")
 HELPERS = HERE / "prebuilt" / "tracking"
 MANIFEST = re.compile(r"/(system|system_ext|vendor|odm)/etc/vintf/(manifest/)?[^/]*\.xml")
 
@@ -216,10 +219,25 @@ def contents():
            "q2logd.py": text("image", "src", "island", "q2logd.py"), "q2ctlinput.py": text("image", "src", "island", "q2ctlinput.py")}
     for name, data in own.items():
         yield f"meta/{name}", data, 0o755, None
-    for folder in ("persist", "firmware"):
-        for source in sorted((TARGET / folder).rglob("*")):
+    for place, folder in ((TARGET, "persist"), (TARGET, "firmware"), (SOUND, "firmware")):
+        for source in sorted((place / folder).rglob("*")):
             if source.is_file():
-                yield f"{folder}/{source.relative_to(TARGET / folder).as_posix()}", source.read_bytes(), 0o644, None
+                yield f"{folder}/{source.relative_to(place / folder).as_posix()}", source.read_bytes(), 0o644, None
+    yield from speakers()
+
+
+def speakers():
+    if not (SOUND / "inventory.json").is_file():
+        return
+    inventory = json.loads((SOUND / "inventory.json").read_text(encoding="utf-8"))
+    for path in inventory["taken"]:
+        entry, source = inventory["files"][path], SOUND / "files" / path.lstrip("/")
+        if entry["type"] == "symlink":
+            here = posixpath.dirname(path)
+            yield f"android{path}", None, 0o777, posixpath.relpath(posixpath.join(here, entry["target"]), here)
+        elif source.is_file() and not MANIFEST.fullmatch(path):
+            yield f"android{path}", source.read_bytes(), entry["mode"], None
+    yield "android/vendor/bin/q3stone", PLAYER.read_bytes(), 0o755, None
 
 
 def pack(out):
@@ -228,7 +246,7 @@ def pack(out):
     with gzip.GzipFile(out, "wb", 1, mtime=0) as packed, tarfile.open(fileobj=packed, mode="w", format=tarfile.GNU_FORMAT) as archive:
         for name, data, mode, link in contents():
             folder, _, rest = name.partition("/")
-            if not (FIRMWARE if folder == "firmware" else PERSIST).fullmatch(rest) if folder != "meta" else deny.search("/" + rest):
+            if not (CHIPS if folder == "firmware" else PERSIST).fullmatch(rest) if folder not in ("meta", "android") else deny.search("/" + rest):
                 raise ValueError(f"{name} must not be sent to SteamOS")
             parts = name.split("/")
             for depth in range(1, len(parts)):
@@ -250,6 +268,8 @@ def pack(out):
 
 def version():
     parts = [TARGET / "inventory.json", *sorted(HELPERS.glob("*")), *sorted(path for folder in ("persist", "firmware") for path in (TARGET / folder).rglob("*") if path.is_file())]
+    if (SOUND / "inventory.json").is_file():
+        parts += [SOUND / "inventory.json", PLAYER, *sorted((SOUND / "firmware").glob("*"))]
     parts += [HERE / "tracking.py", *(HERE.parent / "quest3s" / name for name in ("island-inner.sh", "pack_island.py")), *(HERE.parent / "image" / "src" / "island" / name for name in ("q2logd.py", "q2ctlinput.py"))]
     return hashlib.sha256(b"".join(hashlib.sha256(path.read_bytes()).digest() for path in parts)).hexdigest()
 

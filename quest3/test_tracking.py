@@ -115,8 +115,10 @@ class TrackingTest(unittest.TestCase):
         receiver = {"__name__": "receiver"}
         exec(compile(code, "steamos-receive", "exec"), receiver)
 
+        sounds = folder / "sounds"
+
         def deliver():
-            with mock.patch.object(tracking, "TARGET", folder / "out"), contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.object(tracking, "TARGET", folder / "out"), mock.patch.object(tracking, "SOUND", sounds), mock.patch.object(tracking, "PLAYER", folder / "player"), contextlib.redirect_stdout(io.StringIO()):
                 archive, version = tracking.archive()
                 self.assertTrue(archive, version)
                 pc, headset = socket.socketpair()
@@ -144,6 +146,17 @@ class TrackingTest(unittest.TestCase):
         self.assertTrue((own / "persist/calibration/imu_calibration.json").exists() and (own / "persist/IPD_MIN").exists())
         (own / "tracking.version").write_text("other")
         self.assertIn("received", deliver())
+        self.assertFalse((own / "android").exists())
+        (folder / "player").write_bytes(b"play")
+        for path in ("files/vendor/lib64/libagm.so", "firmware/adsp.mdt", "firmware/battmgr.jsn"):
+            (sounds / path).parent.mkdir(parents=True, exist_ok=True)
+            (sounds / path).write_bytes(b"s")
+        file, link = {"type": "file", "mode": 0o644, "size": 1, "target": None}, {"type": "symlink", "mode": 0o777, "size": 1, "target": "/vendor/lib64/libagm.so"}
+        (sounds / "inventory.json").write_text(json.dumps({"files": {"/vendor/lib64/libagm.so": file, "/system/lib64/libagm.so": link}, "taken": ["/vendor/lib64/libagm.so", "/system/lib64/libagm.so"]}))
+        self.assertIn("received", deliver())
+        self.assertEqual(deliver(), "already there")
+        self.assertEqual((own / "android/system/lib64/libagm.so").read_bytes(), b"s")
+        self.assertTrue(os.access(own / "android/vendor/bin/q3stone", os.X_OK) and (own / "firmware/adsp.mdt").exists() and (own / "firmware/wifi.bin").exists())
         put_back = folder / "out/firmware/syncboss.bin"
         put_back.write_text("never")
         with mock.patch.object(tracking, "TARGET", folder / "out"), contextlib.redirect_stdout(io.StringIO()):

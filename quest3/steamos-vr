@@ -25,8 +25,13 @@ case "${1:-start}" in
     [[ ${2:-} =~ ^([0-9]|[1-8][0-9]|90)$ ]] || { echo "SteamVR draws $now ms ahead. 'vr ahead 26' is the calculated value, a change works at once."; exit 1; }
     echo "$2" | sudo tee /var/lib/q3s/aheadms > /dev/null && echo "$2 ms ahead, was $now ms."
     ;;
+  aim)
+    now=$(cat /var/lib/q3s/aimdeg 2>/dev/null || echo 0)
+    [[ ${2:-} =~ ^-?([0-9]|[1-8][0-9]|90)$ ]] || { echo "The lasers point $now degrees up from Meta's direction. 'vr aim 10' is higher, 'vr aim -10' lower, 'vr aim 0' normal. A change works at once."; exit 1; }
+    echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
+    ;;
   *)
-    echo "vr, vr stop, vr size 80, vr ahead 26"
+    echo "vr, vr stop, vr size 80, vr ahead 26, vr aim 0"
     exit 1
     ;;
 esac

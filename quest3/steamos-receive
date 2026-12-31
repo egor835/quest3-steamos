@@ -43,6 +43,9 @@ def receive(link):
     for name in PLACES:
         shutil.rmtree(f"{OWN}/{name}", ignore_errors=True)
         os.rename(f"{NEW}/{name}", f"{OWN}/{name}")
+    if os.path.isdir(f"{NEW}/android"):
+        shutil.rmtree(f"{OWN}/android", ignore_errors=True)
+        os.rename(f"{NEW}/android", f"{OWN}/android")
     os.makedirs(f"{OWN}/firmware", exist_ok=True)
     for name in os.listdir(f"{NEW}/firmware"):
         shutil.copy(f"{NEW}/firmware/{name}", f"{OWN}/firmware/{name}")
