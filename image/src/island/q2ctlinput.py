@@ -20,6 +20,8 @@ def log(m):
 
 if os.path.exists('/etc/quest3'):
     import ctypes
+    try: os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(40)); log('real-time priority 40')
+    except OSError as e: log('normal priority: %s' % e)
     log('stays in the memory: %s' % (ctypes.CDLL(None, use_errno=True).mlockall(7) == 0 or 'refused, error %d' % ctypes.get_errno()))
 SHM = '/dev/shm/q2ctl'
 fd = os.open(SHM, os.O_RDWR | os.O_CREAT, 0o644)

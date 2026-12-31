@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+import os
+import sys
+import time
+
+DISK, MEMORY, LARGEST = "/var/lib/q3s", "/run/q3set", 4096
+
+
+def look(disk):
+    found = {}
+    for entry in os.scandir(disk):
+        try:
+            if entry.is_file():
+                state = entry.stat()
+                if state.st_size <= LARGEST:
+                    found[entry.name] = (state.st_mtime_ns, state.st_size, state.st_ino)
+        except OSError:
+            pass
+    return found
+
+
+def carry(disk, memory, before):
+    now = look(disk)
+    for name in before.keys() - now.keys():
+        try:
+            os.unlink(f"{memory}/{name}")
+        except FileNotFoundError:
+            pass
+    for name, state in now.items():
+        if before.get(name) == state:
+            continue
+        try:
+            with open(f"{disk}/{name}", "rb") as file:
+                data = file.read(LARGEST + 1)
+            with open(f"{memory}/.new", "wb") as file:
+                file.write(data)
+            os.chmod(f"{memory}/.new", 0o644)
+            os.replace(f"{memory}/.new", f"{memory}/{name}")
+        except OSError:
+            now[name] = None
+    return now
+
+
+def main():
+    os.makedirs(MEMORY, 0o755, exist_ok=True)
+    known = {}
+    first = True
+    while True:
+        known = carry(DISK, MEMORY, known)
+        if first:
+            first = False
+            with open("/dev/kmsg", "w") as log:
+                log.write(f"quest3-settings: {len(known)} settings are in memory\n")
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

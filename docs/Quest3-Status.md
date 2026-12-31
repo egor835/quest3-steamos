@@ -14,7 +14,7 @@ Updated 2026-12-30.
 | SteamOS's desktop | Works (test 7) |
 | Mouse and keyboard through the PC | Works (test 7) |
 | Wi-Fi, Steam on the desktop | Works (test 8) |
-| Sound from the speakers | Works. Up to 40 % in peaks with the average power held at the old limit (test 41). Headphone socket and microphones not started |
+| Sound from the speakers | Works. Up to 40 % in peaks with the average power held at the old limit (test 41). Headphone socket and microphones built, not tested yet (test 43) |
 | Charging with what the PC gives | Works, 500 mA (test 19). SteamVR takes more than that |
 | Bluetooth | Headphones paired and played (test 22), SteamOS stopped once when they were connected again after a restart (test 23), not in test 24. In Steam's settings only while SteamVR runs, `bt` in the terminal always |
 | Recentering, floor | Work (test 23) |

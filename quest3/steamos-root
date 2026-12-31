@@ -78,10 +78,11 @@ printf '[Unit]\nDescription=Quest 3: audio processor and speakers\nAfter=quest3-
 ln -sf ../quest3-sound.service $W/multi-user.target.wants/
 mkdir -p $NR/etc/pipewire/pipewire-pulse.conf.d
 [ -p /run/q3s-sound ] || mkfifo -m 666 /run/q3s-sound
+[ -p /run/q3s-mic ] || mkfifo -m 666 /run/q3s-mic
 cat > $NR/etc/pipewire/pipewire-pulse.conf.d/q3s.conf <<'CONF'
 pulse.cmd = [
   { cmd = "load-module" args = "module-pipe-sink file=/run/q3s-sound sink_name=quest3_speakers format=s16le rate=48000 channels=2 use_system_clock_for_timing=yes sink_properties='device.description=Quest3-speakers node.group=pipewire.dummy'" flags = [ ] }
-  { cmd = "load-module" args = "module-null-sink sink_name=quest3_microphone media.class=Audio/Source/Virtual rate=48000 channels=1 channel_map=mono sink_properties='device.description=Quest3-microphone-silent node.group=pipewire.dummy'" flags = [ ] }
+  { cmd = "load-module" args = "module-pipe-source file=/run/q3s-mic source_name=quest3_microphone format=s16le rate=48000 channels=1 channel_map=mono source_properties='device.description=Quest3-microphone node.group=pipewire.dummy node.driver=false'" flags = [ ] }
 ]
 CONF
 for name in bluetooth power; do
@@ -94,6 +95,7 @@ cp /etc/quest3-floor $NR/opt/quest3/floor
 cp /etc/quest3-sticks $NR/opt/quest3/sticks
 cp /etc/quest3-translator $NR/opt/quest3/translator
 cp /etc/quest3-pipe $NR/opt/quest3/pipe
+cp /etc/quest3-ear $NR/opt/quest3/ear
 for folder in $NR/etc $NR/var/lib/overlays/etc/upper; do
   [ -f $folder/bluetooth/main.conf ] || continue
   grep -q '^AlwaysPairable = true' $folder/bluetooth/main.conf || sed -i -e '/^#* *AlwaysPairable *=/d' -e 's/^\[General\]$/[General]\nAlwaysPairable = true/' $folder/bluetooth/main.conf
@@ -114,5 +116,8 @@ CONF
 printf 'wireplumber.profiles = {\n  main = { monitor.bluez.seat-monitoring = disabled }\n}\n' > $NR/etc/wireplumber/wireplumber.conf.d/50-quest3-bluetooth.conf
 printf '%s\n' 'SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="?*", GROUP="input", MODE="0660"' 'SUBSYSTEM=="hidraw", KERNELS=="*:054C:*|*:057E:*|*:28DE:*|*:2DC8:*|*:045E:*", GROUP="input", MODE="0660"' > $NR/etc/udev/rules.d/99-quest3-gamepads.rules
 cp /etc/quest3-status $NR/opt/quest3/status
+cp /etc/quest3-settings $NR/opt/quest3/settings
+printf '[Unit]\nDescription=Quest 3: a copy of the settings in memory\nDefaultDependencies=no\nAfter=systemd-tmpfiles-setup.service\n\n[Service]\nExecStart=/opt/quest3/settings\nRestart=always\nRestartSec=1\n' > $W/quest3-settings.service
+ln -sf ../quest3-settings.service $W/sysinit.target.wants/
 printf '[Unit]\nDescription=Quest 3: says in the headset and in the log how SteamOS is doing\nDefaultDependencies=no\n\n[Service]\nExecStart=/opt/quest3/status\nRestart=on-failure\n' > $W/quest3-status.service
 ln -sf ../quest3-status.service $W/sysinit.target.wants/

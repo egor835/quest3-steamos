@@ -51,12 +51,18 @@ case "${1:-start}" in
     ;;
   sound)
     case "${2:-}" in
-      loud) sudo rm -f /var/lib/quest3/quiet ;;
-      quiet) sudo touch /var/lib/quest3/quiet ;;
-      *) echo "vr sound loud|quiet, now $([ -e /var/lib/quest3/quiet ] && echo quiet || echo loud). It is for the built-in speakers."; exit 1 ;;
+      loud) sudo rm -f /var/lib/quest3/quiet /dev/shm/q3s-audio/quiet; echo "The speakers are loud now." ;;
+      quiet) sudo touch /var/lib/quest3/quiet /dev/shm/q3s-audio/quiet; echo "The speakers are quiet now." ;;
+      auto|headphones|speakers) echo $2 | sudo tee /var/lib/quest3/output > /dev/null; sudo rm -f /dev/shm/q3s-audio/headphones.failed; echo "Sound goes to: $2." ;;
+      *) echo "vr sound loud|quiet for the built-in speakers, now $([ -e /var/lib/quest3/quiet ] && echo quiet || echo loud). vr sound auto|headphones|speakers for where it goes, now $(cat /var/lib/quest3/output 2>/dev/null || echo auto). auto follows the plug."; exit 1 ;;
     esac
-    sudo pkill -x q3stone
-    echo "The speakers are $2 now."
+    ;;
+  mic)
+    case "${2:-}" in
+      on) sudo rm -f /var/lib/quest3/nomic /dev/shm/q3s-audio/mic.failed; echo "The microphones go on when a program listens." ;;
+      off) sudo touch /var/lib/quest3/nomic; sudo rm -f /dev/shm/q3s-audio/mic; echo "The microphones stay off." ;;
+      *) echo "vr mic on|off, now $([ -e /var/lib/quest3/nomic ] && echo off || echo on)"; exit 1 ;;
+    esac
     ;;
   hz)
     now=$(cat /var/lib/q3s/vrhz 2>/dev/null || echo 90)
@@ -87,7 +93,7 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
     ;;
   *)
-    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 25, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 72, vr bright 50, vr steady off, vr sound loud, vr controller frame"
+    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 25, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 72, vr bright 50, vr steady off, vr sound loud, vr mic on, vr controller frame"
     exit 1
     ;;
 esac

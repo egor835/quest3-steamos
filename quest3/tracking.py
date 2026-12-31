@@ -11,6 +11,7 @@ import sys
 import tarfile
 
 import probe
+from paths import settings_in_memory
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "quest3s"))
@@ -23,7 +24,7 @@ ALSO = ["libdtofcameratal.so", "libsyncboss.so", "libtrackingengines.so"]
 PERSIST = re.compile(r"calibration/(online/)?[\w.-]+\.(json|bin|txt)|pulsar/pulsar_host_address\.bin|IPD_(MIN|MID|MAX)(_ADC)?")
 FIRMWARE = re.compile(r"(cdsp|evass|CAMERA_ICP)\.(mdt|mbn|elf|b\d\d)|cdsp[a-z]+\.jsn")
 SOUND = HERE / "sound"
-PLAYER = HERE / "prebuilt" / "sound" / "q3stone"
+PLAYER = HERE / "prebuilt" / "sound" / "q3sound"
 CHIPS = re.compile(FIRMWARE.pattern + r"|adsp\w*\.(mdt|mbn|elf|b\d\d|jsn)|battmgr\.jsn")
 HELPERS = HERE / "prebuilt" / "tracking"
 MANIFEST = re.compile(r"/(system|system_ext|vendor|odm)/etc/vintf/(manifest/)?[^/]*\.xml")
@@ -214,7 +215,7 @@ def contents():
     if re.search(rb"(?i)hotplug|fwupdate|keystore|keymint|qsee|sensorlock|attest", listed):
         raise ValueError("a service that must not be found is still listed")
     paths = "".join(f"{name}={':'.join(base[name])}\n" for name in ("SYSTEM", "FIDELITY", "VENDOR", "TRACKER"))
-    own = {"q2/libq2island.so": (HELPERS / "libq2island.so").read_bytes(), "q2/q2islandhost": (HELPERS / "q2islandhost").read_bytes(), "q2metapose": (HELPERS / "q2metapose").read_bytes(),
+    own = {"q2/libq2island.so": (HELPERS / "libq2island.so").read_bytes(), "q2/q2islandhost": (HELPERS / "q2islandhost").read_bytes(), "q2metapose": settings_in_memory((HELPERS / "q2metapose").read_bytes()),
            "q2/q2haptics": HERE.parent.joinpath("image", "prebuilt", "island", "q2haptics").read_bytes(), "q2/paths": paths.encode(), "island-inner.sh": text("quest3s", "island-inner.sh"),
            "q2logd.py": text("image", "src", "island", "q2logd.py"), "q2ctlinput.py": text("image", "src", "island", "q2ctlinput.py")}
     for name, data in own.items():
@@ -237,7 +238,7 @@ def speakers():
             yield f"android{path}", None, 0o777, posixpath.relpath(posixpath.join(here, entry["target"]), here)
         elif source.is_file() and not MANIFEST.fullmatch(path):
             yield f"android{path}", source.read_bytes(), entry["mode"], None
-    yield "android/vendor/bin/q3stone", PLAYER.read_bytes(), 0o755, None
+    yield "android/vendor/bin/q3sound", PLAYER.read_bytes(), 0o755, None
 
 
 def pack(out):
@@ -270,7 +271,7 @@ def version():
     parts = [TARGET / "inventory.json", *sorted(HELPERS.glob("*")), *sorted(path for folder in ("persist", "firmware") for path in (TARGET / folder).rglob("*") if path.is_file())]
     if (SOUND / "inventory.json").is_file():
         parts += [SOUND / "inventory.json", PLAYER, *sorted((SOUND / "firmware").glob("*"))]
-    parts += [HERE / "tracking.py", *(HERE.parent / "quest3s" / name for name in ("island-inner.sh", "pack_island.py")), *(HERE.parent / "image" / "src" / "island" / name for name in ("q2logd.py", "q2ctlinput.py"))]
+    parts += [HERE / "tracking.py", HERE / "paths.py", *(HERE.parent / "quest3s" / name for name in ("island-inner.sh", "pack_island.py")), *(HERE.parent / "image" / "src" / "island" / name for name in ("q2logd.py", "q2ctlinput.py"))]
     return hashlib.sha256(b"".join(hashlib.sha256(path.read_bytes()).digest() for path in parts)).hexdigest()
 
 

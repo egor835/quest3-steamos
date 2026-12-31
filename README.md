@@ -36,12 +36,13 @@ The Quest 3 starts everything from memory: the bootloader loads one image into R
 | SteamVR | Works at 90 Hz |
 | Head tracking | Works, with Meta's own tracker |
 | Touch controllers | Work |
-| Sound | Works through the speakers, quiet on purpose |
+| Sound | Works through the speakers |
 | Charging | Works with the 500 mA a PC gives, SteamVR takes more than that |
 | Bluetooth | Works, best through SteamVR's own Bluetooth page. SteamOS stopped once while headphones connected, cause unknown |
 | Recentering, floor height | Work |
 | Windows VR games | Gorilla Tag runs, not at full speed |
-| Headphone socket, microphones, passthrough | Not yet |
+| Headphone socket, microphones | New, not tested on a headset yet |
+| Passthrough | Not yet |
 | Installing on the headset | Not possible, on purpose |
 
 **Starting it:** `python quest3\installer.py` on Windows opens a window that downloads and copies what is needed and then starts SteamOS from memory. It never writes to the headset. By hand, and what to do when it fails: [docs/Quest3-Status.md](docs/Quest3-Status.md). What each test showed: [docs/Quest3-RAM-Test.md](docs/Quest3-RAM-Test.md). How it differs from the Quest 3S: [docs/Quest3-Gap.md](docs/Quest3-Gap.md).

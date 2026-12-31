@@ -314,6 +314,9 @@ static void te_patch(void)
 	te_state = 1;
 	emit(4, "q2engine", "thread-priority refusal made non-fatal (in memory only, engine file untouched)");
 }
+#ifdef QUEST3
+__attribute__((constructor)) static void stay_in_memory(void) { sys3(230, 7, 0, 0); }
+#endif
 __attribute__((constructor)) static void te_init(void) { te_patch(); }
 
 // desk-246: Meta's tracker reached RUNNING, then aborted on its first camera buffer: the graphics mapper's

@@ -1,12 +1,18 @@
+import array
 import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import math
 import os
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -17,12 +23,104 @@ import sound
 import test_tracking
 
 
+def module(name):
+    loader = importlib.machinery.SourceFileLoader(name, str(HERE / f"steamos-{name}"))
+    made = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(made)
+    return made
+
+
+class EarTest(unittest.TestCase):
+    def test_where_sound_goes(self):
+        ear = module("ear")
+        self.assertEqual([ear.decide(plug, choice) for plug in (True, False) for choice in ("auto", "headphones", "speakers", "")],
+                         [True, True, False, True, False, True, False, False])
+        with tempfile.TemporaryDirectory() as folder:
+            place = pathlib.Path(folder)
+            for number, name in ((1, "Power"), (3, "anorak-max98388-snd-card AK4333 Headphone")):
+                (place / f"input{number}/event{number}").mkdir(parents=True)
+                (place / f"input{number}/name").write_text(name + "\n")
+            self.assertEqual(ear.find(folder, "/dev/input"), "/dev/input/event3")
+            self.assertEqual(ear.chosen(place / "none"), "auto")
+
+
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("clang"), "needs clang")
+class PlayerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.folder.cleanup)
+        cls.place = pathlib.Path(cls.folder.name)
+        subprocess.run(["clang", "-Wall", "-Werror", "-O2", "-o", cls.place / "player", HERE / "src/sound.c", "-lm", "-ldl", "-lpthread"], check=True)
+        subprocess.run(["clang", "-shared", "-fPIC", "-w", "-o", cls.place / "libagm.so", HERE / "src/fake_agm.c"], check=True)
+
+    def play(self, *steps, **more):
+        flags = pathlib.Path(tempfile.mkdtemp(dir=self.place))
+        log = flags / "log"
+        log.touch()
+        into, sound = os.pipe()
+        heard, mic = os.pipe()
+        got = []
+        player = subprocess.Popen(["bash", "-c", f'exec "$0" "$1" 3>&{mic}', self.place / "player", flags], stdin=into, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=[mic],
+                                  env=dict(os.environ, LD_LIBRARY_PATH=str(self.place), FAKE_LOG=str(log), **more))
+        os.close(into)
+        os.close(mic)
+        reader = threading.Thread(target=lambda: got.extend(iter(lambda: os.read(heard, 65536), b"")))
+        reader.start()
+        piece = array.array("h", [int(20000 * math.sin(i // 2 * 0.13)) for i in range(1920)]).tobytes()
+        for step in steps:
+            if step.startswith("+"):
+                (flags / step[1:]).touch()
+            elif step.startswith("-"):
+                (flags / step[1:]).unlink()
+            elif step == "wait":
+                time.sleep(4)
+            for _ in range(20 if step != "wait" else 0):
+                os.write(sound, piece)
+                time.sleep(0.02)
+        os.close(sound)
+        said = player.communicate(timeout=20)[0].decode()
+        reader.join()
+        os.close(heard)
+        return said, log.read_text(), b"".join(got), player.returncode, flags
+
+    def test_the_plug_switches_the_sound(self):
+        said, log, _, code, _ = self.play("", "+headphones", "-headphones")
+        self.assertEqual(re.findall(r"now: ([a-z ]+)", said), ["speakers", "headphone socket", "speakers"])
+        self.assertEqual(code, 0)
+        self.assertIn("both 2 a2000000=a2000002 ac000000=ac000002", log)
+        peaks = [int(peak) for peak in re.findall(r"close peak (\d+)", log)]
+        self.assertLessEqual(peaks[1], 32767 * 0.2)
+        self.assertGreater(peaks[1], 3000)
+
+    def test_the_microphone_is_only_on_while_wanted(self):
+        said, log, sound, code, _ = self.play("", "+mic", "-mic")
+        self.assertEqual(code, 0)
+        self.assertIn("keys 101 b1000000=b1000009", log)
+        self.assertGreater(len(sound), 20000)
+        self.assertGreater(max(array.array("h", sound)), 5000)
+        self.assertLess(log.index("session 101"), log.index("session 100"))
+        said, log, sound, _, _ = self.play("", "")
+        self.assertEqual(sound, b"")
+        self.assertNotIn("101", log)
+
+    def test_failures_leave_the_speakers_alone(self):
+        said, log, sound, code, flags = self.play("", "+mic", "", FAKE_NO_MIC="1")
+        self.assertEqual((code, sound), (0, b""))
+        self.assertIn("0 of 60 pieces refused", said)
+        self.assertEqual((flags / "mic.failed").stat().st_size, 1)
+        said, _, _, code, _ = self.play("", "+headphones", "-headphones", FAKE_NO_PHONES="1")
+        self.assertEqual(re.findall(r"now: ([a-z ]+)", said), ["speakers", "speakers"])
+        self.assertEqual(code, 0)
+        said, _, _, code, flags = self.play("+mic", "wait", FAKE_DEAF="1")
+        self.assertIn("silent since 3 s", said)
+        self.assertEqual((code, (flags / "mic.failed").stat().st_size), (1, 1))
+
+
 @unittest.skipUnless(sys.platform == "linux", "needs Linux")
 class SoundTest(unittest.TestCase):
     def test_queue_is_short(self):
-        loader = importlib.machinery.SourceFileLoader("pipe", str(HERE / "steamos-pipe"))
-        keeper = importlib.util.module_from_spec(importlib.util.spec_from_loader("pipe", loader))
-        loader.exec_module(keeper)
+        keeper = module("pipe")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = f"{folder.name}/sound"

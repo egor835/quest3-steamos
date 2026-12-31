@@ -156,7 +156,7 @@ class TrackingTest(unittest.TestCase):
         self.assertIn("received", deliver())
         self.assertEqual(deliver(), "already there")
         self.assertEqual((own / "android/system/lib64/libagm.so").read_bytes(), b"s")
-        self.assertTrue(os.access(own / "android/vendor/bin/q3stone", os.X_OK) and (own / "firmware/adsp.mdt").exists() and (own / "firmware/wifi.bin").exists())
+        self.assertTrue(os.access(own / "android/vendor/bin/q3sound", os.X_OK) and (own / "firmware/adsp.mdt").exists() and (own / "firmware/wifi.bin").exists())
         put_back = folder / "out/firmware/syncboss.bin"
         put_back.write_text("never")
         with mock.patch.object(tracking, "TARGET", folder / "out"), contextlib.redirect_stdout(io.StringIO()):

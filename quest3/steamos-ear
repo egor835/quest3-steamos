@@ -1,0 +1,64 @@
+#!/usr/bin/python3
+import array
+import fcntl
+import os
+import pathlib
+import select
+import sys
+import time
+
+GET_SWITCHES = 0x8008451B
+HEADPHONES = 1 << 2
+CHOICE = "/var/lib/quest3/output"
+
+
+def find(folder="/sys/class/input", nodes="/dev/input"):
+    for name in pathlib.Path(folder).glob("input*/name"):
+        if "AK4333 Headphone" in name.read_text():
+            for event in name.parent.glob("event*"):
+                return f"{nodes}/{event.name}"
+    return None
+
+
+def plugged(device):
+    state = array.array("Q", [0])
+    fcntl.ioctl(device, GET_SWITCHES, state)
+    return bool(state[0] & HEADPHONES)
+
+
+def decide(is_in, choice):
+    return {"headphones": True, "speakers": False}.get(choice, is_in)
+
+
+def chosen(path=CHOICE):
+    try:
+        return pathlib.Path(path).read_text().strip()
+    except OSError:
+        return "auto"
+
+
+def main():
+    for _ in range(30):
+        path = find()
+        if path and os.path.exists(path):
+            break
+        time.sleep(1)
+    else:
+        path = None
+        print("the headphone socket reports nothing, `vr sound headphones` switches by hand", file=sys.stderr, flush=True)
+    device = os.open(path, os.O_RDONLY | os.O_NONBLOCK) if path else None
+    told = None
+    while True:
+        state = plugged(device) if device is not None else False
+        now = "headphones" if decide(state, chosen()) else "speakers"
+        if now != told:
+            told = now
+            print(now, "in" if state else "out", flush=True)
+        if device is None:
+            time.sleep(1)
+        elif select.select([device], [], [], 1)[0]:
+            os.read(device, 4096)
+
+
+if __name__ == "__main__":
+    main()

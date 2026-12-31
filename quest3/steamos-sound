@@ -9,7 +9,7 @@ for ((second = 0; second < 300; second++)); do
   sleep 1
 done
 [ ! -e $own/nosound ] || { say "switched off by $own/nosound"; exit 0; }
-[ -x $root/vendor/bin/q3stone ] && [ -s /opt/q3s/firmware/adsp.mdt ] || { say "no files, python quest3\\sound.py copies them"; exit 0; }
+[ -x $root/vendor/bin/q3sound ] && [ -s /opt/q3s/firmware/adsp.mdt ] || { say "no files, python quest3\\sound.py copies them"; exit 0; }
 if [ -e $own/sound.try ]; then
   rm -f $own/sound.try
   say "left out once: the last start stopped while the sound was starting"
@@ -77,8 +77,43 @@ while IFS='|' read -r name value; do
   ( in_android /system/bin/tinymix "$name" "$value" ) < /dev/null > /dev/null 2>&1 || { wrong=$((wrong + 1)); say "not set: $name = $value"; }
 done < <({ sed '/<path /,$d' "$table" | grep -E 'name="(Left|Right)Spk '; sed -n '/<path name="speaker">/,/<\/path>/p' "$table"; } | grep -v 'VI Sense' | sed -n 's/.*<ctl name="\([^"]*\)" value="\([^"]*\)".*/\1|\2/p' | sed 's/|On$/|1/; s/|Off$/|0/')
 say "amplifiers are set, $wrong settings refused"
-( in_android /vendor/bin/q3stone 1 0.05 ) 2>&1 | tail -n 12 | lines
+flags=/dev/shm/q3s-audio
+rm -rf $flags
+mkdir -p $flags
+python3 -c 'import array, math, sys; sys.stdout.buffer.write(array.array("h", [int(1600 * math.sin(i // 2 * math.pi * 440 / 24000)) for i in range(96000)]).tobytes())' | ( in_android /vendor/bin/q3sound 3> /dev/null ) 2>&1 | tail -n 12 | lines
 say "that was the test tone"
+
+rm -f $own/sound.try
+wrong=0
+while IFS='|' read -r name value; do
+  ( in_android /system/bin/tinymix "$name" "$value" ) < /dev/null > /dev/null 2>&1 || { wrong=$((wrong + 1)); say "not set: $name = $value"; }
+done < <(sed -n '/<path name="headphones">/,/<\/path>/p; /<path name="three-mic">/,/<\/path>/p' "$table" | sed -n 's/.*<ctl name="\([^"]*\)" value="\([^"]*\)".*/\1|\2/p')
+say "headphone socket and microphones are set, $wrong settings refused"
+
+skip=
+for name in headphones mic; do
+  [ -e $own/$name.try ] || continue
+  rm -f $own/$name.try
+  skip="$skip $name "
+  say "left out once: the last start stopped just after $name went on"
+done
+turn() {
+  if [ "$2" = off ]; then rm -f $flags/$1; return; fi
+  case "$skip" in *" $1 "*) return ;; esac
+  if [ ! -e $flags/$1.tried ]; then
+    touch $own/$1.try $flags/$1.tried
+    sync -f $own
+    ( sleep 8; rm -f $own/$1.try ) &
+  fi
+  touch $flags/$1
+}
+/opt/quest3/ear 2>&1 | while read -r where state; do
+  case "$where" in
+    headphones) turn headphones on; say "sound goes to the headphone socket, plug: $state" ;;
+    speakers) turn headphones off; say "sound goes to the built-in speakers, plug: $state" ;;
+    *) say "$where $state" ;;
+  esac
+done &
 
 desk() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/steamos XDG_RUNTIME_DIR=/run/user/1000 "$@" 2>&1; }
 (
@@ -94,8 +129,15 @@ desk() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/steamos 
 ) &
 (
   sleep 30
-  other= listened=0
-  while sleep 3; do
+  other= listened=0 hears=off
+  while sleep 2; do
+    wants=off
+    [ -e $own/nomic ] || ! desk pactl list short sources | grep -q 'quest3_microphone.*RUNNING' || wants=on
+    if [ $wants != $hears ]; then
+      hears=$wants
+      say "the microphones go $hears"
+      turn mic $hears
+    fi
     listens=$(desk pactl list short source-outputs | grep -c .)
     if [ "$listens" != "$listened" ]; then
       listened=$listens
@@ -111,10 +153,11 @@ desk() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/steamos 
 ) &
 pipe=/run/q3s-sound
 [ -p $pipe ] || mkfifo -m 666 $pipe
+[ -p /run/q3s-mic ] || mkfifo -m 666 /run/q3s-mic
 /opt/quest3/pipe $pipe 2>&1 | while IFS= read -r line; do say "$line"; done &
 say "ready"
 while :; do
-  if [ -e $own/quiet ]; then touch $root/data/vendor/audio/quiet; else rm -f $root/data/vendor/audio/quiet; fi
-  ( in_android /vendor/bin/q3stone - 0.1 ) < $pipe 2>&1 | grep -a -E 'refused|loudness|: -|rror' | lines
+  if [ -e $own/quiet ]; then touch $flags/quiet; else rm -f $flags/quiet; fi
+  ( in_android /vendor/bin/q3sound 3<> /run/q3s-mic ) < $pipe 2>&1 | grep -a -E 'refused|loudness|: -|rror|now: ' | lines
   sleep 0.2
 done

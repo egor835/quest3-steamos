@@ -329,6 +329,23 @@ At the end Gorilla Tag alone had 3.2 GB, 2.9 of them packed, besides its graphic
 
 The brightness is free (`brightness changes were blocked`), and the light could be measured for the first time: at 72 Hz the flash starts 11.0 ms after the refresh and lasts 0.57 ms, at 90 Hz 12.8 ms. With one refresh that makes 25 ms instead of the calculated 26, `photonms` is 25 now.
 
+**Result, second start.** Tracking ran to the end, 50 % brightness is right, Steam's menu opens faster. The late turn stays off, the tester prefers it so. While Gorilla Tag loaded, the head stood still at times: programs waited for memory 23 % and for the disk up to 58 % of that time, and the cameras reported nothing unusual. `q2metapose`, which passes the head position to SteamVR, and SteamVR's driver both read their settings from the PC's disk several times a minute inside the loop that must not wait. That fits, but it is not proven, test 43 shows it. Recording the screen made everything slow and is not worked on.
+
+## Test 43: tracking without the disk, the headphone socket, the microphones
+
+| Change | Where it comes from | What to look for in `kernel.log` |
+| --- | --- | --- |
+| Tracking and SteamVR's driver read their settings from a copy in memory, renewed once a second | Test 42 | `quest3-settings: N settings are in memory` |
+| Meta's tracking programs, the bridge to SteamVR and the controllers' reader keep their memory, 64 MB stay free for the kernel | Test 42 | `kept free 65536` |
+| One program for all sound, `quest3/src/sound.c`, instead of the base's test player | The calls are those of `quest3s/q3stone.c` | `now: speakers` |
+| Headphone socket: `MI2S-LPAIF-RX-PRIMARY`, two channels, 16 bit, keys `A2000002`. A fifth of full scale at most | `resourcemanager_anorak_max98388.xml`, `mixer_paths_anorak_max98388.xml` (`headphones`), and the graph is in `acdb_cal.acdb` | `now: headphone socket` |
+| The plug: switch `SW_HEADPHONE_INSERT` of the kernel's own `AK4333 Headphone` input | `sound/soc/codecs/ak4333.c` of Meta's kernel | `plug: in` |
+| Microphones: `CODEC_DMA-LPAIF_RXTX-TX-3`, keys `A3000004` and `B1000009` (raw recording), three channels with 24 bit from the microphones, one channel out | The same files (`three-mic`, `PAL_DEVICE_IN_HANDSET_MIC`), the graph is in `acdb_cal.acdb` | `now: microphone`, `loudness: microphone` |
+
+The microphones are on only while a program listens, `vr mic off` keeps them off. If the headset stops within 8 s after the socket or the microphones went on for the first time, the next start leaves them out once. After three failures they are left out until the next start, the speakers go on. There is no echo cancelling yet: others may hear the game through the speakers. The microphone of a headset in the socket is not connected, the chip behind the socket only plays.
+
+`quest3/test_sound.py` runs the program against a pretend sound library. Which keys and channels the real one takes, only the headset shows.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

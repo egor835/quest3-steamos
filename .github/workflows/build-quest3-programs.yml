@@ -7,7 +7,8 @@ on:
     paths:
       - '.github/workflows/build-quest3-programs.yml'
       - 'quest3s/q3nbd.c'
-      - 'quest3s/q3stone.c'
+      - 'quest3/src/sound.c'
+      - 'quest3/src/fake_agm.c'
       - 'quest3/src/loud.h'
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
@@ -76,7 +77,7 @@ jobs:
           libraries="-Limage/src/island/stub -l:libc.so -l:libdl.so"
           clang $flags -fPIC -shared -mno-outline-atomics -Wl,-soname,libq2island.so -Wl,--hash-style=both -o $out/libq2island.so image/src/island/shim.c $libraries
           clang $flags -fPIE -pie -mno-outline-atomics -Wl,-dynamic-linker,/system/bin/linker64 -Wl,-z,now -Wl,--hash-style=gnu -o $out/q2islandhost island_fix_2_10_rev2/v14/host.c $libraries
-          clang --target=aarch64-linux-gnu -O2 -w -static -nostdlib -ffreestanding -fno-stack-protector -fno-builtin -fuse-ld=lld -fno-math-errno -mno-outline-atomics -DQ3S -o $out/q2metapose image/src/island/metapose.c
+          clang --target=aarch64-linux-gnu -O2 -w -static -nostdlib -ffreestanding -fno-stack-protector -fno-builtin -fuse-ld=lld -fno-math-errno -mno-outline-atomics -DQ3S -DQUEST3 -o $out/q2metapose image/src/island/metapose.c
           needs=$(readelf -Ws --dyn-syms $out/libq2island.so | awk '$7 == "UND" && $8 != "" { print $8 }' | sort -u | xargs)
           test "$needs" = "$(echo __errno clock_gettime close dlsym flock free malloc memcpy nanosleep open read rename strdup strlen vsnprintf | tr ' ' '\n' | sort -u | xargs)" || { echo "needs: $needs"; exit 1; }
           for name in Q2ISLAND-BLOCKED-FW syncboss_update_firmware syncboss_input_unpair 'syncboss packet'; do grep -aq "$name" $out/libq2island.so; done
@@ -85,8 +86,9 @@ jobs:
           clang -Wall -O2 quest3/src/loud_check.c -lm -o /tmp/loud
           /tmp/loud
           mkdir -p quest3/prebuilt/sound
-          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -O2 -DQUEST3 -s -Wl,--build-id=none -o quest3/prebuilt/sound/q3stone quest3s/q3stone.c -llog -lm -ldl
-          test "$(readelf -d quest3/prebuilt/sound/q3stone | grep -o 'lib[a-z]*\.so' | sort | xargs)" = "libc.so libdl.so liblog.so libm.so"
+          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang -O2 -s -Wl,--build-id=none -o quest3/prebuilt/sound/q3sound quest3/src/sound.c -llog -lm -ldl
+          python3 -B quest3/test_sound.py
+          test "$(readelf -d quest3/prebuilt/sound/q3sound | grep -o 'lib[a-z]*\.so' | sort | xargs)" = "libc.so libdl.so liblog.so libm.so"
       - name: Put them into the repository
         run: |
           sha256sum quest3/prebuilt/*.so quest3/prebuilt/tracking/* quest3/prebuilt/sound/*

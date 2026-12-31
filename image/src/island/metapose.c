@@ -469,9 +469,16 @@ static void recenter(const double q[4], const double head[3])
 #endif
 __attribute__((used)) int q2main(int argc, char **argv)
 {
+#ifdef QUEST3
+	int locked = sc(230, 7, 0, 0, 0, 0, 0) == 0;
+#endif
 	if (argc < 2) return 1;
 	int pid = 0; for (const char *s = argv[1]; *s >= '0' && *s <= '9'; s++) pid = pid * 10 + *s - '0';
-	L("q2metapose: reading Meta's head tracking from pid "); Ln(pid, 0); L("\n"); flushlog(0);
+	L("q2metapose: reading Meta's head tracking from pid "); Ln(pid, 0); L("\n");
+#ifdef QUEST3
+	L(locked ? "stays in the memory\n" : "may be moved out of the memory (refused)\n");
+#endif
+	flushlog(0);
 	// the pose file the SteamVR driver reads
 	int sfd = openat("/dev/shm/q2pose", 02 | 0100, 0644); if (sfd < 0) { L("cannot open /dev/shm/q2pose\n"); flushlog(1); return 1; }
 	struct { long a[16]; } st; sc(80, sfd, (long)&st, 0, 0, 0, 0);
