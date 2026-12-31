@@ -73,6 +73,9 @@ paints() {
 }
 room() {
   say "== memory in MB: $(awk '/^(MemFree|MemAvailable|Cached|Shmem|AnonPages|SUnreclaim|SwapTotal|SwapFree|KgslReclaimable):/ { printf "%s %d ", $1, $2 / 1024 }' /proc/meminfo), graphics $(($(cat /sys/class/kgsl/kgsl/page_alloc 2>/dev/null || echo 0) / 1048576))"
+  say "| the kernel: $(awk '/^(MemTotal|Buffers|KReclaimable|SReclaimable|SUnreclaim|KernelStack|PageTables|VmallocUsed|Percpu|Mlocked|Unevictable|CmaFree):/ { printf "%s %d ", $1, $2 / 1024 }' /proc/meminfo)"
+  say "| shared pictures: $(for folder in /sys/kernel/dmabuf/buffers/*; do echo "$(cat $folder/size 2>/dev/null) $(cat $folder/exporter_name 2>/dev/null)"; done | awk 'NF > 1 { n[$2 " " int($1 / 1048576)]++; all += $1 } END { printf "%d MB:", all / 1048576; for (k in n) { split(k, p, " "); if (p[2] > 0) printf " %s %d x %d MB,", p[1], n[k], p[2] } }')"
+  say "| programs in all: $(awk '/^(RssAnon|RssFile|RssShmem|VmLck):/ { n[$1] += $2 } END { for (k in n) printf "%s %d ", k, n[k] / 1024 }' /proc/[0-9]*/status 2>/dev/null)"
   say "| waits for memory: $(xargs < /proc/pressure/memory)"
   say "| waits for the disk: $(xargs < /proc/pressure/io)"
   say "| Meta's tracker: $(for name in current min swap.current; do echo "$name $(($(cat /sys/fs/cgroup/system.slice/q3s-meta.service/memory.$name 2>/dev/null || echo 0) / 1048576)) MB,"; done | xargs) $(awk '/^(pgmajfault|workingset_refault_anon|workingset_refault_file|workingset_refault) / { printf "%s %s ", $1, $2 }' /sys/fs/cgroup/system.slice/q3s-meta.service/memory.stat 2>/dev/null), given back by cameras: $(dmesg | grep -c 'Signalling frame drop')"

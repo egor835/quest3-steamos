@@ -2357,6 +2357,29 @@ def die(m):
     sys.exit(1)
 
 libc = C.CDLL(None, use_errno=True)
+VRF = '/dev/shm/q2vr.active'
+def vr_active():
+    try:
+        pid = int(open(VRF).read().split()[0])
+        os.kill(pid, 0)
+        return True
+    except Exception:
+        return False
+def rest():
+    try:
+        f = os.open(SHM, os.O_RDWR)
+        libc.fallocate.argtypes = [C.c_int, C.c_int, C.c_long, C.c_long]
+        libc.fallocate(f, 3, 4096, max(os.fstat(f).st_size - 4096, 1))
+        os.close(f)
+    except OSError: pass
+    t = time.time()
+    while vr_active(): time.sleep(0.25)
+    log('SteamVR released the panel after %.0f s, starting again' % (time.time() - t))
+    try: open('/sys/class/kgsl/kgsl-3d0/min_clock_mhz', 'w').write('285')
+    except OSError: pass
+if Q3 and vr_active() and not os.path.exists('/var/lib/q2/keepdesktop'):
+    log('the desktop gave its memory back while SteamVR runs')
+    rest()
 libc.mmap.restype = C.c_void_p
 libc.mmap.argtypes = [C.c_void_p, C.c_size_t, C.c_int, C.c_int, C.c_int, C.c_long]
 
@@ -2537,7 +2560,13 @@ if EGLMODE:
         edimg = C.CFUNCTYPE(C.c_uint, C.c_void_p, C.c_void_p)(GPA(b'eglDestroyImageKHR'))
         tgt = C.CFUNCTYPE(None, C.c_uint, C.c_void_p)(GPA(b'glEGLImageTargetTexture2DOES'))
         glDeleteTextures = fn('glDeleteTextures', None, i, C.POINTER(u)); glDeleteFramebuffers = fn('glDeleteFramebuffers', None, i, C.POINTER(u))
-        KSOCK, kfds, kpitch = kms_connect()
+        t_end = time.time() + (20 if Q3 else 0)
+        while True:
+            try: KSOCK, kfds, kpitch = kms_connect(); break
+            except Exception:
+                if Q3 and vr_active(): os.execv(sys.executable, [sys.executable] + sys.argv)
+                if time.time() > t_end: raise
+                time.sleep(0.3)
         kms_import(kfds, kpitch)
         log('zero-copy desktop: rendering straight into %d display scanout buffers (no read-back, no q2blit copy)' % KN)
     except Exception as ex:
@@ -2870,14 +2899,6 @@ def post(rg):
     struct.pack_into('<2I', shm, 8, *rg[0]); struct.pack_into('<2I', shm, 24, *rg[1])
     struct.pack_into('<I', shm, 4, (seq + 1) & 0xffffffff)
 
-VRF = '/dev/shm/q2vr.active'   # written by the q2 SteamVR display layer (pid inside) while SteamVR owns the panel
-def vr_active():
-    try:
-        pid = int(open(VRF).read().split()[0])
-        os.kill(pid, 0)
-        return True
-    except Exception:
-        return False
 vr_on = False; vr_check = 0.0
 PACE = 0.009 if os.path.isdir('/opt/q3s') else 0.011   # the 3S has the time for 90 Hz
 nfr = 0; tsum = 0.0; rows = 0; tlog = time.time(); burst = None; tlast = 0.0; tmax = 0.0; ncur = 0
@@ -3069,6 +3090,9 @@ while True:
         if v != vr_on:
             vr_on = v
             log('SteamVR %s the panel' % ('has' if v else 'released'))
+            if v and Q3 and EGLMODE and not os.path.exists('/var/lib/q2/keepdesktop'):
+                gpu_floor(545); detach(); sys.stdout.flush()
+                os.execv(sys.executable, [sys.executable] + sys.argv)
             if os.path.isdir('/opt/q3s'): gpu_floor(545 if v else 350 if D and D['on'] else 285)   # at 317 MHz SteamVR's own picture takes 9.5 ms
             if not v:                     # back to the desktop: redraw everything
                 upload(0, 0, CW, CH)

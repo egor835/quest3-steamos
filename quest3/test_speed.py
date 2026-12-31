@@ -2,6 +2,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -43,6 +44,60 @@ class SpeedTest(unittest.TestCase):
         (self.folder / "fullspeed").touch()
         speeds("speeds")
         self.assertEqual(self.value("policy0/scaling_governor"), "performance")
+
+    def test_giveback(self):
+        vm = self.folder / "vm"
+        vm.mkdir()
+        (vm / "vfs_cache_pressure").write_text("100\n")
+        (vm / "drop_caches").write_text("0\n")
+        (self.folder / "state").write_text("running\n")
+
+        def meminfo(held, left):
+            (self.folder / "meminfo").write_text(f"MemAvailable: {left * 1024} kB\nKReclaimable: {(held + 50) * 1024} kB\nSReclaimable: {50 * 1024} kB\n")
+
+        calls = f"meminfo={self.folder}/meminfo\nvm={vm}\ngiveback\n"
+        run = lambda: self.run_part("steamos-power", "meminfo=", "declare -A floors", calls)
+        for held, left in ((95, 100), (300, 2000)):
+            meminfo(held, left)
+            self.assertEqual(run(), "")
+        self.assertEqual((vm / "drop_caches").read_text(), "0\n")
+        meminfo(300, 150)
+        self.assertEqual(run(), "memory: the drivers held 300 MB ready, now 300 MB, for programs 150 MB, now 150 MB\n")
+        self.assertEqual((vm / "drop_caches").read_text(), "2\n")
+        self.assertEqual((vm / "vfs_cache_pressure").read_text(), "100\n")
+        (vm / "drop_caches").write_text("0\n")
+        (self.folder / "state").write_text("stopped\n")
+        self.assertEqual(run(), "")
+        (self.folder / "state").write_text("running\n")
+        (self.folder / "keepstores").touch()
+        self.assertEqual(run(), "")
+        self.assertEqual((vm / "drop_caches").read_text(), "0\n")
+
+    def test_desktop_rests(self):
+        text = (HERE.parent / "image/src/init/init").read_text()
+        program = text[text.index("q2gpuwarp <<'Q2GW_EOF'\n") + len("q2gpuwarp <<'Q2GW_EOF'\n"):]
+        program = program[:program.index("\nQ2GW_EOF")]
+        compile(program, "q2gpuwarp", "exec")
+        part = program[program.index("libc = "):program.index("libc.mmap.restype")]
+        for old, new in (("/dev/shm/q2vr.active", self.folder / "active"), ("/var/lib/q2/", f"{self.folder}/"), ("/sys/class/kgsl/kgsl-3d0/min_clock_mhz", self.folder / "clock")):
+            part = part.replace(old, str(new))
+        shared = self.folder / "shared"
+        begin = f"import ctypes as C, os, time\nQ3 = True\nSHM = {str(shared)!r}\ndef log(m): print(m, flush=True)\n"
+        shared.write_bytes(b"x" * (4 << 20))
+        sleeper = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
+        (self.folder / "active").write_text(f"{sleeper.pid}\n")
+        desktop = subprocess.Popen([sys.executable, "-c", begin + part + "print('goes on')"], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (desktop.kill(), desktop.wait(), desktop.stdout.close()))
+        self.assertIn("gave its memory back", desktop.stdout.readline())
+        time.sleep(0.6)
+        self.assertIsNone(desktop.poll())
+        self.assertEqual(shared.stat().st_size, 4 << 20)
+        self.assertLess(shared.stat().st_blocks * 512, 64 << 10)
+        (self.folder / "active").unlink()
+        self.assertIn("released the panel", desktop.stdout.readline())
+        self.assertEqual(desktop.stdout.readline(), "goes on\n")
+        self.assertEqual(subprocess.run([sys.executable, "-c", begin + part], capture_output=True, text=True).stdout, "")
 
     def graphics(self, heat, playing=True, busy=30, rounds=2):
         kgsl, zone = self.folder / "kgsl", self.folder / "thermal/thermal_zone0"

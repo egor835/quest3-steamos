@@ -60,8 +60,24 @@ memory() {
   if [ -w $new ] && [ ! -e /var/lib/quest3/oldmemory ]; then echo y > $new; fi
   echo 180 > /proc/sys/vm/swappiness
   echo 65536 > /proc/sys/vm/min_free_kbytes
+  echo 0 > /proc/sys/vm/watermark_boost_factor
   for task in $(pgrep -x 'kswapd0|kcompactd0'); do taskset -pc 0-1 $task > /dev/null; done
   say "memory: swappiness $(cat /proc/sys/vm/swappiness), kept free $(cat /proc/sys/vm/min_free_kbytes) kB, generations $(cat $new 2>/dev/null || echo unknown), compression $(cat /sys/block/zram0/comp_algorithm 2>/dev/null), cleaner on cores $(taskset -pc "$(pgrep -x kswapd0)" 2>/dev/null | sed 's/.*: //')"
+}
+meminfo=/proc/meminfo
+vm=/proc/sys/vm
+stores() { awk '/^KReclaimable:/ { all = $2 } /^SReclaimable:/ { files = $2 } /^MemAvailable:/ { left = $2 } END { printf "%d %d\n", (all - files) / 1024, left / 1024 }' $meminfo; }
+giveback() {
+  local held left after pressure
+  [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] && [ ! -e /var/lib/quest3/keepstores ] || return
+  read -r held left <<< "$(stores)"
+  [ "$held" -ge 96 ] && [ "$left" -lt 1024 ] || return
+  pressure=$(cat $vm/vfs_cache_pressure)
+  echo 0 > $vm/vfs_cache_pressure
+  echo 2 > $vm/drop_caches
+  echo "$pressure" > $vm/vfs_cache_pressure
+  read -r after _ <<< "$(stores)"
+  say "memory: the drivers held $held MB ready, now $after MB, for programs $left MB, now $(stores | cut -d' ' -f2) MB"
 }
 declare -A floors
 before=
@@ -70,6 +86,7 @@ for ((round = 0; ; round++)); do
   speeds
   graphics
   [ $round -ne 3 ] || memory
+  [ $((round % 3)) -ne 0 ] || giveback
   if [ -e $supply/usb/online ]; then
     if [ "$(value usb/online)" = 1 ]; then
       case "$(speed)" in super-speed*) wanted=900000 ;; *) wanted=500000 ;; esac

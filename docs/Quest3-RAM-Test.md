@@ -371,6 +371,17 @@ A screenshot from Gorilla Tag is 960x1080, half of 1920x1080: one eye cut out of
 
 `quest3/test_view_shader.py` draws with the real shader on a PC and compares both eyes with a known scene. `quest3/src/view_check.c` checks that nothing else gets the shader. The shader of SteamVR is recognised by its checksum, `python3 quest3/probes/read.py` with `hashes:` lists them (workflow `probe-steamvr-view`).
 
+## Test 46: memory while SteamVR runs
+
+Log `steamos-20261231-140129`, Gorilla Tag: of 7770 MB the graphics took 2980 to 3050 (the game 2284), compressed memory 640 to 1190, programs and files about 1700. About 1200 MB were in no list.
+
+| Change | What to look for in `kernel.log` | Off switch |
+| --- | --- | --- |
+| The desktop's program (147 MB of graphics memory, about 50 MB of its own, 36 MB shared) starts itself again without a picture when SteamVR takes the panel, and draws again when SteamVR lets go | `the desktop gave its memory back`, `released the panel after` | `/var/lib/q3s/keepdesktop` |
+| The drivers for cameras and graphics keep freed pages for later, 307 MB at a bare start. With SteamVR running and less than 1 GB left they are asked for them (`drop_caches`, with `vfs_cache_pressure` 0 for that moment, so that the lists of files stay) | `the drivers held` | `/var/lib/quest3/keepstores` |
+| `watermark_boost_factor` 0: the kernel kept another 100 MB free after each shortage of large pieces (`boost:102400kB` in a report) | `== memory in MB` | |
+| The report lists the kernel's own memory, the shared pictures by size, and all programs together | `the kernel:`, `shared pictures:`, `programs in all:` | |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
