@@ -123,6 +123,26 @@ The graphics chip chooses its speed from 285 to 690 MHz by how busy it is, and i
 | The share of time at each speed, once a minute | `graphics chip: ... MHz ... %` |
 | The threads' share is measured over 4 seconds | `== threads of the game's processes` |
 
+**Result, 07:12.** The graphics chip stayed at 545 MHz for the whole game and was busy only 37 % of the time. It is not what limits the game.
+
+| Measured | On joining a room | Later in the room |
+| --- | --- | --- |
+| Time between two pictures of the game | 37 ms, single ones up to 400 | 31 ms, about 32 a second |
+| Main thread of the game | 62 % of a core | 77 % of a core, 24 ms per picture |
+| `kswapd0`, the kernel's cleaner of memory | 34 % (88 % while the game loads) | not in the list |
+| Memory still available | 316 MB of 7769 | 452 MB |
+
+So the main thread needs more than twice the 11.1 ms that 90 pictures a second allow. On top of that the memory is full, and `mandb`, which indexes manual pages, took 42 % of a core. The base measures each game and had lowered this one to 50 % of the pixels, which cannot help when the graphics chip waits.
+
+## Test 33: memory
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| Swapped memory is compressed with `lz4` instead of `zstd`, which is faster and packs less | `compressed: ... with [lz4]` |
+| The kernel's newer way to choose what leaves the memory (`lru_gen`, built into Meta's kernel but off), its cleaner stays on cores 0 and 1. `touch /var/lib/quest3/oldmemory` leaves the old way | `memory: generations 0x0007` |
+| No index of manual pages. Games render 70 % of the pixels again | `VR games' resolution` |
+| Once a minute in a game: who uses the memory, how long programs waited for memory and the disk, and whether the main thread computes or waits. Nothing is attached to the game for this, only the kernel's own counters are read | `== memory in MB`, `== main thread in 4 s`, `== how the game is translated` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

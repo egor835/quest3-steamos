@@ -100,6 +100,7 @@ class SteamosTest(unittest.TestCase):
         for name in ("wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"):
             (here / "lib/modules" / name).write_text(name)
         (root / "var/lib/q3s/cefmode").write_text("cpu\n")
+        (root / "etc/systemd/zram-generator.conf").write_text("[zram0]\ncompression-algorithm = zstd\n")
         (root / "var/lib/q3s/photonms").write_text("37\n")
         (root / "etc/bluetooth").mkdir(parents=True, exist_ok=True)
         (root / "etc/bluetooth/main.conf").write_text("[General]\n#AlwaysPairable = false\n#Name = x\n")
@@ -131,6 +132,9 @@ class SteamosTest(unittest.TestCase):
         self.assertIn("seat-monitoring = disabled", (root / "etc/wireplumber/wireplumber.conf.d/50-quest3-bluetooth.conf").read_text())
         self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
         self.assertEqual(str((units / "etc.mount").readlink()), "/dev/null")
+        self.assertEqual(str((units / "man-db.timer").readlink()), "/dev/null")
+        self.assertEqual((root / "etc/systemd/zram-generator.conf").read_text(), "[zram0]\ncompression-algorithm = lz4\n")
+        self.assertEqual((root / "var/lib/q3s/gamescale").read_text(), "70\n")
         self.assertTrue((root / "etc/q3s-nosteam").exists() and (root / "etc/quest3").exists())
         self.assertTrue(os.access(root / "usr/bin/q3sblit", os.X_OK))
 

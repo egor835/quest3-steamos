@@ -41,12 +41,19 @@ graphics() {
   echo "$want" > $kgsl/min_pwrlevel
   say "graphics: slowest allowed level $(cat $kgsl/min_pwrlevel) of $(xargs < $kgsl/gpu_available_frequencies), $((heat / 1000)) degrees"
 }
+memory() {
+  local new=/sys/kernel/mm/lru_gen/enabled
+  if [ -w $new ] && [ ! -e /var/lib/quest3/oldmemory ]; then echo y > $new; fi
+  for task in $(pgrep -x 'kswapd0|kcompactd0'); do taskset -pc 0-1 $task > /dev/null; done
+  say "memory: generations $(cat $new 2>/dev/null || echo unknown), compression $(cat /sys/block/zram0/comp_algorithm 2>/dev/null), cleaner on cores $(taskset -pc "$(pgrep -x kswapd0)" 2>/dev/null | sed 's/.*: //')"
+}
 declare -A floors
 before=
 low=0
 for ((round = 0; ; round++)); do
   speeds
   graphics
+  [ $round -ne 3 ] || memory
   if [ -e $supply/usb/online ]; then
     if [ "$(value usb/online)" = 1 ]; then
       case "$(speed)" in super-speed*) wanted=900000 ;; *) wanted=500000 ;; esac

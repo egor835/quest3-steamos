@@ -83,6 +83,22 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(done.stderr, "")
         self.assertEqual([line.split(", levels")[0] for line in done.stdout.splitlines()], ["graphics chip: 545 MHz 25 %, 285 MHz 75 %", "graphics chip: 690 MHz 90 %, 545 MHz 10 %"])
 
+    def test_main_thread(self):
+        text = (HERE / "steamos-status").read_text()
+        part = text[text.index("worker() {"):text.index("declare -A ticks")].replace("sleep 4", "sleep 1").replace("/proc/$task/environ", str(self.folder / "environ"))
+        (self.folder / "environ").write_bytes(b"FEX_TSOENABLED=1\0PASSWORD=secret\0")
+        game = self.folder / "a game.exe"
+        game.write_text("import time\nend = time.time() + 20\nwhile time.time() < end: pass\n")
+        process = subprocess.Popen([sys.executable, game])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        helpers = 'say() { echo "$*"; }\nlines() { cat; }\ndeclare -A shown\n'
+        done = subprocess.run(["bash", "-c", helpers + part + "sleep 0.5; worker"], capture_output=True, text=True)
+        self.assertEqual(done.stderr, "")
+        self.assertRegex(done.stdout, r"main thread in 4 s: own code [1-9]\d+ ms, kernel \d+ ms")
+        self.assertIn("FEX_TSOENABLED=1", done.stdout)
+        self.assertNotIn("secret", done.stdout)
+
     def test_clocks(self):
         more = f"\nprintf '300000 400\\n2000000 100\\n' > {self.folder}/cpufreq/policy0/stats/time_in_state\nclocks"
         said = self.run_part("steamos-status", "declare -A ticks", "steamvr() {", "clocks" + more).splitlines()
