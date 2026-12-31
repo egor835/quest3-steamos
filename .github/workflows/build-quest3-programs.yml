@@ -65,6 +65,8 @@ jobs:
           clang -w -O2 -Iimage/src/layer -I/tmp/vkh/include quest3/src/steady_check.c -lpthread -lm -o /tmp/steady
           /tmp/steady
           clang -w -g -Iimage/src/layer -I/tmp/vkh/include quest3/src/steady_run.c -lpthread -lm -o /tmp/run
+          clang -w -g -Iimage/src/layer -I/tmp/vkh/include quest3/src/watch_check.c -lpthread -o /tmp/watch
+          Q2VR_WATCH=1 timeout 60 /tmp/watch 2>/dev/null
           timeout 60 /tmp/run 2>/tmp/run.txt || { tail -5 /tmp/run.txt; exit 1; }
           PLAIN=1 timeout 60 /tmp/run 2>/tmp/run.txt || { tail -5 /tmp/run.txt; exit 1; }
           Q2VR_STEADY=1 Q2VR_QUEST3=1 timeout 60 /tmp/leak1 2>/tmp/leak.txt || { tail -5 /tmp/leak.txt; exit 1; }

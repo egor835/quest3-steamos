@@ -89,3 +89,10 @@ for what in sys.argv[2:]:
                 print(f"{here:x} {'load' if word & 0x400000 else 'store'} w{word & 31} at x{word >> 5 & 31}+{rest}")
             if word & 0xFFC00000 in (0x39000000, 0x39400000) and (word >> 10 & 0xFFF) == int(rest, 16):
                 print(f"{here:x} {'load' if word & 0x400000 else 'store'} byte w{word & 31} at x{word >> 5 & 31}+{rest}")
+    elif kind == "hashes":
+        import pathlib
+        for file in sorted((pathlib.Path(sys.argv[1]).parent / "shaders").glob("*.spv")):
+            raw, value = file.read_bytes(), 2166136261
+            for word in struct.unpack(f"<{len(raw) // 4}I", raw):
+                value = (value ^ word) * 16777619 & 0xFFFFFFFF
+            print(f"{value:08x} {file.stem}")
