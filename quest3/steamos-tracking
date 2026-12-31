@@ -27,8 +27,13 @@ lens
 state ready
 say "ready, it starts with SteamVR"
 
+again=0
 while :; do
-  until systemctl is-active -q q3s-meta; do lens; sleep 1; done
+  until systemctl is-active -q q3s-meta; do
+    lens
+    [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] || again=0
+    sleep 1
+  done
   sleep 2
   folder=$(ls -dt /var/log/q3s/island-* 2>/dev/null | head -n 1)
   say "started, log folder $folder"
@@ -52,4 +57,11 @@ while :; do
     tail -n 12 "$path" | lines
   done
   say "== end of the tracker's report"
+  if grep -q -E ' (sensors|tracking) ENDED' "$folder/run.txt" && ! grep -q ABORT "$folder/run.txt" && [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] && [ $again -lt 3 ]; then
+    again=$((again + 1))
+    say "Meta's tracker ended by itself, starting it again, time $again"
+    systemctl reset-failed q3s-meta 2>/dev/null
+    bash /opt/q3s/meta/island-inner.sh live < /dev/null > /dev/null 2>&1 || say "it did not start"
+    sleep 2
+  fi
 done

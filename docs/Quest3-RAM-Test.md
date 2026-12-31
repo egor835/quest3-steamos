@@ -51,6 +51,14 @@ SteamOS's disk had 10 GB, 3 of them free, too little for a game together with Pr
 | Game starts, their exit codes and Proton's errors go into `kernel.log` | `quest3/steamos-status`, `gamelog` is on |
 | The base's change to Proton's `ucrtbase.dll` (for Ruby games) is off, so that an online game finds Valve's own files | `norubyfix` |
 
+**Result, first try.** The PC offered 100 GB, the file system stayed at 10 and filled up while Steam downloaded: 138 MB free. Steam's interface then died of signal 7 (a page of a file that could not be written), and 9 s later Meta's sensor service aborted, which ended the tracking. The base's `q3s-growfs.service` never runs here: `quest3s/steamos-root.sh` removes every service of the base that is not in its list.
+
+| Change | Where |
+| --- | --- |
+| The file system grows before SteamOS starts. `disk:` in `kernel.log` says so | `quest3/steamos-root` |
+| Meta's tracker starts again, up to 3 times, when it ended by itself while SteamVR runs. Not after its firmware watchdog stopped it | `quest3/steamos-tracking` |
+| Crashed programs no longer leave copies of their memory on the disk | `coredump.conf.d/quest3.conf` |
+
 There is no way back to an older version of this program once the file system has grown: it would show a disk that is too small.
 
 ## Test 27: the USB port after a replug

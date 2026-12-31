@@ -112,9 +112,13 @@ class SteamosTest(unittest.TestCase):
             (self.folder / "lib/a.so").write_text(content)
             subprocess.run(["tar", "-czf", archive, "-C", self.folder, "lib"], check=True)
             return subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout
-        self.assertIn("Mesa is in", run("one"))
+        first = run("one")
+        run_disk = first[:first.index("Mesa is in")]
+        self.assertTrue(run_disk.startswith("disk: ") and run_disk.count("\n") == 1, run_disk)
+        self.assertIn("Mesa is in", first)
+        self.assertIn("Storage=none", (root / "etc/systemd/coredump.conf.d/quest3.conf").read_text())
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "one")
-        self.assertEqual(subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout, "")
+        self.assertEqual(subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout.replace(run_disk, ""), "")
         self.assertIn("Mesa is in", run("two"))
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "two")
         self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "q3s-wear.service", "quest3-wifi.service", "quest3-tracking.service", "quest3-sound.service", "quest3-bluetooth.service", "quest3-power.service"})
