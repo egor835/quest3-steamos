@@ -18,6 +18,8 @@ Updated 2026-12-30.
 | Charging with what the PC gives | Works, 500 mA (test 19). SteamVR takes more than that |
 | Bluetooth | Headphones paired and played (test 22), SteamOS stopped once when they were connected again after a restart (test 23), not in test 24. In Steam's settings only while SteamVR runs, `bt` in the terminal always |
 | Recentering, floor | Work (test 23) |
+| Lost cable | SteamOS waits up to 5 minutes and goes on (test 27) |
+| Windows games | Not tried yet (test 28) |
 | Installer for Windows | Works from the repository (test 19), the single program was not tried with a headset yet |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
 | Head tracking, tracking cameras | Works (test 17) |

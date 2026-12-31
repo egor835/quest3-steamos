@@ -12,6 +12,7 @@ import threading
 import time
 
 import boot
+import disk as storage
 import probe
 import tracking
 
@@ -26,7 +27,7 @@ TRACKING_PORT = serve.PORT + 4
 SHOWN = b"quest3", b"q3s-kms:", b"q3s-display:", b"q3s-gpuwarp:", b"btrfstune:"
 NETWORK = re.compile(rb'(SSID[ :=]*)"[^"]*"', re.I)
 MAC = re.compile(rb"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
-ROOM = 12 << 30
+ROOM, LEAST = 12 << 30, 4 << 30
 PATIENCE = 300
 GOODBYE = struct.pack(">IIQ", 0x51334259, 0, 0)
 CHECKSUM = "f03ef918f226eb76ad99222542c5321daeceb7dc01e397ed92b0aa97801d3503"
@@ -212,8 +213,8 @@ def main(confirm=boot.typed, opened=lambda link: None):
     if wrong:
         return wrong
     room = shutil.disk_usage(DISK.parent).free
-    if room < ROOM:
-        return f"Only {room >> 30} GB are free on this PC's drive. SteamOS keeps its changes there and needs at least {ROOM >> 30}."
+    if room < LEAST:
+        return f"Only {room >> 30} GB are free on this PC's drive. SteamOS keeps its changes there and needs at least {LEAST >> 30}."
     try:
         archive, version = tracking.archive()
     except (OSError, ValueError) as error:
@@ -222,7 +223,11 @@ def main(confirm=boot.typed, opened=lambda link: None):
         print(version)
     elif not (tracking.SOUND / "inventory.json").is_file():
         print("Sound is left out: python quest3\\sound.py copies its files from the headset in Quest OS.")
-    disk = serve.Disk(str(DISK))
+    size, possible = storage.size_for(DISK)
+    disk = storage.Disk(DISK, size)
+    if possible < size:
+        print(f"This PC's drive is getting full: SteamOS's disk may grow to {size >> 30} GB, but there is room for {max(possible, 0) >> 30} GB. Free some space before you install more.")
+    print(f"SteamOS's disk has {disk.size >> 30} GB. It takes room on this PC only as it fills up.")
     window = None
     serial = boot.start(IMAGE, confirm)
     folder = HERE / "logs" / time.strftime("steamos-%Y%m%d-%H%M%S")
@@ -253,6 +258,7 @@ def main(confirm=boot.typed, opened=lambda link: None):
         session.shutdown()
     disk.flush()
     log.join(3)
+    disk.close()
     if window:
         window.terminate()
     print(f"Finished, {disk.count * serve.BLOCK >> 20} MB of changes kept in {DISK.name}.changes. Log: {folder}")

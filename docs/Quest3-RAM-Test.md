@@ -39,7 +39,23 @@ What test 2 answered (measured in the owner's photos, one per lens):
 - Planes 71, 97, 100 and 103, one per mixer. Backlight 0 to 255, 102 is comfortable
 - After the first commit the driver lists all refresh rates again and complains about those below 60 Hz: harmless
 
+## Test 28: room for games, the first Windows game
+
+SteamOS's disk had 10 GB, 3 of them free, too little for a game together with Proton and its runtime.
+
+| Change | Where |
+| --- | --- |
+| The disk is as large as this PC has room for, less 10 GB, 100 GB at most. It never gets smaller again (`rootfs.img.size`) | `quest3/disk.py` |
+| `rootfs.img.changes` goes on being used as it is. `rootfs.img.index` beside it says which block is where, so that a start stays quick. It is made again when it does not fit | `quest3/disk.py` |
+| SteamOS's file system grows by itself at the start | The base's `q3s-growfs.service` |
+| Game starts, their exit codes and Proton's errors go into `kernel.log` | `quest3/steamos-status`, `gamelog` is on |
+| The base's change to Proton's `ucrtbase.dll` (for Ruby games) is off, so that an online game finds Valve's own files | `norubyfix` |
+
+There is no way back to an older version of this program once the file system has grown: it would show a disk that is too small.
+
 ## Test 27: the USB port after a replug
+
+**Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
 
 **Result.** SteamOS came back 42 s after the PC had noticed the lost connection (`pc.log`, 01:27:22 to 01:28:04) and went on. `kernel.log` did not: the program that sends it opened `/dev/kmsg` again, and after `switch_root` that path is gone for it. It keeps the file open now and starts from its beginning. So it is not known yet what the 42 s were spent on.
 

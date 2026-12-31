@@ -36,8 +36,8 @@ class LinkTest(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         path = pathlib.Path(self.folder.name) / "rootfs.img"
         path.write_bytes(b"".join(struct.pack(">Q", block) * 512 for block in range(BLOCKS)))
-        self.disk = steamos.serve.Disk(str(path))
-        self.addCleanup(self.disk.changes.close)
+        self.disk = steamos.storage.Disk(path)
+        self.addCleanup(self.disk.close)
         self.state, self.role = pathlib.Path(self.folder.name) / "state", pathlib.Path(self.folder.name) / "role"
         self.state.write_text("configured\n")
         self.role.touch()
@@ -55,8 +55,10 @@ class LinkTest(unittest.TestCase):
             time.sleep(0.01)
 
     def stop(self):
+        self.session.ended = True
         self.headset.kill()
         self.headset.wait()
+        self.worker.join(10)
         self.headset.stdout.close()
         self.headset.stderr.close()
         self.kernel.close()

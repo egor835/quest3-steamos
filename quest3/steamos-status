@@ -9,6 +9,21 @@ heat() {
   part=$(for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | grep -v '^ ' | sort -n | tail -n 1)
   say "hottest: $part, fan: ${fan:-?} rpm, battery: $(cat /sys/class/power_supply/bq27z561-0/capacity 2>/dev/null) %, $(cat /sys/class/power_supply/bq27z561-0/current_now 2>/dev/null) uA, SteamVR: $(cat /tmp/q3svr/state 2>/dev/null), graphics memory errors: $(dmesg | grep -c 'GPU PAGE FAULT'), drawn ahead: $(cat /var/lib/q3s/aheadms 2>/dev/null || cat /var/lib/q3s/photonms) ms"
 }
+declare -A shown
+games() {
+  local file now
+  for file in /home/steamos/.local/share/Steam/logs/gameprocess_log.txt /var/log/q3s/proton-fix.txt /var/log/q3s/proton-log.txt; do
+    now=$(stat -c %s-%Y "$file" 2>/dev/null) || continue
+    [ "${shown[$file]:-$1}" != "$now" ] || continue
+    shown[$file]=$now
+    [ -z "$1" ] || continue
+    say "== ${file##*/}"
+    case "$file" in
+      *proton-log*) { head -n 15 "$file"; echo ...; grep -a -i -E 'err:|error|fail|crash|exception|abort|not found|vulkan|openvr|openxr' "$file" | tail -n 60; } | lines ;;
+      *) tail -n 12 "$file" | lines ;;
+    esac
+  done
+}
 declare -A ticks work
 clocks() {
   local policy name all=0 sum=0 speed time text=
@@ -35,6 +50,7 @@ steamvr() {
   done
   say "== SteamVR's programs: $(pgrep -a 'vr(server|compositor|webhelper|monitor|dashboard)' | cut -d' ' -f2 | xargs -r -n 1 basename | sort | uniq -c | xargs)"
 }
+games first
 before=
 told=
 vr=0
@@ -63,10 +79,12 @@ for ((round = 0; ; round++)); do
       say "== $file"
       grep -a -E -v '^( |connector|plane|encoder|crtc)' "$file" | tail -n 25 | lines
     done
+    say "disk: $(df -h --output=size,used,avail / | tail -n 1 | xargs) (size, used, free)"
     say "== heat"
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
+  [ $((round % 5)) -ne 4 ] || games ""
   [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)

@@ -50,8 +50,8 @@ class SteamosTest(unittest.TestCase):
     def test_changes_stay_beside_the_disk(self):
         path = self.disk()
         before = path.read_bytes()
-        disk = steamos.serve.Disk(str(path))
-        self.addCleanup(disk.changes.close)
+        disk = steamos.storage.Disk(path)
+        self.addCleanup(disk.close)
         ours, headset = socket.socketpair()
         ask = lambda kind, offset, size, data=b"": headset.sendall(struct.pack(">IIQQI", 0x25609513, kind, 7, offset, size) + data)
 
@@ -76,7 +76,7 @@ class SteamosTest(unittest.TestCase):
         worker.join(5)
         headset.close()
         self.assertEqual(path.read_bytes(), before)
-        self.assertEqual(sorted(entry.name for entry in self.folder.iterdir()), ["rootfs.img", "rootfs.img.changes"])
+        self.assertEqual(sorted(entry.name for entry in self.folder.iterdir()), ["rootfs.img", "rootfs.img.changes", "rootfs.img.index"])
 
     def test_log(self):
         ours, headset = socket.socketpair()
