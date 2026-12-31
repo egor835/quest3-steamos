@@ -143,6 +143,28 @@ So the main thread needs more than twice the 11.1 ms that 90 pictures a second a
 | No index of manual pages. Games render 70 % of the pixels again | `VR games' resolution` |
 | Once a minute in a game: who uses the memory, how long programs waited for memory and the disk, and whether the main thread computes or waits. Nothing is attached to the game for this, only the kernel's own counters are read | `== memory in MB`, `== main thread in 4 s`, `== how the game is translated` |
 
+**Result, 07:23.** Joining a room stuttered less, the game felt a little smoother. The kernel's cleaner no longer shows up among the busy threads. But head tracking jittered and stopped for a moment.
+
+| Time | What the log has |
+| --- | --- |
+| 329 to 351 s, while joining | The cameras dropped pictures because Meta's tracker did not give their buffers back in time, and started again twice |
+| At the same time | The tracker had 23 MB in memory, 96 MB before the game. It waited for its own memory. The game took 2.1 GB, the graphics chip another 2.3 GB |
+
+The base keeps its own copy of the tracker out of swap (`MemorySwapMax=0`, `HISTORY.md` 413). The service that is used here did not have such a rule.
+
+In the room the main thread was busy 2920 of 4000 ms with its own code and gave up or lost its core 1900 times a second. The game ran at 70 % of the pixels, and the graphics chip was busy 38 %.
+
+## Test 34: tracking keeps its memory
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| 320 MB are kept for Meta's tracker, whatever a game takes | `memory kept for it`, `Meta's tracker: current ...`, `given back by cameras` |
+| No index of file names either (`updatedb` ran during the game) | |
+| Games render all of their pixels, 1440x1552 instead of 1204x1300 for each eye by calculation. The graphics chip has time for it | `VR games' resolution`, `graphics chip: ... busy` |
+| The translator's own counters (`/dev/shm/fex-*-stats`, layout from `SHMStats.h` of FEX) and its settings | `== the translator of the game` |
+
+Turning off `TSOEnabled` in the translator is not an option: its own description says that this very likely breaks programs with several threads.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

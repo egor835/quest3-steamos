@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+import pathlib
+import struct
+import sys
+import time
+
+NAMES = ("translating", "signals", "unaligned", "rewritten", "float", "missed", "read lock", "write lock", "translated", "from disk", "not on disk", "disk lookup")
+CLOCK = 19200000
+
+
+def threads(data):
+    if len(data) < 64 or data[0] != 2:
+        return None
+    size = struct.unpack_from("<H", data, 2)[0]
+    place = struct.unpack_from("<I", data, 52)[0]
+    known = min((size - 8) // 8, len(NAMES))
+    found = {}
+    while place and size >= 8 and place + size <= len(data) and len(found) < 4096:
+        after, thread = struct.unpack_from("<2I", data, place)
+        if thread in found:
+            break
+        found[thread] = dict(zip(NAMES, struct.unpack_from(f"<{known}Q", data, place + 8)))
+        place = after
+    return found
+
+
+def lines(old, new, seconds):
+    changes = {thread: {name: value - old.get(thread, {}).get(name, 0) for name, value in values.items()} for thread, values in new.items()}
+    total = {name: sum(values.get(name, 0) for values in changes.values()) for name in NAMES}
+    yield "all", total, seconds
+    busiest = sorted(changes, key=lambda thread: -changes[thread].get("translating", 0) - changes[thread].get("signals", 0))
+    for thread in busiest[:3]:
+        yield f"thread {thread}", changes[thread], seconds
+
+
+def text(name, values, seconds):
+    part = lambda key: 100 * values.get(key, 0) / CLOCK / seconds
+    count = lambda key: round(values.get(key, 0) / seconds)
+    return (f"{name}: translating {part('translating'):.1f} % of a core, signals {part('signals'):.1f} %, waiting for the code cache {part('read lock') + part('write lock'):.1f} %, "
+            f"per second: {count('translated')} blocks translated, {count('missed')} looked up, {count('unaligned')} unaligned, {count('rewritten')} rewritten, {count('float')} old float")
+
+
+def main(process):
+    path = pathlib.Path(f"/dev/shm/fex-{process}-stats")
+    if not path.exists():
+        print("no numbers from the translator")
+        return
+    old, start = threads(path.read_bytes()), time.monotonic()
+    if old is None:
+        print("the translator's numbers have another layout")
+        return
+    time.sleep(4)
+    new = threads(path.read_bytes()) or {}
+    for line in lines(old, new, time.monotonic() - start):
+        print(text(*line))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

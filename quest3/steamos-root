@@ -2,7 +2,9 @@ cp /etc/quest3 $NR/etc/quest3
 echo quest3 > $NR/etc/hostname
 for name in hardware adb flatpak leptonlog; do rm -f $W/multi-user.target.wants/q3s-$name.service; done
 ln -sf /dev/null $W/etc.mount
-for name in man-db.timer man-db.service; do ln -sf /dev/null $W/$name; done
+mkdir -p $W/system.slice.d
+printf '[Slice]\nMemoryMin=320M\n' > $W/system.slice.d/quest3.conf
+for name in man-db.timer man-db.service plocate-updatedb.timer plocate-updatedb.service updatedb.timer updatedb.service; do ln -sf /dev/null $W/$name; done
 sed -i 's/^compression-algorithm = zstd$/compression-algorithm = lz4/' $NR/etc/systemd/zram-generator.conf 2>/dev/null || :
 ln -sf ../q3s-vraffinity.service $W/multi-user.target.wants/q3s-vraffinity.service
 : > $NR/etc/q3s-nosteam
@@ -27,10 +29,14 @@ if [ "$(cat $NR/opt/q2gl/.quest3 2>/dev/null)" != "$mesa" ]; then
   tar -xzf /usr/share/quest3gl.tar.gz -C $NR/opt/q2gl && echo "$mesa" > $NR/opt/q2gl/.quest3 && log "Mesa is in /opt/q2gl"
 fi
 
-for line in cefmode=gpu stayawake= gamelog= norubyfix= nogamelinear= exttrace= nofastwake= gamescale=70 vrasync=1 predict=100 "meta_eye_offset=0 0 0" probe80.done= composer82.done= "cefflags.ok9=GALLIUM_DRIVER=llvmpipe MESA_VK_WSI_DEBUG=sw --use-angle=vulkan --disable-angle-features=supportsExtendedDynamicState --enable-angle-features=disableFlippingBlitWithCommand"; do
+for line in cefmode=gpu stayawake= gamelog= norubyfix= nogamelinear= exttrace= nofastwake= vrasync=1 predict=100 "meta_eye_offset=0 0 0" probe80.done= composer82.done= "cefflags.ok9=GALLIUM_DRIVER=llvmpipe MESA_VK_WSI_DEBUG=sw --use-angle=vulkan --disable-angle-features=supportsExtendedDynamicState --enable-angle-features=disableFlippingBlitWithCommand"; do
   [ -e "$NR/var/lib/q3s/${line%%=*}" ] || echo "${line#*=}" > "$NR/var/lib/q3s/${line%%=*}"
 done
 
+if [ ! -e $NR/var/lib/q3s/gamescale ] || [ ! -e $NR/var/lib/q3s/gamescale.quest3 ]; then
+  echo 100 > $NR/var/lib/q3s/gamescale
+  : > $NR/var/lib/q3s/gamescale.quest3
+fi
 echo 26 > $NR/var/lib/q3s/photonms
 rm -f $NR/var/lib/q3s/ahead
 
@@ -69,6 +75,7 @@ done
 cp /etc/quest3-bt $NR/usr/bin/bt
 cp /etc/quest3-floor $NR/opt/quest3/floor
 cp /etc/quest3-sticks $NR/opt/quest3/sticks
+cp /etc/quest3-translator $NR/opt/quest3/translator
 for folder in $NR/etc $NR/var/lib/overlays/etc/upper; do
   [ -f $folder/bluetooth/main.conf ] || continue
   grep -q '^AlwaysPairable = true' $folder/bluetooth/main.conf || sed -i -e '/^#* *AlwaysPairable *=/d' -e 's/^\[General\]$/[General]\nAlwaysPairable = true/' $folder/bluetooth/main.conf

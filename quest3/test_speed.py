@@ -85,7 +85,7 @@ class SpeedTest(unittest.TestCase):
 
     def test_main_thread(self):
         text = (HERE / "steamos-status").read_text()
-        part = text[text.index("worker() {"):text.index("declare -A ticks")].replace("sleep 4", "sleep 1").replace("/proc/$task/environ", str(self.folder / "environ"))
+        part = text[text.index("worker() {"):text.index("declare -A ticks")].replace("sleep 4", "sleep 1").replace("/opt/quest3/translator", f"{sys.executable} {HERE / 'steamos-translator'}").replace("/proc/$task/environ", str(self.folder / "environ"))
         (self.folder / "environ").write_bytes(b"FEX_TSOENABLED=1\0PASSWORD=secret\0")
         game = self.folder / "a game.exe"
         game.write_text("import time\nend = time.time() + 20\nwhile time.time() < end: pass\n")
@@ -97,6 +97,7 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(done.stderr, "")
         self.assertRegex(done.stdout, r"main thread in 4 s: own code [1-9]\d+ ms, kernel \d+ ms")
         self.assertIn("FEX_TSOENABLED=1", done.stdout)
+        self.assertIn("no numbers from the translator", done.stdout)
         self.assertNotIn("secret", done.stdout)
 
     def test_clocks(self):

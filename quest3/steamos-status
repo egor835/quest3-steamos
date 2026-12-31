@@ -74,11 +74,12 @@ room() {
   say "== memory in MB: $(awk '/^(MemFree|MemAvailable|Cached|Shmem|AnonPages|SUnreclaim|SwapTotal|SwapFree|KgslReclaimable):/ { printf "%s %d ", $1, $2 / 1024 }' /proc/meminfo), graphics $(($(cat /sys/class/kgsl/kgsl/page_alloc 2>/dev/null || echo 0) / 1048576))"
   say "| waits for memory: $(xargs < /proc/pressure/memory)"
   say "| waits for the disk: $(xargs < /proc/pressure/io)"
+  say "| Meta's tracker: $(for name in current min swap.current; do echo "$name $(($(cat /sys/fs/cgroup/system.slice/q3s-meta.service/memory.$name 2>/dev/null || echo 0) / 1048576)) MB,"; done | xargs) $(awk '/^(pgmajfault|workingset_refault_anon|workingset_refault_file|workingset_refault) / { printf "%s %s ", $1, $2 }' /sys/fs/cgroup/system.slice/q3s-meta.service/memory.stat 2>/dev/null), given back by cameras: $(dmesg | grep -c 'Signalling frame drop')"
   say "| compressed: $(awk '{ printf "%d MB in %d MB", $1 / 1048576, $3 / 1048576 }' /sys/block/zram0/mm_stat 2>/dev/null) with $(cat /sys/block/zram0/comp_algorithm 2>/dev/null)"
   awk '/^Name:/ { name = $2 } /^VmRSS:/ { size = $2 } /^VmSwap:/ { if (size + $2 > 40960) printf "%d MB in memory, %d MB compressed, %s\n", size / 1024, $2 / 1024, name }' /proc/[0-9]*/status 2>/dev/null | sort -rn | head -n 14 | lines
 }
 worker() {
-  local task before after
+  local task before after settings
   task=$(for task in $(pgrep -f '\.exe'); do echo "$(awk '{ sub(/.*\) /, ""); print $12 + $13 }' /proc/$task/stat 2>/dev/null) $task"; done | sort -rn | awk 'NR == 1 { print $2 }')
   [ -n "$task" ] && [ -r /proc/$task/task/$task/stat ] || return
   counts() { echo "$(awk '{ sub(/.*\) /, ""); print $12, $13, $10 }' /proc/$task/task/$task/stat) $(cut -d' ' -f1,2 /proc/$task/task/$task/schedstat) $(awk '/ctxt/ { printf "%s ", $2 }' /proc/$task/task/$task/status)"; }
@@ -87,11 +88,14 @@ worker() {
   after=$(counts 2>/dev/null)
   [ -r /proc/$task/task/$task/stat ] || return
   say "== main thread in 4 s: $(echo "$before $after" | awk '{ printf "own code %d ms, kernel %d ms, waited for a core %d ms, read from the disk %d times, slept %d times, was pushed off its core %d times", ($8 - $1) * 10, ($9 - $2) * 10, ($12 - $5) / 1000000, $10 - $3, $13 - $6, $14 - $7 }')"
+  say "== the translator of the game"
+  timeout 15 /opt/quest3/translator $task 2>&1 | lines 400
   [ "${shown[worker]:-}" != "$task" ] || return
   shown[worker]=$task
   say "== how the game is translated"
   tr '\0' '\n' < /proc/$task/environ | grep -E '^(FEX_|STEAM_FEX_|STEAM_COMPAT_FEX_CONFIG=|STEAM_COMPAT_TOOL_PATHS=|PROTON_|WINE(FSYNC|ESYNC|NTSYNC|DLLOVERRIDES)|DXVK_)' | cut -c1-300 | lines 330
-  grep -a -o -E '/[^ ]*(fex|FEX)[^ ]*' /proc/$task/maps | sort -u | head -n 5 | lines
+  settings=$(tr '\0' '\n' < /proc/$task/environ | sed -n 's/^FEX_APP_CONFIG=//p')
+  [ ! -r "$settings" ] || tr -d '\n' < "$settings" | tr -s ' ' | lines 900
 }
 declare -A ticks work
 clocks() {

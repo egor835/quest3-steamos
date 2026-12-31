@@ -37,6 +37,8 @@ while :; do
   sleep 2
   folder=$(ls -dt /var/log/q3s/island-* 2>/dev/null | head -n 1)
   say "started, log folder $folder"
+  systemctl set-property --runtime q3s-meta.service MemoryMin=320M 2>&1 | lines
+  say "memory kept for it: $(cat /sys/fs/cgroup/system.slice/memory.min 2>&1 | head -n 1) of all services, $(cat /sys/fs/cgroup/system.slice/q3s-meta.service/memory.min 2>&1 | head -n 1) its own"
   tail -n +1 -F --pid="$(systemctl show -p MainPID --value q3s-meta)" "$folder/run.txt" 2>/dev/null | lines &
   for ((second = 0; ; second++)); do
     systemctl is-active -q q3s-meta || break
