@@ -1282,10 +1282,19 @@ fail:
 	return 0;
 }
 static void destroy_swapchain(struct dev *d, struct swapchain *c);
+static void stay_in_memory(void)
+{
+#ifdef __aarch64__
+	static int done; if (done++ || !envi("Q2VR_QUEST3", 0)) return;
+	long r = syscall(230, 7L);
+	qlog("SteamVR's compositor %s", r ? "may be moved out of the memory (refused)" : "stays in the memory");
+#endif
+}
 static VkResult create_swapchain(struct dev *d, const VkSwapchainCreateInfoKHR *ci, VkSwapchainKHR *out)
 {
 	struct swapchain *c = calloc(1, sizeof *c);
 	if (!c) return VK_ERROR_OUT_OF_HOST_MEMORY;
+	stay_in_memory();
 	c->magic = SC_MAGIC; c->d = d; c->ext = ci->imageExtent; c->fmt = ci->imageFormat; c->ksock = -1;
 	for (int k = 0; k < 4; k++) c->kfd2[k] = -1;
 	c->n = ci->minImageCount < 2 ? 2 : ci->minImageCount; if (c->n > 3) c->n = 3;

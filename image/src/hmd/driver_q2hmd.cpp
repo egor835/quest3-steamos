@@ -1592,6 +1592,13 @@ public:
 		int off = open("/var/lib/q2/noposert", 0); if (off >= 0) close(off);
 		q2sched sp = { 50 };
 		if (off < 0) Log("q2hmd: pose thread %s\n", sched_setscheduler(0, 1 /*SCHED_FIFO*/, &sp) == 0 ? "real-time, priority 50" : "at normal priority (real-time refused)");
+#ifdef __aarch64__
+		if (Q3) {
+			register long number __asm__("x8") = 230; register long flags __asm__("x0") = 7;
+			__asm__ volatile("svc 0" : "+r"(flags) : "r"(number) : "memory", "cc");
+			Log("q2hmd: SteamVR's server %s\n", flags ? "may be moved out of the memory (refused)" : "stays in the memory");
+		}
+#endif
 		const long period = 2000000, yield_ns = 50000; long next = mono_ns();      // 500 Hz on a fixed grid (2 ms + the work before)
 		bool late = false;
 		while (h->id != k_unTrackedDeviceIndexInvalid) {

@@ -292,6 +292,24 @@ The head's prediction stays at 26 ms, by calculation: the light comes 2.8 ms lat
 
 **The speakers.** Meta measures current and voltage of the voice coils and calculates their heat on the audio processor. That is still not set up. `quest3/src/loud.h` instead keeps three limits, two of them from what the speakers were allowed until now: the average power stays below that of the loudest tone possible until now (0.005 of the full scale, over half a second), notes below 300 Hz keep the old peak of 10 %, because they move the membrane furthest, and only above that peaks may reach 40 %. The amplifiers' own protection from Meta's settings stays on (warning at 115, off at 155 degrees). `quest3/src/loud_check.c` checks the limits with tones from 20 Hz to 20 kHz and noise at full scale. This is not Meta's protection, but the heat it allows on average is what was played before.
 
+**Gorilla Tag in the run of test 40** was "noticeably smoother" at 72 Hz, but at times the pictures became few, tracking froze and Steam's menu opened late. The log shows the memory running out:
+
+| Time | Available | Files in memory | Graphics | Packed | Programs waited for memory / for the disk (last 10 s) |
+| --- | --- | --- | --- | --- | --- |
+| Beat Saber, 498 s | 1277 MB | 1670 MB | 1190 MB | 1011 MB in 278 | 0 / 0 % |
+| Gorilla Tag, 636 s | 555 | 1023 | 2189 | 1517 in 360 | 3 / 11 % |
+| 798 s | 288 | 575 | 2877 | 4463 in 1562 | 17 / 47 % |
+| 985 s | 203 | 513 | 3134 | 5045 in 1724 | 26 / 67 % |
+
+At the end Gorilla Tag alone had 3.2 GB, 2.9 of them packed, besides its graphics memory. 139 MB of SteamVR's compositor were packed too, single pictures took up to 0.9 s, and its main thread waited for memory up to 28033 times in 4 s. Meta's tracker itself kept all its memory.
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| SteamVR's compositor and server and the program that reads the controllers lock their memory (`mlockall`), so only the game and Steam are packed | `stays in the memory`, `MB locked` |
+| Memory is packed with `zstd` again, as in the base. By its author's numbers it packs 3 to 4 times, `lz4` packed 2.9 times here. More work for the processor. `touch /var/lib/quest3/lz4` goes back | `compressed: ... [zstd]` |
+| The kernel packs memory rather than dropping files it would have to read from the PC again (`vm.swappiness` 180) | `memory: swappiness 180`, `waits for the disk` |
+| The log says which program has how much graphics memory: 1.2 GB are in use before a game starts, it is not known by whom | `graphics memory of` |
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

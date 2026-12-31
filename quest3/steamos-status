@@ -77,7 +77,11 @@ room() {
   say "| waits for the disk: $(xargs < /proc/pressure/io)"
   say "| Meta's tracker: $(for name in current min swap.current; do echo "$name $(($(cat /sys/fs/cgroup/system.slice/q3s-meta.service/memory.$name 2>/dev/null || echo 0) / 1048576)) MB,"; done | xargs) $(awk '/^(pgmajfault|workingset_refault_anon|workingset_refault_file|workingset_refault) / { printf "%s %s ", $1, $2 }' /sys/fs/cgroup/system.slice/q3s-meta.service/memory.stat 2>/dev/null), given back by cameras: $(dmesg | grep -c 'Signalling frame drop')"
   say "| compressed: $(awk '{ printf "%d MB in %d MB", $1 / 1048576, $3 / 1048576 }' /sys/block/zram0/mm_stat 2>/dev/null) with $(cat /sys/block/zram0/comp_algorithm 2>/dev/null)"
-  awk '/^Name:/ { name = $2 } /^VmRSS:/ { size = $2 } /^VmSwap:/ { if (size + $2 > 40960) printf "%d MB in memory, %d MB compressed, %s\n", size / 1024, $2 / 1024, name }' /proc/[0-9]*/status 2>/dev/null | sort -rn | head -n 14 | lines
+  for folder in /sys/class/kgsl/kgsl/proc/[0-9]*; do
+    [ -r $folder/gpumem_mapped ] || continue
+    echo "$(cat /proc/${folder##*/}/comm 2>/dev/null)$(for file in $folder/*; do [ ! -f $file ] || awk -v name=${file##*/} '$1 ~ /^[0-9]+$/ && $1 >= 20971520 { printf ", %s %d MB", name, $1 / 1048576 }' $file 2>/dev/null; done)"
+  done | grep , | sed 's/^/graphics memory of /' | lines 300
+  awk '/^Name:/ { name = $2 } /^VmLck:/ { locked = $2 } /^VmRSS:/ { size = $2 } /^VmSwap:/ { if (size + $2 > 40960) printf "%d MB in memory, %d MB compressed, %d MB locked, %s\n", size / 1024, $2 / 1024, locked / 1024, name }' /proc/[0-9]*/status 2>/dev/null | sort -rn | head -n 14 | lines
 }
 worker() {
   local task before after settings

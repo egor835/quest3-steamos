@@ -18,6 +18,9 @@ import mmap, os, select, struct, sys, time
 def log(m):
     print('%s q2ctlinput: %s' % (time.strftime('%H:%M:%S'), m), flush=True)
 
+if os.path.exists('/etc/quest3'):
+    import ctypes
+    log('stays in the memory: %s' % (ctypes.CDLL(None, use_errno=True).mlockall(7) == 0 or 'refused, error %d' % ctypes.get_errno()))
 SHM = '/dev/shm/q2ctl'
 fd = os.open(SHM, os.O_RDWR | os.O_CREAT, 0o644)
 os.ftruncate(fd, 4096); os.fchmod(fd, 0o644)

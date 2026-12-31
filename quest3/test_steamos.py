@@ -134,7 +134,7 @@ class SteamosTest(unittest.TestCase):
         self.assertIn("--use-angle=vulkan", (root / "var/lib/q3s/cefflags.ok9").read_text())
         self.assertEqual(str((units / "etc.mount").readlink()), "/dev/null")
         self.assertEqual(str((units / "man-db.timer").readlink()), "/dev/null")
-        self.assertEqual((root / "etc/systemd/zram-generator.conf").read_text(), "[zram0]\ncompression-algorithm = lz4\n")
+        self.assertEqual((root / "etc/systemd/zram-generator.conf").read_text(), "[zram0]\ncompression-algorithm = zstd\n")
         self.assertEqual((root / "var/lib/q3s/gamescale").read_text(), "100\n")
         self.assertFalse((root / "var/lib/q3s/nogamelinear").exists())
         self.assertIn("mount -t tmpfs -o size=96m,mode=755 tmpfs /var/log/q3s", (units / "q3s-klog.service.d/quest3.conf").read_text())
