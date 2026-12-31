@@ -41,13 +41,17 @@ What test 2 answered (measured in the owner's photos, one per lens):
 
 ## Test 21: the Bluetooth chip stays awake
 
-Not run yet. **What test 20 showed:** SteamVR's settings have the Bluetooth page. A search in it found nothing, because the chip stopped answering at its first command after a pause (`command 0x2005 tx timeout`, 85 s after it was ready). The script ended the link before the driver's crash, SteamOS went on, and 42 s later the adapter was back. Steam's page still showed no devices.
+**Result.** The chip answered all the time (200 s), and the search at the start found 27 devices. `bt` said "Nothing found" twice: its own mistake, it asked `bluetoothctl devices` with an empty word, which that refuses. Repaired, and `quest3/test_bluetooth.py` now runs `bt` against a stand-in that refuses the same. Pairing has not been tried yet.
+
+Steam did not load on the flat desktop with `-steamdeck -steamos3` (test 20's change), and the log has nothing after its start. The change is taken back. Bluetooth is in the settings while SteamVR runs, and `bt` works on both.
+
+**What test 20 showed:** SteamVR's settings have the Bluetooth page. A search in it found nothing, because the chip stopped answering at its first command after a pause (`command 0x2005 tx timeout`, 85 s after it was ready). The script ended the link before the driver's crash, SteamOS went on, and 42 s later the adapter was back. Steam's page still showed no devices.
 
 **Why.** `msm_geni_serial.c` switches the serial line off after 150 ms without traffic. When the chip then speaks, the driver throws away everything before the wake-up byte, the chip's answer to our own wake-up call included. Quest OS's Bluetooth service keeps the line on with an `ioctl`, the kernel's driver does not know it. Quest1-SteamOS had the same kind of loss with its serial driver. `quest3/steamos-bluetooth` now sets the line's `power/control` to `on` as they do, and searches once by itself for 10 s after a pause, so that the log says how many devices it finds.
 
 ## Test 20: Bluetooth in Steam's settings
 
-In test 19 Steam's settings on the flat desktop had no Bluetooth entry, although the adapter was ready 15 s before Steam started. The port gives Steam the switches `-steamdeck -steamos3` only while SteamVR runs. Without them Steam takes itself for a program on an ordinary desktop, which would explain the missing entry. Now the flat desktop's Steam gets them too (off: `touch /var/lib/q3s/nodeckdesktop`). The entry in SteamVR's settings was not looked at.
+In test 19 Steam's settings on the flat desktop had no Bluetooth entry, although the adapter was ready 15 s before Steam started. The port gives Steam the switches `-steamdeck -steamos3` only while SteamVR runs. Without them Steam takes itself for a program on an ordinary desktop, which would explain the missing entry. In this test the flat desktop's Steam got them too, and did not load (test 21). The entry in SteamVR's settings was not looked at.
 
 `bt` in the terminal looks for devices and pairs one without Steam, `bt list` and `bt forget` do the rest. Three settings come from Quest1-SteamOS, where they were found on a headset: BlueZ stays pairable (else the key is thrown away after pairing), WirePlumber offers sound to Bluetooth devices without a logged-in seat, and Steam may open game controllers. The sound moves to a connected headphone by itself and back.
 

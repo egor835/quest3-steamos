@@ -1,5 +1,5 @@
 #!/bin/bash
-known() { bluetoothctl devices "$1" 2>/dev/null | sed -n 's/^Device //p'; }
+known() { bluetoothctl devices ${1:+"$1"} 2>/dev/null | sed -n 's/^Device //p'; }
 state() { bluetoothctl info "$1" 2>/dev/null | grep -q "$2: yes"; }
 if ! timeout 5 bluetoothctl show 2>/dev/null | grep -q '^Controller'; then
   echo "Bluetooth is not ready. It starts about 15 seconds after Wi-Fi is connected."
@@ -22,23 +22,33 @@ case "${1:-pair}" in
 esac
 
 bluetoothctl power on > /dev/null 2>&1
-if [ "${1:-pair}" = forget ]; then
-  list=$(known Paired)
-else
-  echo "Switch the device to pairing now. Looking for 15 seconds ..."
-  timeout 20 bluetoothctl --timeout 15 scan on > /dev/null 2>&1
-  list=$(known | grep -v -E '^([0-9A-F:]{17}) ([0-9A-F]{2}-){5}[0-9A-F]{2}$')
-fi
-[ -n "$list" ] || { echo "Nothing found."; exit 1; }
-mapfile -t found <<< "$list"
-for ((number = 0; number < ${#found[@]}; number++)); do
-  address=${found[number]%% *}
-  note=
-  state "$address" Paired && note=" (paired)"
-  echo "  $((number + 1))  ${found[number]#* }$note"
+nameless='^[0-9A-F:]{17} ([0-9A-F]{2}-){5}[0-9A-F]{2}$'
+while :; do
+  if [ "${1:-pair}" = forget ]; then
+    list=$(known Paired)
+    [ -n "$list" ] || { echo "Nothing is paired."; exit 0; }
+  else
+    echo "Switch the device to pairing now. Looking for 15 seconds ..."
+    timeout 20 bluetoothctl --timeout 15 scan on > /dev/null 2>&1
+    every=$(known)
+    list=$(grep -v -E "$nameless" <<< "$every")
+    hidden=$(grep -c -E "$nameless" <<< "$every")
+    echo "quest3-bluetooth: bt found $(grep -c . <<< "$list") devices with a name and $hidden without" > /dev/kmsg
+    [ "$hidden" = 0 ] || echo "($hidden more do not say their name. A device in pairing mode does.)"
+  fi
+  found=()
+  [ -z "$list" ] || mapfile -t found <<< "$list"
+  for ((number = 0; number < ${#found[@]}; number++)); do
+    note=
+    state "${found[number]%% *}" Paired && note=" (paired)"
+    echo "  $((number + 1))  ${found[number]#* }$note"
+  done
+  [ ${#found[@]} -gt 0 ] || echo "No device with a name was found."
+  read -r -p "Number, r to look again, or Enter to stop: " number || exit 0
+  [ "$number" = r ] && continue
+  [[ $number =~ ^[0-9]+$ ]] && [ "$number" -ge 1 ] && [ "$number" -le ${#found[@]} ] || exit 0
+  break
 done
-read -r -p "Number, or Enter to stop: " number
-[[ $number =~ ^[0-9]+$ ]] && [ "$number" -ge 1 ] && [ "$number" -le ${#found[@]} ] || exit 0
 address=${found[number - 1]%% *}
 name=${found[number - 1]#* }
 if [ "${1:-pair}" = forget ]; then
