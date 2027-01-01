@@ -172,8 +172,20 @@ for name in sys.stdin.read().splitlines():
     high, wide = struct.unpack(">HH", data[at + 5:at + 9])
     print(f"{wide}x{high}, {len(data)} bytes: ..." + name[-60:])' 2>&1 | lines
 }
+recordings() {
+  local words='Recording (Started|Stopped)|Recording new resolution|Capture method set' now size
+  size=$(grep -a -h -E "$words" /home/steamos/.local/share/Steam/logs/*.txt 2>/dev/null)
+  [ "$size" != "$recorded" ] || return
+  now=$(echo "$size" | wc -l)
+  recorded=$size
+  [ -z "$1" ] || return
+  say "== recording, $now lines"
+  echo "$size" | sort | tail -n 6 | lines 300
+}
+recorded=
 shots=
 games first
+recordings first
 before=
 told=
 vr=0
@@ -208,7 +220,7 @@ for ((round = 0; ; round++)); do
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
-  [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; screenshots; }
+  [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; screenshots; recordings; }
   [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; triggers; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)

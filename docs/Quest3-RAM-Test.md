@@ -505,6 +505,25 @@ In the next run, 02:44 (`steamos-own-20270101-024414`), the owner did not see it
 
 To measure it, `quest3/steamos-jumps` runs for 60 s after each waking. It only reads the head's position, 100 times a second, and compares how far it moved with the speed the tracker gives for it. What does not fit is a jump or a drift. Log: `== jumps of the head position after waking`, a line for every 5 s. Tested with made-up jumps and drifts (`quest3/test_jumps.py`). On the headset at 02:44 it found nothing after the first two wakings, which fits what the owner saw: at most 0.34 cm at once while the head moved 1 to 2 m in 5 s, and never without a position. Compare a sleep with the cameras facing a lit room with one where they are covered.
 
+**Result, 02:44, the longer sleep.** After a sleep of 141 s the owner saw the world drift again. The measurement found nothing unusual in the tracker: at most 0.05 cm at once, never without a position, and the same 3 to 4 % without speed as after the sleeps without the problem. A slow error that the tracker itself also reports as speed would not show up. So the fault is probably after the tracker.
+
+**A mistake in the count of the refreshes.** SteamVR asks the display layer for the number of the last refresh and its time (`vkGetSwapchainCounterEXT`, 0x7FFFFFFD). The layer's clock stands still in sleep, because SteamVR is stopped. Afterwards it counted one refresh for the whole sleep, while the time went on by 141 s, about 10170 refreshes at 72 Hz. Whatever SteamVR calculates from the two is then wrong until the old value has left its memory, the more so the longer the sleep. `q2vrdisplay.c` now counts all refreshes that passed. That this is the cause is not proven: SteamVR's side of the calculation cannot be seen. Log: `vblank ticks: nothing for 141.3 s, 10174 refreshes counted on`, 30 s after waking. Checked in `quest3/src/steady_check.c`, which runs when the programs are built.
+
+## Test 52: why recording slows games down
+
+Read from Steam's own log on the old disk on the PC and from the logs of 2026-12-31, nothing was tried on the headset:
+
+| Question | Answer |
+| --- | --- |
+| Who encodes? | The processor: `Capture method set to VR OpenGL NV12 + libx264 high (3 threads)` |
+| What size? | `Recording new resolution 3840x2160 using bitrate 38000kbps`, both times |
+| What does it cost? | `CGameStreamVideo`, three encoder threads with 17 to 71 % of a core each, 23 to 36 % for a fourth, and `CVRStreamThread` with about 15 %. Together 1.5 to 2.5 cores |
+| Why not the video chip? | Its driver `msm_video.ko` is built, but not loaded, and its firmware is not copied from Quest OS. The H.264 chip encoders named in Steam's files go through VA-API, NVENC and AMF. No driver for one of them was found here, but that was not searched in full |
+
+Steam loads the encoder by name (`libx264.so.142`) and, judging by the texts next to it in the file, asks it for `veryfast`. So a library of our own with that name can later pass the pictures to the video chip. `quest3s/q3video.c` shows how it is used on the Quest 3S.
+
+First step without any change: a smaller recording in Steam's settings. 1920x1080 has a quarter of the pixels. `steamos-status` now writes size and encoder of each recording into the log (`== recording`).
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
