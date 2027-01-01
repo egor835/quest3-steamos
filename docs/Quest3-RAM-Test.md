@@ -650,7 +650,7 @@ Result: no jumping or frozen sabers in Beat Saber, and the hands in Gorilla Tag 
 
 The log says what happens when a hand is lost: the flags of the tracker's record go from `8f` to `8d`, with the record still valid. In 10 minutes the left hand was lost 9 times and the right one 12 times. That includes the times the controllers lay still. What the missing bit means exactly is not confirmed.
 
-## Streaming from a PC (built, not tried on the headset yet)
+## Streaming from a PC (the decoder works, no stream seen yet)
 
 What was there, read from SteamOS's disk, Steam's logs and the published source of the video driver:
 
@@ -674,7 +674,16 @@ What was made:
 
 Two ideas are from the Quest 2's streaming in this repository's history: the line in Valve's `run_vrlink.sh`, and the cheaper lens shader, because only that one turns the PC's raw colours into a picture. The shader has a price: while `stream` is switched on, the lenses' colour fringes are not corrected, in normal games too. It is read when SteamVR starts.
 
-Not known yet: whether the real chip takes all of it, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
+First try on the headset (2027-01-01): `stream on` said that the test failed.
+
+| Test picture | Result |
+| --- | --- |
+| 1280x736 | 60 of 60 right, 1.9 ms each from packet to picture, 4.2 ms at most |
+| 2880x1600 | 180 packets for 60 pictures, all damaged. The chip's firmware reset the decoder three times. No kernel crash |
+
+The likely cause is the test program, not the bridge: the encoder seems to write a large picture in three parts, and the program sent each part as if it were a whole picture. It now keeps the parts of a picture together. The made-up chip has pictures in two parts since then, and the old program fails with it. Not tried on the headset yet.
+
+Not known yet: whether large pictures are right now, whether the chip takes the packed format, a change of size and a real stream, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
 
 Tests: `quest3/src/decoder_check.sh` with a made-up chip, which also runs in the GitHub build, and `quest3/test_stream.py`.
 
