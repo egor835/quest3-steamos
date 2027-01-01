@@ -100,9 +100,10 @@ static size_t next_picture(const unsigned char *d, size_t n, int hevc)
 	int seen = 0;
 	for (size_t i = 0; i + 3 < n; i++) {
 		if (d[i] || d[i + 1] || d[i + 2] != 1) continue;
-		if (seen) return i && !d[i - 1] ? i - 1 : i;
-		int kind = hevc ? d[i + 3] >> 1 & 63 : d[i + 3] & 31;
-		seen = hevc ? kind < 32 : kind >= 1 && kind <= 5;
+		int kind = hevc ? d[i + 3] >> 1 & 63 : d[i + 3] & 31, part = hevc ? kind < 32 : kind >= 1 && kind <= 5;
+		size_t head = i + (hevc ? 5 : 4);
+		if (seen && (!part || (head < n && d[head] & 0x80))) return i && !d[i - 1] ? i - 1 : i;
+		seen |= part;
 		i += 2;
 	}
 	return n;

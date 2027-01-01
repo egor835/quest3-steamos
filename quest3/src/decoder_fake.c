@@ -20,7 +20,7 @@
 
 static int chip = -1, heaps[2] = { -1, -1 }, on[2], subscribed, event_waits, paused, last_due, last_out, settings, sizes, turn;
 static uint32_t codec = V4L2_PIX_FMT_H264, form = PACKED, wide = 1920, high = 1088, count[2], size[2];
-static struct { int queued, fd, ready, flags; uint32_t length; struct timeval when; } slot[2][32];
+static struct { int queued, fd, ready, flags; uint32_t length, used; struct timeval when; } slot[2][32];
 static int dmabufs[96], dmabuf_count;
 
 static int is_dmabuf(int fd)
@@ -57,7 +57,9 @@ static void work(void)
 		unsigned char *d = mmap(NULL, slot[0][i].length, PROT_READ, MAP_SHARED, slot[0][i].fd, 0);
 		NEED(d != MAP_FAILED);
 		NEED(!d[0] && !d[1] && !d[2] && d[3] == 1);
-		uint32_t w = (d[5] * 16 + 31) & ~31u, h = (d[6] * 16 + 31) & ~31u, n = d[7];
+		size_t used = slot[0][i].used;
+		NEED(d[6] == 0x80 && used > 57 && !memcmp(d + used - 57, "\0\0\0\1\2\1\x40", 7) && d[used - 1] == 0x66);
+		uint32_t w = (d[7] * 16 + 31) & ~31u, h = (d[8] * 16 + 31) & ~31u, n = d[9];
 		munmap(d, slot[0][i].length);
 		if (w != wide || h != high || !sizes) {
 			wide = w, high = h, paused = 1, event_waits = 1, last_due = on[1];
@@ -213,6 +215,7 @@ int raw_ioctl(int fd, unsigned long number, void *arg)
 		slot[side][b->index].ready = slot[side][b->index].flags = 0;
 		slot[side][b->index].fd = b->m.planes[0].m.fd;
 		slot[side][b->index].length = b->m.planes[0].length;
+		slot[side][b->index].used = b->m.planes[0].bytesused;
 		slot[side][b->index].when = b->timestamp;
 		return 0;
 	}
