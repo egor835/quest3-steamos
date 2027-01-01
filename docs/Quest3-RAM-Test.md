@@ -646,7 +646,37 @@ What changed:
 
 Tests: `tools/test_controller_gaps.py` and `tools/test_q2_touch_loss.py`. Both fail with the code from before. They now run in the GitHub build.
 
-Not tried on the headset yet. It needs the GitHub build and a new start image.
+Result: no jumping or frozen sabers in Beat Saber, and the hands in Gorilla Tag feel normal.
+
+The log says what happens when a hand is lost: the flags of the tracker's record go from `8f` to `8d`, with the record still valid. In 10 minutes the left hand was lost 9 times and the right one 12 times. That includes the times the controllers lay still. What the missing bit means exactly is not confirmed.
+
+## Streaming from a PC (built, not tried on the headset yet)
+
+What was there, read from SteamOS's disk, Steam's logs and the published source of the video driver:
+
+- SteamVR on SteamOS has Valve's streaming client, `vrlink`. It was started on 31 December from Steam's menu and opened its sound and microphone streams.
+- It asks `vrdevice_path video_decode` for the decoder. On a 5.10 kernel that script answers `/dev/video0`, which does not exist here. The Quest 3's decoder is `/dev/video32`.
+- The client maps the driver's memory for the packets. The driver takes only dma-buf memory, as with the recordings.
+- The client calls the packed 8-bit picture `Q08C`, the driver `Q12C`. Both know `Q10C`.
+- The driver's rules are otherwise those of mainline Linux, so most of the Quest 2's bridge is not needed: size changes, restarts and events are the driver's own.
+
+What was made:
+
+| Part | What it does |
+| --- | --- |
+| `quest3/src/decoder.c` | The bridge, loaded into the client only. Gives it packet memory it can map, translates the picture format, and waits for the last picture of the old size before a new one starts |
+| Settings in it | Pictures at once and one by one, real-time priority, 90 a second. They are set again after the codec is chosen, because the driver forgets them there |
+| `quest3/src/decoder_check.c` | Decodes a file with the same calls as the client and looks at the pictures |
+| `quest3/steamos-video` | Loads the driver, for `record` and `stream`, with the restart after a crash switched off first |
+| `stream on` | Encodes test pictures as HEVC, decodes them and compares them. Only if they are right can the client use the decoder, until SteamOS restarts |
+| `stream check` | The same with a size change in the middle of the stream |
+| `stream off` | Back to before |
+
+Two ideas are from the Quest 2's streaming in this repository's history: the line in Valve's `run_vrlink.sh`, and the cheaper lens shader, because only that one turns the PC's raw colours into a picture. The shader has a price: while `stream` is switched on, the lenses' colour fringes are not corrected, in normal games too. It is read when SteamVR starts.
+
+Not known yet: whether the real chip takes all of it, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
+
+Tests: `quest3/src/decoder_check.sh` with a made-up chip, which also runs in the GitHub build, and `quest3/test_stream.py`.
 
 ## Test 27: the USB port after a replug
 
