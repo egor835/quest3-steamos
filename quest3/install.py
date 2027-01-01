@@ -101,8 +101,23 @@ def send(connect, partition, job, tries=10, wait=time.sleep):
     raise backup.Lost(f"{partition['name']} did not arrive.")
 
 
-def write(connect, partition, source, progress, stop, emptied=False):
+class Meter:
+    def __init__(self, progress, size, amount, empty):
+        self.progress, self.empty, self.done = progress, empty, 0
+        amount = size if amount is None else min(amount, size)
+        self.total = amount + int((size - amount) * empty)
+
+    def add(self, count, data):
+        self.done += count if data is not None else count * self.empty
+        self.progress(min(int(self.done), self.total), self.total)
+
+    def end(self):
+        self.progress(self.total, self.total)
+
+
+def write(connect, partition, source, progress, stop, emptied=False, amount=None):
     job, size = [], 0
+    meter = Meter(progress, partition["size"], amount, 0 if emptied else 1)
     for at, count, data in source:
         if stop():
             raise backup.Stopped
@@ -118,8 +133,9 @@ def write(connect, partition, source, progress, stop, emptied=False):
                 job, size = [], 0
             job.append(piece)
             size += len(piece[1])
-        progress(at + count, partition["size"])
+        meter.add(count, data)
     send(connect, partition, job)
+    meter.end()
 
 
 def compare(left, right, size):
@@ -143,11 +159,24 @@ def compare(left, right, size):
         yield at
 
 
-def verify(connect, partition, source, progress, stop):
-    for at in compare(backup.pieces(connect, partition["device"], 0, partition["size"]), source, partition["size"]):
+def verify(connect, partition, source, progress, stop, amount=None):
+    meter, before, last = Meter(progress, partition["size"], amount, 0.1), 0, [None]
+
+    def watched():
+        for piece in source:
+            last[0] = piece[2]
+            yield piece
+    for at in compare(backup.pieces(connect, partition["device"], 0, partition["size"]), watched(), partition["size"]):
         if stop():
             raise backup.Stopped
-        progress(at, partition["size"])
+        meter.add(at - before, last[0])
+        before = at
+    meter.end()
+
+
+def used(disk, size):
+    blocks = MB // storage.BLOCK
+    return sum(MB for at in range(0, min(size, disk.size), MB) if at < disk.image_size or any(disk.where[at // storage.BLOCK:at // storage.BLOCK + blocks]))
 
 
 def steamos_disk(disk, size):
@@ -208,9 +237,10 @@ class Headset:
             if (entry["device"], entry["size"]) != (item["device"], item["size"]):
                 raise backup.Broken(f"{name} is not where the backup found it. Nothing was written.")
 
-    def put(self, name, source, emptied=False):
-        write(self.connect, self.there[name], source(), self.progress, self.stop, emptied)
-        verify(self.connect, self.there[name], source(), self.progress, self.stop)
+    def put(self, name, source, emptied=False, amount=None):
+        write(self.connect, self.there[name], source(), self.progress, self.stop, emptied, amount)
+        self.say(f"Comparing {name} with this PC ...")
+        verify(self.connect, self.there[name], source(), self.progress, self.stop, amount)
 
     def rehearse(self):
         _, source = saved(self.folder, self.about, self.start)
@@ -232,9 +262,10 @@ class Headset:
         self.say("Copying SteamOS to the headset ...")
         size = self.there[APPS]["size"]
         source = lambda: steamos_disk(disk, size)
-        write(self.connect, self.there[APPS], source(), self.progress, self.stop, empty)
+        amount = used(disk, size)
+        write(self.connect, self.there[APPS], source(), self.progress, self.stop, empty, amount)
         self.say("Comparing it with this PC ...")
-        verify(self.connect, self.there[APPS], source(), self.progress, self.stop)
+        verify(self.connect, self.there[APPS], source(), self.progress, self.stop, amount)
         remember(self.serial, "copied", self.folder)
 
     def keep(self, path):
@@ -256,7 +287,8 @@ class Headset:
         self.say("Emptying SteamOS's storage ...")
         empty = erase(self.connect, self.there[APPS])
         self.say("Writing your apps and data back ...")
-        self.put(APPS, saved(self.folder, self.about, APPS)[1], empty)
+        entry, source = saved(self.folder, self.about, APPS)
+        self.put(APPS, source, empty, backup.amount(self.folder / entry["file"]))
         self.put(KEYS, saved(self.folder, self.about, KEYS)[1])
         self.say(f"Writing {self.start} back ...")
         self.put(self.start, saved(self.folder, self.about, self.start)[1])

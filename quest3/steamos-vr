@@ -64,6 +64,13 @@ case "${1:-start}" in
       *) echo "vr mic on|off, now $([ -e /var/lib/quest3/nomic ] && echo off || echo on)"; exit 1 ;;
     esac
     ;;
+  auto)
+    case "${2:-}" in
+      on) sudo rm -f /var/lib/quest3/noauto; echo "SteamVR starts by itself when SteamOS runs from the headset." ;;
+      off) sudo touch /var/lib/quest3/noauto; echo "The desktop stays. 'vr' or both volume buttons together start SteamVR." ;;
+      *) echo "vr auto on|off, now $([ -e /var/lib/quest3/noauto ] && echo off || echo on)"; exit 1 ;;
+    esac
+    ;;
   hz)
     now=$(cat /var/lib/q3s/vrhz 2>/dev/null || echo 90)
     [[ ${2:-} =~ ^(72|90)$ ]] || { echo "vr hz 72|90, now $now. 72 gives a game more time for each picture."; exit 1; }
@@ -93,7 +100,7 @@ case "${1:-start}" in
     echo "$2" | sudo tee /var/lib/q3s/aimdeg > /dev/null && echo "$2 degrees, was $now."
     ;;
   *)
-    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 25, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 72, vr bright 50, vr steady off, vr sound loud, vr mic on, vr controller frame"
+    echo "vr, vr stop, vr center, vr floor, vr height 165, vr size 80, vr ahead 25, vr aim 0, vr red 0, vr blue 0, vr speed auto, vr hz 72, vr bright 50, vr steady off, vr sound loud, vr mic on, vr auto on, vr controller frame"
     exit 1
     ;;
 esac

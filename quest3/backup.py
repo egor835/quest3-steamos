@@ -215,6 +215,17 @@ def contents(path):
             yield at, count, data
 
 
+def amount(path):
+    total = 0
+    with open(path, "rb") as file:
+        while len(head := file.read(PIECE.size)) == PIECE.size:
+            _, count, length, kind, _ = PIECE.unpack(head)
+            if kind != ZERO:
+                total += count
+                file.seek(length, 1)
+    return total
+
+
 def check(folder, entry, progress=lambda done, total: None, stop=lambda: False):
     path = folder / entry["file"]
     if not path.is_file() or path.stat().st_size != entry["bytes"]:

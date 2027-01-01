@@ -86,7 +86,7 @@ pulse.cmd = [
   { cmd = "load-module" args = "module-pipe-source file=/run/q3s-mic source_name=quest3_microphone format=s16le rate=48000 channels=1 channel_map=mono source_properties='device.description=Quest3-microphone node.group=pipewire.dummy node.driver=false'" flags = [ ] }
 ]
 CONF
-for name in bluetooth power; do
+for name in bluetooth power auto; do
   cp /etc/quest3-$name $NR/opt/quest3/$name
   printf '[Unit]\nDescription=Quest 3: %s\nAfter=basic.target\n\n[Service]\nExecStart=/opt/quest3/%s\n' $name $name > $W/quest3-$name.service
   ln -sf ../quest3-$name.service $W/multi-user.target.wants/

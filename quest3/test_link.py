@@ -137,6 +137,28 @@ class LinkTest(unittest.TestCase):
         time.sleep(0.6)
         self.assertEqual(self.role.read_text(), said)
 
+    def test_steamos_on_the_headset_gets_the_pc_back(self):
+        power = pathlib.Path(self.folder.name) / "power"
+        role = pathlib.Path(self.folder.name) / "own_role"
+
+        def turns(state, online, wait):
+            self.state.write_text(state)
+            power.unlink(missing_ok=True)
+            if online is not None:
+                power.write_text(online)
+            role.write_text("")
+            program = subprocess.Popen([self.program, self.state, role, power, "5"], stderr=subprocess.DEVNULL)
+            try:
+                time.sleep(wait)
+                return role.read_text()
+            finally:
+                program.kill()
+                program.wait()
+        self.assertEqual(turns("not attached\n", "0\n", 0.5), "")
+        self.assertEqual(turns("configured\n", "1\n", 0.5), "")
+        self.assertEqual(turns("not attached\n", "1\n", 3), "noneperipheral" * 6)
+        self.assertGreaterEqual(turns("not attached\n", None, 1).count("noneperipheral"), 2)
+
     def test_the_end(self):
         self.session.shutdown()
         self.assertEqual(self.headset.wait(5), 0)

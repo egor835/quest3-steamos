@@ -93,6 +93,24 @@ class InstallTest(unittest.TestCase):
             if name not in names:
                 self.assertEqual(self.now(name), data, name)
 
+    def test_the_bar_counts_what_there_is_to_copy(self):
+        headset, seen = self.headset(), []
+        headset.progress = lambda done, total: seen.append((done, total))
+        headset.install(self.disk)
+        size = len(self.disks[backup.APPS])
+        amount = install.used(self.disk, size)
+        self.assertLess(amount, size)
+        self.assertIn(amount, [total for _, total in seen])
+        self.assertEqual(seen[-1], (amount + int((size - amount) * 0.1),) * 2)
+        self.assertTrue(all(0 <= done <= total for done, total in seen))
+        seen.clear()
+        headset.restore()
+        entry = next(item for item in self.about["partitions"] if item["name"] == backup.APPS)
+        real = sum(count for _, count, data in backup.contents(self.saved / entry["file"]) if data is not None)
+        self.assertEqual(backup.amount(self.saved / entry["file"]), real)
+        self.assertIn((real, real), seen)
+        self.assertTrue(any("Comparing" in text for text in self.said))
+
     def test_install_keep_and_the_way_back(self):
         self.headset().install(self.disk)
         self.others_are_untouched(backup.APPS)

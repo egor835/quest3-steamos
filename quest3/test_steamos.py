@@ -95,7 +95,7 @@ class SteamosTest(unittest.TestCase):
         for name in ("q3s-desktop", "q3s-kmsd", "q3s-remote", "q3s-hardware", "q3s-adb", "q3s-vr", "q3s-wear"):
             (units / "multi-user.target.wants" / f"{name}.service").touch()
         (here / "etc/quest3").touch()
-        for name in ("quest3-status", "quest3-settings", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off", "quest3-motion", "quest3-sound", "quest3-bluetooth", "quest3-power", "quest3-bt", "quest3-floor", "quest3-sticks", "quest3-translator", "quest3-pipe", "quest3-ear"):
+        for name in ("quest3-status", "quest3-settings", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off", "quest3-motion", "quest3-sound", "quest3-bluetooth", "quest3-power", "quest3-auto", "quest3-bt", "quest3-floor", "quest3-sticks", "quest3-translator", "quest3-pipe", "quest3-ear"):
             (here / "etc" / name).write_text("x")
         for name in ("wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"):
             (here / "lib/modules" / name).write_text(name)
@@ -123,7 +123,7 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual(subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout.replace(run_disk, ""), "")
         self.assertIn("Mesa is in", run("two"))
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "two")
-        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "q3s-vraffinity.service", "q3s-wear.service", "quest3-wifi.service", "quest3-tracking.service", "quest3-sound.service", "quest3-bluetooth.service", "quest3-power.service"})
+        self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "q3s-vraffinity.service", "q3s-wear.service", "quest3-wifi.service", "quest3-tracking.service", "quest3-sound.service", "quest3-bluetooth.service", "quest3-power.service", "quest3-auto.service"})
         self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"})
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
@@ -190,8 +190,38 @@ class SteamosTest(unittest.TestCase):
             subprocess.run(["bash", "-c", script, "off", *words], env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"}, capture_output=True, check=True)
             self.assertEqual((self.folder / "asked").read_text().splitlines()[-1], wanted, (line, kept, words))
 
+    def test_steamvr_starts_by_itself(self):
+        tools = self.folder / "tools"
+        tools.mkdir()
+        (tools / "sleep").write_text("#!/bin/sh\nexit 0\n")
+        (tools / "vr").write_text(f"#!/bin/sh\necho $* >> {self.folder}/asked\necho going\n")
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        (self.folder / "glenv").touch()
+        script = (HERE / "steamos-auto").read_text()
+        for old, new in {"/dev/kmsg": "said", "/proc/cmdline": "cmdline", "/var/lib/quest3/noauto": "noauto", "/home/steamos/.local/share/Steam/logs/console_log.txt": "steam.txt", "/tmp/q3sglenv.done": "glenv", "/tmp/q3svr/state": "state", "/usr/bin/vr": "tools/vr"}.items():
+            self.assertIn(old, script)
+            script = script.replace(old, f"{self.folder}/{new}")
+        script = script.replace("> " + f"{self.folder}/said", ">> " + f"{self.folder}/said")
+
+        def run(line, state="stopped", off=False):
+            (self.folder / "cmdline").write_text(line)
+            (self.folder / "state").write_text(state)
+            (self.folder / "steam.txt").write_text("System startup time: old\n")
+            (self.folder / "asked").unlink(missing_ok=True)
+            (self.folder / "noauto").unlink(missing_ok=True)
+            if off:
+                (self.folder / "noauto").touch()
+            subprocess.run(["bash", "-c", script], env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"}, check=True, timeout=60)
+            return (self.folder / "asked").read_text() if (self.folder / "asked").exists() else ""
+        self.assertEqual(run("q3s_rootdev=userdata q3s_storage=run"), "start\n")
+        self.assertIn("not ready after 75 s", (self.folder / "said").read_text())
+        self.assertEqual(run("q3s_rootdev=nbd0"), "")
+        self.assertEqual(run("q3s_storage=run", state="running"), "")
+        self.assertEqual(run("q3s_storage=run", off=True), "")
+
     def test_nothing_writes_to_the_headset(self):
-        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion", "steamos-sound", "steamos-bluetooth", "steamos-power", "steamos-bt", "steamos-floor", "steamos-sticks", "steamos-translator", "steamos-pipe", "steamos-ear", "steamos-settings"):
+        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion", "steamos-sound", "steamos-bluetooth", "steamos-power", "steamos-auto", "steamos-bt", "steamos-floor", "steamos-sticks", "steamos-translator", "steamos-pipe", "steamos-ear", "steamos-settings"):
             text = (HERE / name).read_text()
             self.assertFalse(re.search(r"mkfs|\bdd\b.*\bof=|by-name|/dev/sd|userdata|/dev/block", text), name)
         start = (HERE / "steamos-start").read_text()

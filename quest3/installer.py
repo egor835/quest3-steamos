@@ -70,7 +70,7 @@ class Window(setup.Phone):
         self.label(self.window, LATER, 9, SOFT).pack(side="bottom", anchor="w", padx=24, pady=(0, 12))
         self.log = tkinter.Text(self.window, background="#0c0f13", foreground=SOFT, relief="flat", font=("Consolas" if sys.platform == "win32" else "DejaVu Sans Mono", 9), height=8, wrap="word", state="disabled", padx=10, pady=8)
         self.log.pack(fill="both", expand=True, padx=24, pady=(0, 10))
-        self.speed = (0, 0, 0)
+        self.speed, self.task = (0, 0, 0), ""
         self.refresh()
         self.window.after(100, self.listen)
         threading.Thread(target=self.watch, daemon=True).start()
@@ -91,6 +91,8 @@ class Window(setup.Phone):
         self.window.after(100, self.listen)
 
     def say(self, text):
+        if text.endswith(" ..."):
+            self.task = text[:-4]
         self.later(self.show, text)
 
     def show(self, text):
@@ -109,7 +111,7 @@ class Window(setup.Phone):
         self.speed = (moment, (begin, first), done)
         rate = (done - first) / max(moment - begin, 0.1)
         left = f", {max(1, round((total - done) / rate / 60))} min left" if total and rate and moment - begin > 5 and done < total else ""
-        self.later(self.draw, 1000 * done / total if total else 0, f"{done / 2**20:,.0f} of {total / 2**20:,.0f} MB{left}")
+        self.later(self.draw, 1000 * done / total if total else 0, f"{self.task + ': ' if self.task else ''}{done / 2**20:,.0f} of {total / 2**20:,.0f} MB{left}")
 
     def draw(self, share, text):
         self.bar["value"] = share
@@ -179,12 +181,12 @@ class Window(setup.Phone):
     def work(self, job=None):
         try:
             if job:
-                self.speed = (0, 0, 0)
+                self.speed, self.task = (0, 0, 0), ""
                 setup.run(self, job)
                 return
             left = setup.missing()
             for step in left:
-                self.speed = (0, 0, 0)
+                self.speed, self.task = (0, 0, 0), ""
                 self.later(self.draw, 0, f"{step[0]} ...")
                 self.later(self.marks[setup.STEPS.index(step)].configure, {"text": "\u25cf", "foreground": BLUE})
                 setup.run(self, step[3])

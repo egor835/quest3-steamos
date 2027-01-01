@@ -324,6 +324,50 @@ static void keep_the_disk(void)
 	}
 }
 
+static const char *cable_power = "/sys/class/power_supply/usb/online";
+
+static int power_on_the_cable(void)
+{
+	char value[8] = "";
+	int f = open(cable_power, O_RDONLY | O_CLOEXEC), known;
+
+	if (f < 0) return -1;
+	known = read(f, value, sizeof(value) - 1) > 0;
+	close(f);
+	return known ? value[0] == '1' : -1;
+}
+
+static void *come_back(void *nothing)
+{
+	static const int after[] = { 4, 8, 15, 30, 60, 120 };
+	enum { TRIES = sizeof(after) / sizeof(after[0]), BLIND = 30 };
+	char state[32], before[32] = "";
+	int silent = 0, tries = 0;
+
+	for (;;) {
+		ssize_t n;
+		int power;
+
+		usleep(beat * 1000);
+		if (lseek(usb_state, 0, SEEK_SET) || (n = read(usb_state, state, sizeof(state) - 1)) <= 0) continue;
+		state[n] = 0;
+		state[strcspn(state, "\n")] = 0;
+		if (strcmp(state, before)) dprintf(messages, "<4>quest3-usb: %s\n", state);
+		strcpy(before, state);
+		power = power_on_the_cable();
+		if (!power || !strcmp(state, "configured")) { silent = tries = 0; continue; }
+		if (power > 0 && tries == TRIES) continue;
+		if (++silent < (power > 0 ? after[tries] : BLIND)) continue;
+		silent = 0;
+		if (power > 0) tries++;
+		dprintf(messages, "<4>quest3-usb: no PC on the cable%s, the port is switched off and on\n", power > 0 ? " that gives power" : "");
+		role("none");
+		usleep(beat * 1500);
+		role("peripheral");
+	}
+	return nothing;
+}
+
 #ifdef Q3NBD_TEST
 int main(int argc, char **argv)
 {
@@ -341,8 +385,12 @@ int main(int argc, char **argv)
 		fflush(stdout);
 		send_log(door, records);
 	}
-	kernel_side = atoi(argv[1]);
 	messages = 2;
+	if (argc == 5) {
+		usb_state = open(argv[1], O_RDONLY); usb_role = open(argv[2], O_WRONLY | O_APPEND); cable_power = argv[3]; beat = atoi(argv[4]);
+		come_back(NULL);
+	}
+	kernel_side = atoi(argv[1]);
 	if (argc > 3) { usb_state = open(argv[2], O_RDONLY); usb_role = open(argv[3], O_WRONLY | O_APPEND); beat = 20; }
 	bell = eventfd(0, EFD_CLOEXEC);
 	door = socket(AF_INET, SOCK_STREAM, 0);
@@ -388,6 +436,7 @@ int main(int argc, char **argv)
 	struct hello hello;
 	int pair[2], patient, records;
 	int one = 1, ready[2], minutes, l, log, s, n;
+	pthread_t carer;
 	char ok = 0;
 
 	if (argc == 2 && !strcmp(argv[1], "bootloader")) {
@@ -403,6 +452,10 @@ int main(int argc, char **argv)
 		argv[0][0] = '@';
 		signal(SIGHUP, SIG_IGN);
 		mlockall(MCL_CURRENT);
+		messages = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+		usb_state = open_first("/sys/class/udc/*/state", O_RDONLY);
+		usb_role = open_first("/sys/bus/platform/devices/*.ssusb/mode", O_WRONLY);
+		if (messages >= 0 && usb_state >= 0 && usb_role >= 0) (void)!pthread_create(&carer, NULL, come_back, NULL);
 		send_log(log, records);
 	}
 	if (argc != 4 || (minutes = atoi(argv[3])) < 1) {

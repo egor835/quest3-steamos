@@ -6385,6 +6385,7 @@ def serve(fd, info):
     csrv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); csrv.bind(csp); os.chmod(csp, 0o600); csrv.listen(2)
     crtc_props = getprops(fd, crtc, 0xcccccccc)
     hz_req = None   # (client socket, refresh) waiting for a moment with no flip in flight
+    rate = {'start': m['vrefresh'], 'now': m['vrefresh']}
     # desk-455: for the choice on SteamVR's settings pages
     open('/run/q2kms.rates', 'w').write(' '.join(str(r) for r in sorted({x['vrefresh'] for x in con['modes'] if x['hdisplay'] == W and x['vdisplay'] == H})) + '\n')
     def set_hz(hz):
@@ -6405,7 +6406,7 @@ def serve(fd, info):
             except OSError: pass
         m_ = con['modes'][idx]
         P('kmsd: refresh rate %d Hz (mode %s, vtotal %d) in %.0f ms' % (hz, m_['name'], m_['vtotal'], 1000 * (time.time() - t0))); save()
-        light(hz)
+        light(hz); rate['now'] = hz
         return 'OK %d' % hz
     save()
     desk_blit(False)   # a q2kmsd that died during VR left it stopped
@@ -6536,6 +6537,13 @@ def serve(fd, info):
                 except OSError: pass
         blanked = True
         pending = None; queued = None; onscreen = None
+        if Q3 and not os.path.exists('/var/lib/q2/sleepglow'):
+            try:
+                atomic(fd, {con['id']: [(switch_on[con['id']][0][0], 0)], crtc: [(crtc_props['MODE_ID'][0], 0), (crtc_props['ACTIVE'][0], 0)]}, 0x0400)
+                P('kmsd: both screens are switched off'); save()
+                return 'OK blanked, both screens off'
+            except OSError as e:
+                P('kmsd: the screens stay on, dark: %s' % e)
         P('kmsd: display blanked for standby (planes off, CRTC/mode kept active)'); save()
         return 'OK blanked'
     def unblank_panel():
@@ -6550,12 +6558,19 @@ def serve(fd, info):
             req = pair_req(split, fb, W, H)
             req.update(off_req(list(pls.keys()), keep=split))
         try:
-            if req:
+            if Q3:
+                req.update(switch_on); atomic(fd, req, 0x0500); atomic(fd, req, 0x0400)
+            elif req:
                 atomic(fd, req, 0)   # blocking, no modeset
         except OSError as e:
             P('kmsd: unblank commit failed: %s' % e); save()
             return 'ERR unblank: %s' % e
         blanked = False
+        if Q3:
+            back = rate['now']
+            light(rate['start'])
+            P('kmsd: both screens are on again, %s' % (set_hz(back) if back != rate['start'] else 'OK %d' % back)); save()
+            return 'OK unblanked, both screens on'
         P('kmsd: display unblanked (CRTC/mode stayed active throughout)'); save()
         return 'OK unblanked'
     while True:   # never exit: the buffers (and the picture) live as long as this process holds them
@@ -11704,7 +11719,6 @@ class SleepSession:
     def panel_off(self, crtc):
         """After PAUSE: q2kmsd took the picture away, but the panel is still on, glows and gets warm."""
         if os.path.exists(self.p('/etc/quest3')):
-            self.log('panel stays on, dark', to_kmsg=True)
             return
         try:
             fd = self.drm_open()

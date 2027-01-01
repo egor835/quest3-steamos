@@ -682,7 +682,6 @@ class SleepSession:
     def panel_off(self, crtc):
         """After PAUSE: q2kmsd took the picture away, but the panel is still on, glows and gets warm."""
         if os.path.exists(self.p('/etc/quest3')):
-            self.log('panel stays on, dark', to_kmsg=True)
             return
         try:
             fd = self.drm_open()

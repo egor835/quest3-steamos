@@ -428,6 +428,18 @@ Both are repaired in `q2kmsd`: a hang-up of any kind is an end, and the event is
 
 The triggers of both controllers read 0.00 in that run, so the repair of test 48 works as far as the log can tell.
 
+## Test 50: by itself, dark and connected again (SteamOS on the headset)
+
+Three things were missing when SteamOS ran from the headset's own storage. All three are written and tested on a PC, none has run on the headset yet.
+
+**SteamVR starts by itself.** `quest3/steamos-auto` waits for the desktop, then for Steam's "System startup time" line, at most 75 s, and does the same as the command `vr`, which waits for head tracking. Only with `q3s_storage=run`, so with the disk on the PC nothing changes. Off and on: `vr auto off`, `vr auto on`. Log: `quest3-auto:`.
+
+**The screens are off during sleep.** Until now brightness 0 was all, and Meta's panel driver (`dsi_panel.c`) never flashes the backlight for less than about 1.5 % of a picture, so they glowed. An earlier try switched the output off and on with `ACTIVE` alone, and the left eye stayed black. Now `q2kmsd` does it: off is the state before it starts (`ACTIVE` 0, no mode, no connector), on is the same request as at its start, mode, connector and both planes in one commit, and then the refresh rate that was in use. If the driver refuses "off", the screens stay on and dark as before. The old way: `sudo touch /var/lib/q3s/sleepglow`. Log: `both screens are switched off`, `both screens are on again`.
+
+**The PC is found again after the cable was out.** In PC mode `q3nbd` restarts the USB port (test 27). The part that runs on the headset's own storage, `q3nbd log`, did not. Now it does when the cable gives power (`usb/online`) and no PC has answered, after 4, 8, 15, 30, 60 and 120 s, then it stops until the cable is pulled, because that is a charger. Log: `quest3-usb:`.
+
+The installer's bar now counts what there is to copy, not the 464 GB of the partition, and says whether it copies or compares. Empty space counts a tenth while comparing.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
