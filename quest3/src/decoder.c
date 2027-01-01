@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/dma-buf.h>
@@ -455,6 +456,34 @@ EXPORT int close(int fd)
 }
 
 #ifndef FAKE
+static long long pace_clock(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec * 1000000000LL + now.tv_nsec;
+}
+
+static void pace_until(long long then)
+{
+	struct timespec at = { then / 1000000000LL, then % 1000000000LL };
+	while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, NULL) == EINTR) continue;
+}
+
+#include "decoder_pace.h"
+
+EXPORT void *VR_GetGenericInterface(const char *name, int *error)
+{
+	static void *(*real)(const char *, int *);
+	pthread_mutex_lock(&lock);
+	if (!real) real = (void *(*)(const char *, int *))dlsym(RTLD_NEXT, "VR_GetGenericInterface");
+	pthread_mutex_unlock(&lock);
+	void *face = real ? real(name, error) : NULL;
+	pthread_mutex_lock(&lock);
+	if (name) pace(face, name, getenv("QUEST3_STREAM_WAIT"));
+	pthread_mutex_unlock(&lock);
+	return face;
+}
+
 __attribute__((constructor)) static void only_here(void)
 {
 	const char *all = getenv("LD_PRELOAD");

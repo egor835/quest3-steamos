@@ -3,6 +3,8 @@ set -e
 cd "$(dirname "$0")"
 out=$(mktemp -d)
 ${CC:-clang} -g -fsanitize=undefined -Wall -DFAKE -o "$out/check" decoder.c decoder_check.c decoder_fake.c -lpthread
+${CC:-clang} -g -fsanitize=address,undefined -Wall -o "$out/pace" decoder_pace_check.c
+"$out/pace"
 python3 - "$out" <<'P'
 import sys
 for name, wide, high in (("big", 3840, 2160), ("small", 1280, 736)):

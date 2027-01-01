@@ -120,7 +120,7 @@ jobs:
           flags="-O2 -Wall -s -mno-outline-atomics -Wl,--build-id=none"
           aarch64-linux-gnu-gcc $flags -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,decoder.so -o quest3/prebuilt/decoder.so quest3/src/decoder.c -lpthread
           aarch64-linux-gnu-gcc $flags -o quest3/prebuilt/decoder-check quest3/src/decoder_check.c
-          test "$(readelf -Ws --dyn-syms quest3/prebuilt/decoder.so | awk '$5 == "GLOBAL" && $7 != "UND" { print $8 }' | sort | xargs)" = "close ioctl mmap mmap64 open open64"
+          test "$(readelf -Ws --dyn-syms quest3/prebuilt/decoder.so | awk '$5 == "GLOBAL" && $7 != "UND" { print $8 }' | LC_ALL=C sort | xargs)" = "VR_GetGenericInterface close ioctl mmap mmap64 open open64"
           needs=$(readelf -V quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)
           test "$(printf '%s\n' "$needs" GLIBC_2.38 | sort -V | tail -n 1)" = GLIBC_2.38 || { echo "needs $needs"; exit 1; }
       - name: The colours of a PC's picture

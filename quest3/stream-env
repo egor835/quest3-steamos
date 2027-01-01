@@ -5,4 +5,5 @@ export STEAMVR_DISABLE_THREAD_WATCHDOGS=1
 unset Q2VR_LAYER
 [ ! -f /tmp/quest3-stream.log ] || mv -f /tmp/quest3-stream.log /tmp/quest3-stream.log.1
 exec > /tmp/quest3-stream.log 2>&1
+export QUEST3_STREAM_WAIT=5000
 export LD_PRELOAD=/opt/quest3/decoder.so
