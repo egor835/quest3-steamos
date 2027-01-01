@@ -598,7 +598,7 @@ The priority arrives (-8), and no helper of the game is among the programs that 
 
 ## Test 54: a core for the main thread alone
 
-Not tried on the headset yet. Only on the Quest 3, in `q2vraffinity`:
+Tried on the headset, the result is below. Only on the Quest 3, in `q2vraffinity`:
 
 | Change | What to look for in `kernel.log` |
 | --- | --- |
@@ -609,6 +609,44 @@ Not tried on the headset yet. Only on the Quest 3, in `q2vraffinity`:
 `touch /var/lib/q3s/noowncore` switches it off within 5 seconds, also in a running game.
 
 Good: `who pushed the main thread off its core` names far fewer than 1766 times in 1 s, and `waited for a core` is well below 298 ms. Bad: SteamVR's compositor has three fast cores instead of four, so watch `compositor CPU`, `dropped` and the tracking. Interrupts of the hardware itself are not moved.
+
+**Result** (2027-01-01, log `steamos-own-20270101-045522`)
+
+| | Before | Now |
+| --- | --- | --- |
+| Gorilla Tag, average time between pictures | 33.3 ms, with the priority alone 35.4 and 26.4 ms | 24.6 and 23.0 ms |
+| The main thread waited for a core | about 7 % of the time | 0.8 % |
+| It was pushed off its core | about 1800 times a second | about 320 times a second |
+| Beat Saber, average time between pictures | | 15.7 to 18.5 ms |
+
+The measurements are short (128 pictures each) and the places in the games differ.
+
+**Recording** stayed on the video chip: 4095 pictures of 3840x2160 in 84 s, none went to the processor. The owner found it much smoother than before. One measurement of Beat Saber near its end had 29 ms between pictures on average, 83 ms at most.
+
+**Open**
+
+- Tracking glitched at times in Beat Saber. The log does not show why: jumps are only measured in the first minute after waking. "bad magic from MCU" comes 2 to 3 times a minute in every run, also before the own core. SteamVR has one fast core less now, to be compared with `/var/lib/q3s/noowncore`.
+- Beat Saber's process ended with signal 11 in a helper thread (`TracingMuxer`) at 1152 s. Whether the game was being closed then is not known.
+
+## Test 55: hands stay where they are through short gaps
+
+In Beat Saber the sabers sometimes jumped or froze while the world stood still.
+
+What the logs show:
+
+- When Meta's tracker has no position for a hand, the SteamVR driver used a guessed arm position at once, and went back when the tracker had the hand again. In all logs together that happened 81 times in a way that can be measured: 58 gaps were shorter than 1.5 seconds, some only 2 ms.
+- Several gaps lasted about 3 seconds. `q2metapose` looks through the tracker's memory every 15 seconds. A controller that could not be read at that moment was forgotten and only looked for again 3 seconds later.
+- The gaps were seen in Gorilla Tag and in the menus. The log of the Beat Saber session does not hold the driver's lines of that time, so that they are the cause there is likely but not proven.
+
+What changed:
+
+- `driver_q2hmd.cpp`: a hand goes on in its direction for a moment, slows down and stays there, for up to 1.5 seconds. A controller that is switched off still goes at once.
+- `metapose.c`: a known controller is kept for 10 seconds when the search does not see it.
+- Both count the gaps. `q2metapose` also writes what the tracker's record said when a hand was lost, which should show why it happens.
+
+Tests: `tools/test_controller_gaps.py` and `tools/test_q2_touch_loss.py`. Both fail with the code from before. They now run in the GitHub build.
+
+Not tried on the headset yet. It needs the GitHub build and a new start image.
 
 ## Test 27: the USB port after a replug
 

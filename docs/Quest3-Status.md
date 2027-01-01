@@ -19,7 +19,7 @@ Updated 2027-01-01.
 | Bluetooth | Headphones paired and played (test 22), SteamOS stopped once when they were connected again after a restart (test 23), not in test 24. In Steam's settings only while SteamVR runs, `bt` in the terminal always |
 | Recentering, floor | Work (test 23) |
 | Lost cable | SteamOS waits up to 5 minutes and goes on (test 27) |
-| Windows games | Gorilla Tag runs online with the right picture (test 29), below 90 pictures a second. Sound and sticks work (tests 29 and 31). It makes 30 to 46 pictures a second, SteamVR fills in the rest. The game's main thread is the limit, not the graphics chip (test 32). Head tracking keeps its memory while a game loads (test 34). Beat Saber runs with the right picture, at 45 to 64 pictures a second. 72 Hz for the screens is to be tested (test 40). No microphone yet, others do not hear you |
+| Windows games | Gorilla Tag runs online with the right picture (test 29), below 90 pictures a second. Sound and sticks work (tests 29 and 31). It makes 30 to 46 pictures a second, 41 to 43 on average since its main thread has a core of its own (test 54), SteamVR fills in the rest. The game's main thread is the limit, not the graphics chip (test 32). Head tracking keeps its memory while a game loads (test 34). Beat Saber runs with the right picture, at 45 to 64 pictures a second. Tracking glitched there at times, cause not known (test 54). 72 Hz for the screens is to be tested (test 40). No microphone yet, others do not hear you |
 | Installer for Windows | Works from the repository (test 19), the single program was not tried with a headset yet |
 | SteamVR's picture, without head tracking | Works at 90 Hz (test 11). Lenses, edges and colours not judged yet |
 | Head tracking, tracking cameras | Works (test 17) |
@@ -33,7 +33,7 @@ Updated 2027-01-01.
 | Waking by putting it on (wear sensor) | Works (test 51). After longer sleeps the world drifted for a while. Not seen after 167 s of sleep on 2027-01-01, once the display layer's count of the refreshes was corrected and built |
 | Sound after a sleep | Was gone after a sleep of 145 s (test 51). Waking now checks that it is on again, not tried yet |
 | X and Y on the left controller | Work in Gorilla Tag, before and after sleep (test 53) |
-| Recording in Steam | Works. The video chip encodes 3840x2160 in 16.5 ms a picture, but Steam went back to the processor after 6 or 7 pictures (test 53). Corrected, not built or tried yet. Switched on with `record chip` |
+| Recording in Steam | Works. On the video chip all 4095 pictures of 3840x2160 were encoded there, much smoother than on the processor (test 54). Switched on with `record chip` |
 | Sleeping by itself, 60 s after it was taken off | Works (test 51). Off: `echo 0 \| sudo tee /var/lib/q3s/autosleep` |
 | Quick return of the PC after a replug | Works, the PC window too (test 51) |
 
