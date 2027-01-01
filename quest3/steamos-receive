@@ -63,7 +63,10 @@ def main():
     door.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"usb0\0")
     door.bind(("::", PORT))
     door.listen(1)
-    door.settimeout(60)
+    with open("/proc/cmdline") as file:
+        alone = "q3s_storage=run" in file.read()
+    there = os.path.exists(KNOWN) and all(os.path.isdir(f"{OWN}/{name}") for name in PLACES)
+    door.settimeout(4 if alone and there else 600 if alone else 60)
     try:
         link, _ = door.accept()
         link.settimeout(60)

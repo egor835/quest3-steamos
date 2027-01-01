@@ -395,6 +395,16 @@ int main(int argc, char **argv)
 		syscall(SYS_reboot, 0xfee1dead, 672274793, 0xa1b2c3d4, "bootloader");
 		die("reboot");
 	}
+	if (argc == 4 && !strcmp(argv[1], "log")) {
+		if ((records = open("/dev/kmsg", O_RDONLY | O_CLOEXEC)) < 0) die("/dev/kmsg");
+		log = listen_on(argv[2], atoi(argv[3]));
+		if (fork()) return 0;
+		setsid();
+		argv[0][0] = '@';
+		signal(SIGHUP, SIG_IGN);
+		mlockall(MCL_CURRENT);
+		send_log(log, records);
+	}
 	if (argc != 4 || (minutes = atoi(argv[3])) < 1) {
 		fprintf(stderr, "usage: q3nbd <interface> <port> <minutes>\n");
 		return 2;

@@ -256,6 +256,7 @@ static int door(const char *interface, int port)
 	return l;
 }
 
+#ifndef KEEP_PART
 int main(int argc, char **argv)
 {
 	int l, safe;
@@ -289,3 +290,4 @@ int main(int argc, char **argv)
 	if (real) { sleep(1); reboot(RB_AUTOBOOT); }
 	return 0;
 }
+#endif

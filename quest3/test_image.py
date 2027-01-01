@@ -132,6 +132,17 @@ class ImageTest(unittest.TestCase):
         self.assertEqual({"machine_dlkm.ko", "snd_soc_max98388.ko", "adsp_loader_dlkm.ko"} - {name.replace("-", "_") for name in sound}, set())
         self.assertTrue(all(f"lib/modules/{name}" in files for name in sound) and not set(sound) & set(order))
         self.assertEqual(files["lib/firmware/qca6490/m3.bin"], b"m3")
+        drivers = self.folder / "storage"
+        drivers.mkdir()
+        (drivers / "ufs_qcom.ko").write_bytes(b"\0vermagic=5.10.252-test SMP\0depends=phy-qcom-ufs,ufshcd-crypto-qti\0")
+        (drivers / "ufshcd-crypto-qti.ko").write_bytes(b"\0vermagic=5.10.252-test SMP\0depends=\0")
+        with mock.patch.object(image.check_module, "problems", return_value=([], 0, [])), mock.patch.object(image, "storage", wraps=image.storage) as storage:
+            with mock.patch.object(pathlib.Path, "read_bytes", lambda path, real=pathlib.Path.read_bytes: b"\x7fELFput" if path.name == "q3put" else real(path)):
+                own = image.build(*kernel_parts(self.folder), image.graphics(firmware), mesa, drivers)[0]
+        inside = self.contents(own)
+        self.assertEqual(set(inside) - set(files), {"etc/steamos-own", "lib/storage", "lib/storage/order", "usr/bin/q3put", *(f"lib/storage/{name}" for name in inside["lib/storage/order"].decode().split())})
+        self.assertIn(b"q3s_rootdev=userdata q3s_storage=run", own[44:1580])
+        self.assertNotIn(b"quest3_keep", own[44:1580])
         self.assertIn(b"q3s_rootdev=nbd0", made[44:1580])
         self.assertNotIn(b"q3s_storage", made[44:1580])
         self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])
@@ -164,6 +175,10 @@ class ImageTest(unittest.TestCase):
         self.assertFalse([name for name in files if name.startswith("lib/modules/") and "ufs" in name])
         self.assertEqual(files["usr/bin/q3keep"], b"\x7fELFq3keep")
         self.assertEqual(boot.refusals(made, {"product": "eureka", "unlocked": "yes", "max-download-size": "0x30000000"}.get), [])
+        with mock.patch.object(image.check_module, "problems", return_value=([], 0, [])), mock.patch.object(image, "HERE", self.folder), mock.patch.object(image, "text", lambda name: (real / name).read_bytes()):
+            (program / "q3put").write_bytes(b"\x7fELFput")
+            writer = self.contents(image.build(*kernel_parts(self.folder), keep=driver, put=True)[0])
+        self.assertTrue("usr/bin/q3put" in writer and "usr/bin/q3keep" not in writer and "usr/bin/q3put" not in files)
         with mock.patch.object(image.check_module, "problems", return_value=(["another kernel"], 0, [])), self.assertRaisesRegex(ValueError, "does not fit"):
             image.build(*kernel_parts(self.folder), keep=driver)
 

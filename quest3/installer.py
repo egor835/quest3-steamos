@@ -4,7 +4,7 @@ import sys
 import threading
 import time
 import tkinter
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -13,7 +13,7 @@ import valve
 
 BACK, PANEL, LINE, TEXT, SOFT, BLUE, GREEN, RED = "#12161c", "#1b212a", "#2c3541", "#e8edf3", "#93a1b1", "#2f8cff", "#3ecf8e", "#ff6b6b"
 FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
-LATER = "Installing SteamOS on the headset itself comes next, and it needs this backup first. This program does not write to the headset yet."
+LATER = "Start SteamOS writes nothing to the headset. Only the buttons in the second row write, after a whole backup and two questions."
 
 
 class Window(setup.Phone):
@@ -23,8 +23,8 @@ class Window(setup.Phone):
         self.window = tkinter.Tk()
         self.window.title("SteamOS for Quest 3")
         self.window.configure(background=BACK)
-        self.window.geometry("900x660")
-        self.window.minsize(800, 600)
+        self.window.geometry("920x720")
+        self.window.minsize(860, 660)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         style = ttk.Style()
         style.theme_use("clam")
@@ -56,7 +56,17 @@ class Window(setup.Phone):
         self.keep = self.button(buttons, "Back up Quest OS", LINE, lambda: self.go(setup.back_up))
         self.keep.pack(side="right")
         self.kept = self.label(self.window, "", 10, SOFT)
-        self.kept.pack(anchor="w", padx=24, pady=(0, 8))
+        self.kept.pack(anchor="w", padx=24, pady=(0, 6))
+        second = tkinter.Frame(self.window, background=BACK)
+        second.pack(fill="x", padx=24, pady=(0, 10))
+        self.put = self.button(second, "Put SteamOS on the headset", LINE, lambda: self.go(setup.put_on_headset))
+        self.put.pack(side="left")
+        self.test = self.button(second, "Try it", LINE, lambda: self.go(setup.try_it))
+        self.test.pack(side="left", padx=10)
+        self.stay = self.button(second, "Make it permanent", LINE, lambda: self.go(setup.permanent))
+        self.stay.pack(side="left")
+        self.back = self.button(second, "Back to Quest OS", LINE, lambda: self.go(setup.back_to_quest))
+        self.back.pack(side="right")
         self.label(self.window, LATER, 9, SOFT).pack(side="bottom", anchor="w", padx=24, pady=(0, 12))
         self.log = tkinter.Text(self.window, background="#0c0f13", foreground=SOFT, relief="flat", font=("Consolas" if sys.platform == "win32" else "DejaVu Sans Mono", 9), height=8, wrap="word", state="disabled", padx=10, pady=8)
         self.log.pack(fill="both", expand=True, padx=24, pady=(0, 10))
@@ -115,9 +125,19 @@ class Window(setup.Phone):
         ready.wait()
         return answer[0]
 
+    def spell(self, text, word):
+        answer, ready = [], threading.Event()
+
+        def ask():
+            answer.append(simpledialog.askstring("SteamOS for Quest 3", text, parent=self.window))
+            ready.set()
+        self.later(ask)
+        ready.wait()
+        return (answer[0] or "").strip().upper() == word
+
     def running(self, link):
         self.link = link
-        self.later(self.draw, 0, "SteamOS is running. Keep this window open and the cable connected.")
+        self.later(self.draw, 0, "SteamOS runs from the headset." if getattr(link, "alone", False) else "SteamOS is running. Keep this window open and the cable connected.")
 
     def watch(self):
         while True:
@@ -139,14 +159,19 @@ class Window(setup.Phone):
             mark.configure(text="\u25cb" if step in left else "\u2713", foreground=SOFT if step in left else GREEN)
         self.main.configure(text="Prepare" if left else "Start SteamOS", state="normal")
         self.halt.configure(state="disabled")
-        self.keep.configure(state="normal" if setup.STEPS[0] not in left and setup.STEPS[1] not in left else "disabled")
-        self.kept.configure(text=setup.last_backup())
+        self.kept.configure(text=" ".join(filter(None, (setup.last_backup(), setup.where_it_is()))))
+        now, saved = setup.stage(), bool(setup.backup.ready())
+        for button, possible in ((self.keep, now in (None, "quest") and setup.STEPS[0] not in left and setup.STEPS[1] not in left), (self.put, saved and not left and now != "kept"),
+                                 (self.test, not left and now == "copied"), (self.stay, not left and now in ("copied", "kept")), (self.back, saved and now in ("half", "copied", "kept"))):
+            button.configure(state="normal" if possible else "disabled")
+        self.stay.configure(text="Update its start image" if now == "kept" else "Make it permanent")
         self.draw(0, f"{len(left)} of {len(setup.STEPS)} steps are left." if left else "Everything is ready.")
 
     def go(self, job=None):
         self.stop.clear()
         self.main.configure(state="disabled")
-        self.keep.configure(state="disabled")
+        for button in (self.keep, self.put, self.test, self.stay, self.back):
+            button.configure(state="disabled")
         self.halt.configure(state="normal")
         self.worker = threading.Thread(target=self.work, args=(job,), daemon=True)
         self.worker.start()
@@ -182,7 +207,7 @@ class Window(setup.Phone):
         self.later(lambda: messagebox.showerror("SteamOS for Quest 3", text, parent=self.window))
 
     def end(self):
-        if self.link:
+        if self.link and not getattr(self.link, "alone", False):
             if not messagebox.askyesno("SteamOS for Quest 3", "The best way is to type  off  in SteamOS's terminal (Ctrl+Alt+T): it saves everything first.\n\nCut the connection anyway? The headset then restarts into Quest OS by itself.", parent=self.window):
                 return
             self.cut()
@@ -198,7 +223,10 @@ class Window(setup.Phone):
                 pass
 
     def close(self):
-        if self.link and not messagebox.askyesno("SteamOS for Quest 3", "SteamOS is still running, and its disk is on this PC. Close anyway?", parent=self.window):
+        alone = getattr(self.link, "alone", False)
+        if self.link and not alone and not messagebox.askyesno("SteamOS for Quest 3", "SteamOS is still running, and its disk is on this PC. Close anyway?", parent=self.window):
+            return
+        if self.worker and not self.link and not messagebox.askyesno("SteamOS for Quest 3", "The work is not finished. Close anyway?", parent=self.window):
             return
         self.cut()
         self.stop.set()

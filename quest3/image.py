@@ -20,6 +20,8 @@ LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
 OPTIONS = "panic=10 loglevel=7 quest3_ram_test=1"
 USB_IMAGE = ROOT / "boot_steamos_usb.img"
 STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66 q3s_vrauto=0"
+OWN = STEAMOS.replace("q3s_rootdev=nbd0", "q3s_rootdev=userdata q3s_storage=run")
+LARGEST_START = 96 << 20
 TRACKING = ("qrtr", "qrtr_smd", "videocc_anorak", "qcom_q6v5_pas", "cdsp_loader", "frpc_adsprpc", "ipclite", "synx_driver_v2", "msm_eva", "miscfifo", "dmabuf_reorder", "powerstate_mgr", "virtual_sensor", "meta_swd",
             "syncboss_miscfifo", "syncboss_powerstate", "syncboss_direct_channel", "syncboss_timesync", "syncboss_spi", "vd6281_adapter", "camera")
 SOUND = ("qrtr", "qrtr_smd", "qcom_q6v5_pas", "frpc_adsprpc", "slimbus", "stub_regulator", "pinctrl_lpi_dlkm", "swr_dlkm", "swr_ctrl_dlkm", "wcd_core_dlkm", "audio_prm_dlkm", "adsp_loader_dlkm",
@@ -87,7 +89,7 @@ def graphics(firmware, test=None):
     return (port.unpacked(test) if test else []) + found
 
 
-def storage(folder, modules_path, order):
+def storage(folder, modules_path, order, program="q3keep"):
     data, needs = {}, dependencies(modules_path)
     with tarfile.open(modules_path) as files:
         for item in files:
@@ -110,7 +112,7 @@ def storage(folder, modules_path, order):
     if missing := set(STORAGE) - ready:
         raise ValueError(f"missing for the storage: {' '.join(sorted(missing))}")
     return [("lib/storage", b"", 0o40755), *((f"lib/storage/{name}.ko", data[name], 0o100644) for name in wanted),
-            ("lib/storage/order", ("".join(f"{name}.ko\n" for name in wanted)).encode(), 0o100644), ("usr/bin/q3keep", (HERE / "prebuilt" / "q3keep").read_bytes(), 0o100755)]
+            ("lib/storage/order", ("".join(f"{name}.ko\n" for name in wanted)).encode(), 0o100644), (f"usr/bin/{program}", (HERE / "prebuilt" / program).read_bytes(), 0o100755)]
 
 
 def text(name):
@@ -146,7 +148,7 @@ def desktop(mesa):
     return [(name, data, mode) for name, (data, mode) in files.items()]
 
 
-def build(kernel_path, modules_path, extra=(), mesa=None, keep=None):
+def build(kernel_path, modules_path, extra=(), mesa=None, keep=None, put=False):
     kernel, drivers = port.built(kernel_path, modules_path)
     forbidden = words("quest3-left-out.txt")
     names = [pathlib.PurePosixPath(name).name for name, _, _ in drivers]
@@ -178,7 +180,9 @@ def build(kernel_path, modules_path, extra=(), mesa=None, keep=None):
         else:
             own.append((f"usr/share/q3svr/ntsync-{check_module.release(module)}.ko", module, 0o100644))
     if keep:
-        own += storage(keep, modules_path, order)
+        own += storage(keep, modules_path, [*order, *later], "q3put" if mesa or put else "q3keep")
+        if mesa:
+            own.append(("etc/steamos-own", text("steamos-own"), 0o100644))
     if extra:
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
@@ -186,7 +190,7 @@ def build(kernel_path, modules_path, extra=(), mesa=None, keep=None):
     linux, _ = port.alpine(LINUX.read_bytes())
     ramdisk = b"\0" * 4 + linux + gzip.compress(archive, 6, mtime=0)
     pages = lambda data: data + b"\0" * (-len(data) % PAGE)
-    return header(len(kernel), len(ramdisk), OPTIONS + (STEAMOS if mesa else " quest3_keep=1" if keep else "")) + pages(kernel) + pages(ramdisk), order
+    return header(len(kernel), len(ramdisk), OPTIONS + ((OWN if keep else STEAMOS) if mesa else " quest3_keep=1" if keep else "")) + pages(kernel) + pages(ramdisk), order
 
 
 def main(arguments=None):
@@ -194,11 +198,14 @@ def main(arguments=None):
     options.add_argument("--parts", type=pathlib.Path, default=HERE / "parts", help="folder with Image and modules.tar.gz of the quest3-kernel build")
     options.add_argument("--steamos", action="store_true", help="the image that starts SteamOS, with its disk on the PC (steamos.py)")
     options.add_argument("--backup", action="store_true", help="the image that reads the headset's storage for backup.py")
+    options.add_argument("--install", action="store_true", help="the image that writes SteamOS or a backup to the headset for install.py")
+    options.add_argument("--own", action="store_true", help="with --steamos: SteamOS's disk is in the headset, not on the PC")
     options.add_argument("--out", type=pathlib.Path)
     chosen = options.parse_args(arguments)
-    if chosen.backup:
-        image, _ = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", keep=HERE / "prebuilt" / "kernel" / "storage")
-        out = chosen.out or HERE / "backup.img"
+    drivers = HERE / "prebuilt" / "kernel" / "storage"
+    if chosen.backup or chosen.install:
+        image, _ = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", keep=drivers, put=chosen.install)
+        out = chosen.out or HERE / ("install.img" if chosen.install else "backup.img")
         out.write_bytes(image)
         print(f"{out}: {len(image) / 2**20:.1f} MiB")
         return None
@@ -208,8 +215,10 @@ def main(arguments=None):
         return f"{mesa} is missing: it is in the download q2gl-aarch64 of the workflow build-mesa-gl."
     if mesa and not (HERE / "firmware" / "qca6490" / "amss20.bin").is_file():
         return "The files for graphics and Wi-Fi are missing: python quest3\\firmware.py copies them from the headset in Quest OS."
-    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra, mesa)
-    out = chosen.out or HERE / ("steamos.img" if chosen.steamos else "ram-test.img")
+    image, order = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", extra, mesa, drivers if chosen.own and mesa else None)
+    if chosen.own and len(image) > LARGEST_START:
+        return f"The start image has {len(image) / 2**20:.1f} MiB, the headset has room for {LARGEST_START >> 20}."
+    out = chosen.out or HERE / (("steamos-own.img" if chosen.own else "steamos.img") if chosen.steamos else "ram-test.img")
     out.write_bytes(image)
     print(f"{out}: {len(image) / 2**20:.1f} MiB, {len(order)} drivers, {'with' if extra else 'WITHOUT'} the graphics {'driver' if chosen.steamos else 'test'}")
 

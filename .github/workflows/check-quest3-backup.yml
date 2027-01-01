@@ -17,6 +17,7 @@ jobs:
         run: |
           file quest3/prebuilt/q3keep
           Q3KEEP=quest3/prebuilt/q3keep python3 -B quest3/test_backup.py
+          Q3PUT=quest3/prebuilt/q3put python3 -B quest3/test_install.py
       - name: The backup image with the real kernel
         env:
           GH_TOKEN: ${{ github.token }}
@@ -24,6 +25,7 @@ jobs:
           for run in 52842886503 52897185050; do
             rm -rf quest3/parts && mkdir -p quest3/parts
             gh run download $run -n quest3-kernel -D quest3/parts
+            python3 -B quest3/image.py --install --out /tmp/install.img
             python3 -B quest3/image.py --backup --out /tmp/backup.img
             python3 -B - <<'P'
           import struct, sys, zlib

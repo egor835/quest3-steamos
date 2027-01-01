@@ -142,6 +142,54 @@ class SteamosTest(unittest.TestCase):
         self.assertTrue((root / "etc/q3s-nosteam").exists() and (root / "etc/quest3").exists())
         self.assertTrue(os.access(root / "usr/bin/q3sblit", os.X_OK))
 
+    def test_start_from_the_headset(self):
+        root = self.folder
+        for name, label in (("sda11", "userdata"), ("sde9", "boot_a"), ("sde30", "boot_b"), ("sda", "")):
+            (root / "sys" / name).mkdir(parents=True)
+            (root / "sys" / name / "uevent").write_text(f"DEVNAME={name}\n" + (f"PARTNAME={label}\n" if label else ""))
+        for folder in ("dev", "run", "storage", "tools"):
+            (root / folder).mkdir()
+        (root / "storage/order").write_text("phy.ko\nufs.ko\n")
+        (root / "bootconfig").write_text('androidboot.hardware = "eureka"\nandroidboot.slot_suffix = "_a"\n')
+        script = (HERE / "steamos-own").read_text()
+        for old, new in (("/sys/class/block", f"{root}/sys"), ("/dev/$", f"{root}/dev/$"), ("/run/", f"{root}/run/"), ("/lib/storage", f"{root}/storage"), ("/proc/bootconfig", f"{root}/bootconfig")):
+            script = script.replace(old, new)
+
+        def start(only="echo sda11"):
+            tools = "insmod() { echo insmod ${1##*/}; }; sleep() { :; }; tell() { :; }; say() { echo \"$*\"; }; kill() { echo kill; }; q3nbd() { echo q3nbd $*; }; q3put() { [ \"$*\" = 'only userdata' ] && { " + only + "; }; }\n"
+            return subprocess.run(["sh", "-c", tools + script + "own_disk && echo disk $disk"], capture_output=True, text=True).stdout
+        (root / "dev/sda11").write_bytes(bytes(65600) + b"_BHRfS_M")
+        (root / "dev/sde9").write_bytes(b"ANDROID!" + bytes(8192))
+        said = start()
+        self.assertIn("insmod phy.ko\ninsmod ufs.ko\n", said)
+        self.assertTrue(said.endswith(f"kill\nSteamOS starts from the headset's storage, sda11, for good: no\nq3nbd log usb0 10810\ndisk {root}/dev/sda11\n"), said)
+        self.assertEqual((root / "run/systemd/reboot-param").read_text(), "bootloader")
+        (root / "run/systemd/reboot-param").unlink()
+        (root / "dev/sde9").write_bytes(b"ANDROID!" + bytes(50) + b"q3s_storage=run" + bytes(8192))
+        self.assertIn("for good: yes", start())
+        self.assertFalse((root / "run/systemd/reboot-param").exists())
+        self.assertNotIn("disk /", start("false"))
+        (root / "dev/sda11").write_bytes(bytes(70000))
+        self.assertNotIn("disk /", start())
+
+    def test_switching_off(self):
+        tools = self.folder / "tools"
+        tools.mkdir()
+        (tools / "sudo").write_text('#!/bin/sh\nshift\necho "$*" >> ' + f"{self.folder}/asked\n")
+        (tools / "sync").write_text("#!/bin/sh\n")
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        for line, kept, words, wanted in (("quest3", None, [], "systemctl reboot"), ("quest3", None, ["menu"], "systemctl reboot"), ("q3s_storage=run", "yes", [], "systemctl poweroff"), ("q3s_storage=run", "no", [], "systemctl reboot --reboot-argument=bootloader"),
+                                          ("q3s_storage=run", "yes", ["menu"], "systemctl reboot --reboot-argument=bootloader"), ("q3s_storage=run", None, [], "systemctl reboot --reboot-argument=bootloader")):
+            (self.folder / "asked").unlink(missing_ok=True)
+            (self.folder / "cmdline").write_text(line)
+            (self.folder / "kept").unlink(missing_ok=True)
+            if kept:
+                (self.folder / "kept").write_text(kept + "\n")
+            script = (HERE / "steamos-off").read_text().replace("/proc/cmdline", f"{self.folder}/cmdline").replace("/run/quest3-kept", f"{self.folder}/kept").replace("/usr/bin/q3svr stop", ":")
+            subprocess.run(["bash", "-c", script, "off", *words], env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"}, capture_output=True, check=True)
+            self.assertEqual((self.folder / "asked").read_text().splitlines()[-1], wanted, (line, kept, words))
+
     def test_nothing_writes_to_the_headset(self):
         for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion", "steamos-sound", "steamos-bluetooth", "steamos-power", "steamos-bt", "steamos-floor", "steamos-sticks", "steamos-translator", "steamos-pipe", "steamos-ear", "steamos-settings"):
             text = (HERE / name).read_text()

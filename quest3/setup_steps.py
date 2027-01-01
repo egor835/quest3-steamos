@@ -14,6 +14,7 @@ import backup
 import boot
 import firmware
 import image
+import install
 import probe
 import sound
 import steamos
@@ -45,6 +46,9 @@ class Phone:
         pass
 
     def confirm(self, text):
+        return False
+
+    def spell(self, text, word):
         return False
 
     def running(self, link):
@@ -120,18 +124,18 @@ def newest(paths):
     return max((path.stat().st_mtime for path in paths if path.is_file()), default=0)
 
 
-def image_is_fresh():
-    if not steamos.IMAGE.is_file():
+def image_is_fresh(made=steamos.IMAGE):
+    if not made.is_file():
         return False
     root = HERE.parent
     sources = [*HERE.glob("*"), *(HERE / "prebuilt").rglob("*"), *PARTS.glob("*"), *(HERE / "firmware").rglob("*"), *(root / "quest3s").glob("*"), *(root / "tools" / "q2apps").glob("*"), root / "image" / "src" / "init" / "init"]
-    skip = {steamos.IMAGE.name, backup.IMAGE.name, "ram-test.img", "checked.json"}
-    return steamos.IMAGE.stat().st_mtime > newest(path for path in sources if path.name not in skip)
+    skip = {steamos.IMAGE.name, backup.IMAGE.name, install.IMAGE.name, install.OWN.name, "ram-test.img", "checked.json"}
+    return made.stat().st_mtime > newest(path for path in sources if path.name not in skip)
 
 
-def backup_image_is_fresh():
-    sources = [HERE / "init", HERE / "image.py", HERE / "prebuilt" / "q3keep", HERE / "prebuilt" / "picture", *(HERE / "prebuilt" / "kernel" / "storage").glob("*.ko"), PARTS / "Image", PARTS / "modules.tar.gz"]
-    return backup.IMAGE.is_file() and backup.IMAGE.stat().st_mtime > newest(sources)
+def small_image_is_fresh(made=backup.IMAGE):
+    sources = [HERE / "init", HERE / "image.py", HERE / "prebuilt" / "q3keep", HERE / "prebuilt" / "q3put", HERE / "prebuilt" / "picture", *(HERE / "prebuilt" / "kernel" / "storage").glob("*.ko"), PARTS / "Image", PARTS / "modules.tar.gz"]
+    return made.is_file() and made.stat().st_mtime > newest(sources)
 
 
 def result(code):
@@ -216,6 +220,9 @@ def into_bootloader(phone, seconds=60):
     program = probe.locate("fastboot")
     if len(probe.attached(program, "fastboot")) == 1:
         return
+    if stage() in ("half", "copied", "kept"):
+        phone.say("Bring the headset to its boot menu: type  off menu  in SteamOS's terminal, or switch it off and hold Volume Down and Power. Waiting for it ...")
+        return wait_for_bootloader(phone, 600)
     found, wrong = headset()
     if not found:
         raise Problem(wrong)
@@ -224,6 +231,11 @@ def into_bootloader(phone, seconds=60):
         raise Problem("\n".join(problems))
     phone.say("Restarting the headset into its bootloader ...")
     probe.ask(found["adb"], "-s", found["serial"], "reboot", "bootloader")
+    wait_for_bootloader(phone, seconds)
+
+
+def wait_for_bootloader(phone, seconds):
+    program = probe.locate("fastboot")
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if phone.stop.is_set():
@@ -264,12 +276,14 @@ def back_up(phone):
     least = 16 * GIGABYTE + used
     if free < least:
         raise Problem(f"The backup needs about {least // GIGABYTE} GB on this drive. {free // GIGABYTE} GB are free.")
+    if stage() in ("half", "copied", "kept"):
+        raise Problem("SteamOS is on the headset now, so there is no Quest OS to back up. Your older backup stays as it is.")
     if not phone.confirm("This copies everything on the headset's storage to this PC: Quest OS, your apps and your data.\n\n"
                          "It only reads. Every partition is locked against writing first.\n\n"
                          f"Apps and data use about {max(1, round(used / GIGABYTE))} GB. It takes 15 to 60 minutes, and the headset restarts into Quest OS at the end.\n\n"
                          "Anyone who has the backup's folder has your headset's data, so keep it to yourself.\n\nStart the backup now?"):
         raise valve.Stopped
-    if not backup_image_is_fresh():
+    if not small_image_is_fresh():
         phone.say("Building the backup image ...")
         result(image.main(["--backup"]))
     into_bootloader(phone)
@@ -281,6 +295,127 @@ def back_up(phone):
         raise Problem(str(error)) from None
     if not about["apps"]:
         raise Problem("Quest OS itself is saved, but your apps and data are not: this drive is too full.")
+
+
+def stage():
+    return install.state().get("stage")
+
+
+def ask_first(phone, work, *values):
+    try:
+        return work(phone.say, phone.progress, phone.stop.is_set, lambda text: phone.say(text) or True, *values)
+    except backup.Stopped:
+        raise valve.Stopped from None
+    except (SystemExit, backup.Broken, backup.Lost) as error:
+        raise Problem(str(error)) from None
+
+
+def writing_image(phone):
+    if not small_image_is_fresh(install.IMAGE):
+        phone.say("Building the image that writes ...")
+        result(image.main(["--install"]))
+
+
+def own_image(phone):
+    if not image_is_fresh(install.OWN):
+        phone.say("Building the start image for the headset ...")
+        result(image.main(["--steamos", "--own"]))
+
+
+def put_on_headset(phone):
+    if missing():
+        raise Problem("Press Prepare first.")
+    found = backup.ready()
+    if not found:
+        raise Problem("Press Back up Quest OS first. Without a whole backup nothing is written.")
+    folder, about = found[-1]
+    if not phone.confirm("This puts SteamOS into the headset, with your games and settings from this PC.\n\n"
+                         "IT ERASES QUEST OS'S APPS AND DATA ON THE HEADSET. Quest OS itself stays.\n\n"
+                         f"Your backup is from {about['made'][:16]}. What you changed in Quest OS after that will be gone for good.\n\n"
+                         "\"Back to Quest OS\" brings back what is in the backup, as long as the folder quest3\\backups is on this PC. A copy of that folder on another drive is a good idea.\n\n"
+                         "The start partition is not changed yet: first you try SteamOS from the headset's storage.\n\nGo on?"):
+        raise valve.Stopped
+    if not phone.spell("To erase Quest OS's apps and data on the headset and put SteamOS there, type ERASE", "ERASE"):
+        raise valve.Stopped
+    writing_image(phone)
+    own_image(phone)
+    into_bootloader(phone)
+    ask_first(phone, install.copy_steamos)
+    phone.say("SteamOS is on the headset. Now it starts from there.")
+    wait_for_bootloader(phone, 120)
+    try_it(phone)
+
+
+def try_it(phone):
+    own_image(phone)
+    into_bootloader(phone)
+    try:
+        serial = boot.start(install.OWN, lambda text: phone.say(text) or True)
+    except SystemExit as error:
+        raise Problem(str(error)) from None
+    folder = HERE / "logs" / time.strftime("steamos-own-%Y%m%d-%H%M%S")
+    folder.mkdir(parents=True)
+
+    class Watch:
+        ended, alone = False, True
+
+        def shutdown(self, _):
+            self.ended = True
+    watch = Watch()
+    phone.running(watch)
+    phone.say(f"SteamOS runs from the headset. You may pull the cable once the desktop is there. Log while it is in: {folder}")
+    phone.say("When it works, press Make it permanent. Until then do not start Quest OS: it would offer to erase everything.")
+    with contextlib.suppress(OSError, ValueError):
+        archive, version = tracking.archive()
+        if archive:
+            threading.Thread(target=lambda: steamos.send(steamos.serve.find(steamos.TRACKING_PORT), archive, version), daemon=True).start()
+    threading.Thread(target=steamos.keep_log, args=(watch, folder / "kernel.log", serial), daemon=True).start()
+    phone.stop.wait(8)
+    while not watch.ended and not phone.stop.is_set():
+        if probe.attached(probe.locate("fastboot"), "fastboot"):
+            phone.say("The headset is in its boot menu.")
+            break
+        time.sleep(2)
+    watch.ended = True
+
+
+def permanent(phone):
+    if stage() not in ("copied", "kept"):
+        raise Problem("SteamOS is not on the headset yet.")
+    again = stage() == "kept"
+    if not phone.confirm(("This writes SteamOS's newest start image to the headset.\n\n" if again else
+                          "From now on the headset starts SteamOS by itself, without this PC.\n\nDo this only after SteamOS has started from the headset and worked.\n\n")
+                         + "It writes one partition, the active start partition, and compares it. If that fails, the old one goes back.\n\n"
+                         "\"Back to Quest OS\" still works afterwards, even if SteamOS does not start.\n\nGo on?"):
+        raise valve.Stopped
+    writing_image(phone)
+    own_image(phone)
+    into_bootloader(phone)
+    ask_first(phone, install.make_permanent)
+    phone.say("Done. The headset starts SteamOS by itself now. In SteamOS,  off  switches it off and  off menu  brings its boot menu.")
+
+
+def back_to_quest(phone):
+    found = backup.ready()
+    if not found:
+        raise Problem("There is no whole backup on this PC.")
+    name = install.state().get("backup")
+    about = next((about for folder, about in found if folder.name == name), found[-1][1])
+    if not phone.confirm(f"This brings Quest OS back as it was on {about['made'][:16]}, with its apps and data.\n\n"
+                         "IT ERASES STEAMOS ON THE HEADSET, with the games and settings there. SteamOS's disk on this PC stays.\n\n"
+                         "It takes 10 to 30 minutes. Keep the cable in.\n\nGo on?"):
+        raise valve.Stopped
+    if not phone.spell("To erase SteamOS on the headset and bring Quest OS back, type QUEST", "QUEST"):
+        raise valve.Stopped
+    writing_image(phone)
+    into_bootloader(phone)
+    ask_first(phone, install.go_back)
+    phone.say("Quest OS is back. Its first start may take a few minutes.")
+
+
+def where_it_is():
+    return {"half": "The installation is not finished: press Put SteamOS on the headset or Back to Quest OS.", "copied": "SteamOS is on the headset, to be tried. Quest OS must not start now.",
+            "kept": "SteamOS is on the headset and starts by itself."}.get(stage(), "")
 
 
 def last_backup():

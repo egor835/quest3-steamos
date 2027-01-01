@@ -115,7 +115,7 @@ for ((round = 0; ; round++)); do
     low=$((low + 1))
     say "the battery is at $level %"
     if [ $low -eq 3 ]; then
-      printf '%s\n%s\n' "The battery is empty" "SteamOS stops now and Quest OS starts" > /run/quest3-message.new
+      printf '%s\n%s\n' "The battery is empty" "SteamOS stops now" > /run/quest3-message.new
       mv /run/quest3-message.new /run/quest3-message
       say "stopping before the headset switches off in the middle of writing"
       /usr/bin/off

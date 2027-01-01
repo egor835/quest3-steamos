@@ -88,7 +88,13 @@ if grep -q quest3_keep=1 /proc/cmdline; then
   sleep 2
   say "storage: $(ls -d /sys/class/block/sd* | wc -l) disks and partitions"
   kill $timer
-  q3keep usb0 10820
+  if [ -e /usr/bin/q3put ]; then
+    slot=$(cat /proc/cmdline /proc/bootconfig | grep -o 'androidboot.slot_suffix[ ="]*_[ab]' | tail -n 1)
+    tell "SteamOS's installer" "keep the cable in, do not switch it off"
+    q3put usb0 10820 "${slot##*_}"
+  else
+    q3keep usb0 10820
+  fi
   reboot -f
 fi
 if grep -q quest3_steamos=1 /proc/cmdline; then

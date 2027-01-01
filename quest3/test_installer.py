@@ -103,8 +103,49 @@ class InstallerTest(unittest.TestCase):
             with self.assertRaisesRegex(setup.Problem, "needs about 19 GB"):
                 setup.back_up(setup.Phone())
 
+    def test_nothing_is_written_without_backup_and_two_answers(self):
+        class Person(setup.Phone):
+            yes, word = True, True
+
+            def confirm(self, text):
+                self.read = text
+                return self.yes
+
+            def spell(self, text, word):
+                return self.word and word in text
+        about = {"made": "2026-12-31 19:57:01", "partitions": [], "apps": True}
+        backups, done = [], []
+        step = lambda name: lambda *_: done.append(name)
+        with mock.patch.object(setup.backup, "ready", lambda *_: backups), mock.patch.object(setup, "missing", lambda: []), mock.patch.object(setup.install, "state_file", lambda: self.folder / "state"), \
+                mock.patch.object(setup, "writing_image", step("image")), mock.patch.object(setup, "own_image", step("image")), mock.patch.object(setup, "into_bootloader", step("menu")), \
+                mock.patch.object(setup, "wait_for_bootloader", step("menu")), mock.patch.object(setup, "try_it", step("try")), \
+                mock.patch.multiple(setup.install, copy_steamos=step("copy"), make_permanent=step("keep"), go_back=step("back")):
+            person = Person()
+            for work in (setup.put_on_headset, setup.back_to_quest, setup.permanent):
+                with self.assertRaises(setup.Problem):
+                    work(person)
+            backups.append((self.folder / "quest-os-1", about))
+            for yes, word in ((False, True), (True, False)):
+                person.yes, person.word = yes, word
+                for work in (setup.put_on_headset, setup.back_to_quest):
+                    with self.assertRaises(valve.Stopped):
+                        work(person)
+            self.assertEqual(done, [])
+            person.yes = person.word = True
+            setup.put_on_headset(person)
+            self.assertIn("ERASES QUEST OS'S APPS AND DATA", person.read)
+            self.assertEqual(done, ["image", "image", "menu", "copy", "menu", "try"])
+            (self.folder / "state").write_text('{"stage": "copied", "backup": "quest-os-1"}')
+            done.clear()
+            setup.permanent(person)
+            setup.back_to_quest(person)
+            self.assertEqual(done, ["image", "image", "menu", "keep", "image", "menu", "back"])
+            with self.assertRaisesRegex(setup.Problem, "no Quest OS to back up"), mock.patch.object(setup, "have_parts", return_value=True), mock.patch.object(setup, "headset", return_value=({"ask": lambda line: ""}, "")), \
+                    mock.patch.object(setup, "check", return_value=([], setup.BUILD, 90)):
+                setup.back_up(person)
+
     def test_the_installer_cannot_flash(self):
-        for name in ("setup_steps.py", "installer.py", "installer_exe.py", "valve.py", "steamos.py", "boot.py", "backup.py"):
+        for name in ("setup_steps.py", "installer.py", "installer_exe.py", "valve.py", "steamos.py", "boot.py", "backup.py", "install.py"):
             text = (HERE / name).read_text(encoding="utf-8")
             self.assertFalse(re.search(r"[\"'](flash|erase|format|flashing|update|set_active|oem)[\"' ]", text), name)
         import boot

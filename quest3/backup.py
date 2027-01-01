@@ -303,6 +303,9 @@ def make(connect, serial, about, say, progress, stop=lambda: False, room=lambda 
     found = partitions(connect)
     if wrong := wrong_with(found):
         raise Broken(wrong)
+    place = next(item for item in found if item["name"] == APPS)
+    if any(data is not None and bytes(data[:7]) == b"SteamOS" for _, _, data in pieces(connect, place["device"], 0, min(MOST, place["size"]))):
+        raise Broken("SteamOS is on this headset, not Quest OS. Your older backup stays as it is.")
     folder = FOLDER / time.strftime("quest-os-%Y%m%d-%H%M%S")
     folder.mkdir(parents=True)
     about = {"made": time.strftime("%Y-%m-%d %H:%M:%S"), "headset": owner(serial), **about, "apps": False, "whole": False, "disks": [], "partitions": []}

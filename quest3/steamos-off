@@ -1,5 +1,10 @@
 #!/bin/bash
-echo "Stopping SteamVR and Steam, writing everything to the PC, then the headset restarts into Quest OS ..."
+own= then="the headset restarts into Quest OS"
+if grep -q q3s_storage=run /proc/cmdline; then
+  own=1 then="the headset switches off"
+  [ "$(cat /run/quest3-kept 2>/dev/null)" = yes ] && [ "$1" != menu ] || own=menu then="the headset goes to its boot menu"
+fi
+echo "Stopping SteamVR and Steam, writing everything down, then $then ..."
 /usr/bin/q3svr stop 2>/dev/null
 for ((second = 0; second < 15; second++)); do
   [ "$(cat /tmp/q3svr/state 2>/dev/null || echo stopped)" = stopped ] && break
@@ -7,4 +12,8 @@ for ((second = 0; second < 15; second++)); do
 done
 sudo -n systemctl stop q3s-meta quest3-steam 2>/dev/null
 sync
-sudo -n systemctl reboot || echo "That did not work. Hold Power for 10 seconds."
+case "$own" in
+  menu) sudo -n systemctl reboot --reboot-argument=bootloader ;;
+  1) sudo -n systemctl poweroff ;;
+  *) sudo -n systemctl reboot ;;
+esac || echo "That did not work. Hold Power for 10 seconds."

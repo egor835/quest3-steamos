@@ -1,0 +1,23 @@
+own_disk() {
+  tell "Starting SteamOS's disk" "it is in the headset"
+  for name in $(cat /lib/storage/order); do insmod /lib/storage/$name || say "$name did not load"; done
+  for second in $(seq 20); do [ -e /sys/class/block/sda ] && break; sleep 1; done
+  sleep 1
+  name=$(q3put only userdata) || { say "the headset's storage is not as expected, nothing was opened"; return 1; }
+  disk=/dev/$name
+  [ "$(dd if=$disk bs=1 skip=65600 count=8 2>/dev/null)" = _BHRfS_M ] || { say "SteamOS is not on the headset"; return 1; }
+  kill $timer
+  slot=$(cat /proc/cmdline /proc/bootconfig | grep -o 'androidboot.slot_suffix[ ="]*_[ab]' | tail -n 1)
+  first=$(grep -lx "PARTNAME=boot_${slot##*_}" /sys/class/block/*/uevent | head -n 1)
+  first=${first%/uevent}
+  mkdir -p /run/systemd
+  if dd if=/dev/${first##*/} bs=4096 count=1 2>/dev/null | grep -aq q3s_storage=run; then
+    echo yes > /run/quest3-kept
+  else
+    echo no > /run/quest3-kept
+    printf bootloader > /run/systemd/reboot-param
+  fi
+  say "SteamOS starts from the headset's storage, $name, for good: $(cat /run/quest3-kept)"
+  q3nbd log usb0 10810
+  return 0
+}

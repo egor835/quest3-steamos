@@ -1,26 +1,32 @@
-new_btrfs() { [ $(($(dd if=/dev/nbd0 bs=1 skip=65716 count=1 2>/dev/null | od -An -tu1) & 8)) != 0 ]; }
+disk=/dev/nbd0
+new_btrfs() { [ $(($(dd if=$disk bs=1 skip=65716 count=1 2>/dev/null | od -An -tu1) & 8)) != 0 ]; }
 
 make_writable() {
   new_btrfs || return 0
   tell "Preparing SteamOS's disk" "only at the first start"
   old=/tmp/old tool=/tmp/tool
   mkdir -p $old $tool/dev $tool/proc $tool/sys
-  mount -t btrfs -o ro /dev/nbd0 $old || return 1
+  mount -t btrfs -o ro $disk $old || return 1
   for file in /usr/bin/btrfstune $(chroot $old ldd /usr/bin/btrfstune | grep -o '/[^ ]*'); do
     mkdir -p $tool${file%/*}
     cp -L $old$file $tool$file
   done
   umount $old
   for folder in dev proc sys; do mount --bind /$folder $tool/$folder; done
-  chroot $tool /usr/bin/btrfstune --convert-from-block-group-tree /dev/nbd0 2>&1 | while read -r line; do say "btrfstune: $line"; done
+  chroot $tool /usr/bin/btrfstune --convert-from-block-group-tree $disk 2>&1 | while read -r line; do say "btrfstune: $line"; done
   for folder in dev proc sys; do umount $tool/$folder; done
   sync
   ! new_btrfs
 }
 
 steamos() {
-  tell "Waiting for SteamOS's disk" "keep the window on the PC open"
-  q3nbd usb0 10809 1440 || { tell "No disk from the PC" ""; return 1; }
+  if [ -e /etc/steamos-own ]; then
+    . /etc/steamos-own
+    own_disk || { tell "SteamOS's disk does not start" "hold Volume Down and Power"; return 1; }
+  else
+    tell "Waiting for SteamOS's disk" "keep the window on the PC open"
+    q3nbd usb0 10809 1440 || { tell "No disk from the PC" ""; return 1; }
+  fi
   kill $timer
   echo 0 > /proc/sys/kernel/panic_on_oops
   make_writable || { tell "SteamOS's disk cannot be changed" "see the log on the PC"; return 1; }
