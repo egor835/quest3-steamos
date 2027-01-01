@@ -509,6 +509,14 @@ To measure it, `quest3/steamos-jumps` runs for 60 s after each waking. It only r
 
 **A mistake in the count of the refreshes.** SteamVR asks the display layer for the number of the last refresh and its time (`vkGetSwapchainCounterEXT`, 0x7FFFFFFD). The layer's clock stands still in sleep, because SteamVR is stopped. Afterwards it counted one refresh for the whole sleep, while the time went on by 141 s, about 10170 refreshes at 72 Hz. Whatever SteamVR calculates from the two is then wrong until the old value has left its memory, the more so the longer the sleep. `q2vrdisplay.c` now counts all refreshes that passed. That this is the cause is not proven: SteamVR's side of the calculation cannot be seen. Log: `vblank ticks: nothing for 141.3 s, 10174 refreshes counted on`, 30 s after waking. Checked in `quest3/src/steady_check.c`, which runs when the programs are built.
 
+**Result, 03:32** (`steamos-own-20270101-033214`), with the corrected count in the image. The owner still saw the drift after the first long sleep, 145 s. The tracker was smooth again: at most 0.11 cm at once, never without a position, one turn of 1.07 degrees at once 10 to 15 s after waking. Whether the refreshes were counted is not known: the log searched `vrcompositor-stdout.txt`, but SteamVR's compositor writes to `vrserver-stdout.txt`. So the count is neither confirmed nor ruled out as a cause.
+
+| Seen | Found so far | Change |
+| --- | --- | --- |
+| Drift after a long sleep | See above | The right file is searched. For 60 s after each sleep `q2vrdash` compares the time of SteamVR's newest frame with the real clock. Log, 70 s after waking: `== SteamVR's clock after waking`. A number that is higher at first and then falls means SteamVR's clock is wrong, one that stays the same rules it out |
+| No sound after the sleep | The sound was fine before. Afterwards the speakers got nothing until about 370 s, then 669 pieces with peak 0.00, none refused. So the way to the speakers works and what arrives is silent or nearly so. Sleep switches the sound off, and waking asked only once for it to come back, without checking. Whether that request got lost is not in the log | `q2sleep` checks that the sound is on again and asks up to three times. Log: `audio: sound is on again`, and `== sound after waking` with the volume and the programs that play |
+| X and Y on the left controller do nothing in Gorilla Tag | Probably not the sleep. The game only has settings for Touch controllers, which ask for `x` and `y`. The Frame has those on the right and a direction pad on the left, and the left buttons were fed as that pad only (`not fed: ... /input/x /input/y`). The stick had the same kind of problem (test 31) | The left controller answers to both names, the right one does not, because A would then press X too. Needs a newly built `driver_q2hmd.so`. Log: `buttons pressed left X Y` once a minute |
+
 ## Test 52: why recording slows games down
 
 Read from Steam's own log on the old disk on the PC and from the logs of 2026-12-31, nothing was tried on the headset:
@@ -518,9 +526,29 @@ Read from Steam's own log on the old disk on the PC and from the logs of 2026-12
 | Who encodes? | The processor: `Capture method set to VR OpenGL NV12 + libx264 high (3 threads)` |
 | What size? | `Recording new resolution 3840x2160 using bitrate 38000kbps`, both times |
 | What does it cost? | `CGameStreamVideo`, three encoder threads with 17 to 71 % of a core each, 23 to 36 % for a fourth, and `CVRStreamThread` with about 15 %. Together 1.5 to 2.5 cores |
-| Why not the video chip? | Its driver `msm_video.ko` is built, but not loaded, and its firmware is not copied from Quest OS. The H.264 chip encoders named in Steam's files go through VA-API, NVENC and AMF. No driver for one of them was found here, but that was not searched in full |
+| Why not the video chip? | Steam tries: `steamui.so` has an encoder for V4L2 and opens `/dev/video-enc0` first. Its log says `Failed to open device: /dev/video-enc0 [13 Permission denied]`, then it takes libx264. The name is a link that Valve's `steam-video-codec-setup.service` makes. The chip's driver `msm_video.ko` was not loaded |
 
-Steam loads the encoder by name (`libx264.so.142`) and, judging by the texts next to it in the file, asks it for `veryfast`. So a library of our own with that name can later pass the pictures to the video chip. `quest3s/q3video.c` shows how it is used on the Quest 3S.
+**The bridge to the video chip.** Written and built for the next try, **not yet run on the headset**. Steam's calls were read from `steamui.so` on the old disk. They do not fit this driver in three places, and `quest3/src/recorder.c` stands between the two, in the Steam program only:
+
+| | Steam | The chip's driver |
+| --- | --- | --- |
+| Memory | maps the driver's own buffers (`V4L2_MEMORY_MMAP`) | takes only dma-buf (found on the Quest 3S, `quest3s/q3video.c`) |
+| Start of the colours | at the height the driver gives back | after a multiple of 32 rows (also from the Quest 3S) |
+| Buffers | room for 8, without a check | may ask for more |
+
+The bridge also joins a packet with only headers to the picture after it, because Steam counts each packet as a picture. Steam still copies each picture once with the processor.
+
+| Command in SteamOS | What it does |
+| --- | --- |
+| `record chip` | Loads the driver, encodes 60 small and 120 large test pictures with the same calls as Steam, and only if that works lets Steam use the chip, until SteamOS restarts |
+| `record check` | The large test again, with the time for each picture. The result is `/tmp/quest3-recorder.h264` |
+| `record cpu` | The next recording uses the processor again |
+
+The driver is not loaded at the start on purpose: nobody has loaded it on this headset yet, and after a crash the kernel restarts the headset, which starts Quest OS as long as SteamOS is not permanent. `record chip` switches that restart off first (`kernel.panic` 0). After a crash the headset then stands still, and Volume Down and Power lead to the boot menu.
+
+The firmware `vpu33_4v.mbn` (the name is in the headset's device tree) was taken from the backup of `vendor`. `quest3/tracking.py` copies it from now on. It belongs to Qualcomm and is not in git.
+
+`quest3/src/recorder_check.sh` runs the bridge against a made-up chip that refuses everything the real driver refuses, as far as that is known. It runs when GitHub builds the programs. In the log: `quest3-record:` and, with each recording, the lines of `/tmp/quest3-recorder.log`. With the chip, Steam's line should say `V4L2 H264` instead of `libx264`.
 
 First step without any change: a smaller recording in Steam's settings. 1920x1080 has a quarter of the pixels. `steamos-status` now writes size and encoder of each recording into the log (`== recording`).
 

@@ -30,8 +30,10 @@ Updated 2027-01-01.
 | SteamVR by itself | Works (test 50) |
 | Sleep: both screens black, both eyes back | Works (test 51) |
 | Waking by picking it up | Works, seen once, after 8 minutes of sleep (test 51). It has to lie still for 10 s first |
-| Waking by putting it on (wear sensor) | Works (test 51). After longer sleeps the world drifts for a while. Probable cause: the display layer counted a whole sleep as one refresh. Corrected, not tried yet |
-| Recording in Steam | Works, but slows games down: 3840x2160 encoded on the processor, 1.5 to 2.5 cores (test 52). Smaller recordings to be tried, the video chip is not used yet |
+| Waking by putting it on (wear sensor) | Works (test 51). After longer sleeps the world drifts for a while. Still there after the display layer's count of the refreshes was corrected. Cause not known, the next run measures SteamVR's clock |
+| Sound after a sleep | Was gone after a sleep of 145 s (test 51). Waking now checks that it is on again, not tried yet |
+| X and Y on the left controller | Do nothing in Gorilla Tag. Probable cause found, corrected, not built or tried yet (test 51) |
+| Recording in Steam | Works, but slows games down: 3840x2160 encoded on the processor, 1.5 to 2.5 cores (test 52). Smaller recordings to be tried. A bridge to the video chip is written, switched on with `record chip`, not tried on the headset yet |
 | Sleeping by itself, 60 s after it was taken off | Works (test 51). Off: `echo 0 \| sudo tee /var/lib/q3s/autosleep` |
 | Quick return of the PC after a replug | Works, the PC window too (test 51) |
 
