@@ -552,6 +552,64 @@ The firmware `vpu33_4v.mbn` (the name is in the headset's device tree) was taken
 
 First step without any change: a smaller recording in Steam's settings. 1920x1080 has a quarter of the pixels. `steamos-status` now writes size and encoder of each recording into the log (`== recording`).
 
+## Test 53: sleep, X and Y, the video chip, and what holds games back
+
+**Result, 2027-01-01 03:56**, log `steamos-own-20270101-035624`:
+
+| Question | Answer |
+| --- | --- |
+| X and Y | Work in Gorilla Tag before and after sleep |
+| Drift after 167 s of sleep | None seen. 12042 refreshes were counted on, and SteamVR's clock stayed within 2 ms at its least for the minute after |
+| Sound after sleep | Not muted, 80 % |
+| Does the video chip encode? | Yes: 1280x720 in 3.7 ms, 3840x2160 in 16.5 ms a picture, 18.2 at most |
+| Did Steam record with it? | Only the first 7 and 6 pictures. Then `call 0xc058560f: Invalid argument`, and Steam took `libx264` again, both times |
+
+**Why Steam gave up.** After each packet Steam hands back the buffer after the one it just got, counted in a ring of 8 (`and x1, x20, #0x7` in `steamui.so`), whatever number of buffers there is. The bridge gave it 6, so after the last one Steam handed in one that does not exist. The bridge now always gives 8. The test program handed back the same buffer and so did not notice. It now does what Steam does, and so does the made-up chip on GitHub.
+
+**What holds games back** (Gorilla Tag in a room, not recording):
+
+| | |
+| --- | --- |
+| Pictures | Most shown for 2 refreshes of 72 Hz, so 36 a second, some for 3 and more, 30 a second on average |
+| Graphics chip | Busy 41 % |
+| Main thread | 3260 of 4000 ms in its own code, 248 ms waiting for a core, pushed off its core 7032 times |
+| Fast cores | 2299 of 2361 MHz on average, so no speed is left |
+| Memory | Some program waits for it 6 % of the time |
+
+The main thread had priority -2, its own helpers -4 and -5, in every sample of every log, for Gorilla Tag and for Beat Saber. The base's `q2vraffinity` gives -4 to a game's threads, but leaves alone those that already have a priority, and the main thread does. So the thread that everything waits for came after its helpers.
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| On the Quest 3 a game's main thread gets -8 when it is one of its three busiest: after the compositor (-10), before vrserver (-5) and its helpers. `touch /var/lib/q3s/nogamefirst` switches off all priorities for games | `main thread in 4 s: ... priority -8`, fewer times `pushed off its core`, less `waited for a core` |
+| For one second a minute the kernel notes which program took the main thread's core | `who pushed the main thread off its core` |
+
+**Result, 2027-01-01 04:24**, log `steamos-own-20270101-042400`. The wearer thinks it stutters less and feels smoother. Tracking, controllers and sound are normal. The run ended after 5 minutes because the battery was empty, so there are only two measurements in the game, and Beat Saber was not tried.
+
+| | Before | After, 01:27 | After, 01:28 |
+| --- | --- | --- | --- |
+| Time between two pictures, on average | 33.3 ms | 35.4 ms | 26.4 ms |
+| Of 128 pictures, shown for 3 refreshes or more | 29 | 37 | 13 |
+| Main thread waited for a core, in 4 s | 248 ms | 298 ms | not measured |
+| Pushed off its core, in 4 s | 7032 times | 7259 times | not measured |
+
+The priority arrives (-8), and no helper of the game is among the programs that interrupt the main thread most. But it is interrupted as often as before, so the numbers do not prove a gain. It may be the place in the game. In one second in the room there were 1766 interruptions, by SteamVR's compositor (`RenderThread` 244, `vrcompositor` 124), the controllers' and sensors' chip (`syncboss:spi_th` 188), tracking (`q2metapose` 136, `IOTmotion` 85), the graphics driver (`kgsl_hwsched` 71) and sound (`data-loop.0` 68). All of them have to go first. What is left to try is to keep them on other cores than the main thread (test 54).
+
+**The battery** started at 8 % (the other gauge said 15 %) and lost 2.3 to 2.9 A in the game. That other gauge fell from 12 % to 1 % within 83 s. SteamOS then stopped by itself, in order.
+
+## Test 54: a core for the main thread alone
+
+Not tried on the headset yet. Only on the Quest 3, in `q2vraffinity`:
+
+| Change | What to look for in `kernel.log` |
+| --- | --- |
+| While a game's main thread is among its three busiest and uses 30 % of a core or more, it stays on core 5. Every other thread that may run on all cores, or on the four fast ones, loses core 5. Threads that chose other cores keep them, and so do the kernel's threads that are tied to one core | `quest3-cores: core 5 is for the main thread N alone, N threads moved`, `main thread in 4 s: ... on cores 5` |
+| New threads of the game start on core 5 too, because they inherit it. They are moved away within a second | |
+| When the main thread rests or the game ends, everything goes back | `quest3-cores: core 5 is for everyone again` |
+
+`touch /var/lib/q3s/noowncore` switches it off within 5 seconds, also in a running game.
+
+Good: `who pushed the main thread off its core` names far fewer than 1766 times in 1 s, and `waited for a core` is well below 298 ms. Bad: SteamVR's compositor has three fast cores instead of four, so watch `compositor CPU`, `dropped` and the tracking. Interrupts of the hardware itself are not moved.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
