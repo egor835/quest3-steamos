@@ -741,7 +741,16 @@ The shader follows the Quest 2's (`q2pcvr.frag` in commit `e80e344`), with the l
 - While the headset's menu is open, the client asks the PC's game to pause and to draw less. That is Valve's own behaviour.
 - **Green lines:** not explained yet. The log now says when SteamVR shows the edges of the play area ("measured: SteamVR shows the edges of the play area"). If it says no while the lines are there, they belong to SteamVR's empty room.
 
-The wait is compiled on GitHub, the rest is not. Nothing of this was on the headset yet.
+The wait is compiled on GitHub, the rest is not.
+
+**Seventh try (2027-01-01, a stream of 70 seconds): one shared menu, but wrong colours and not smoother.**
+
+- **One menu works.** The PC's SteamVR switched to `SteamVRClientUnified`, and its windows are in the headset's menu.
+- **Wrong colours: 10-bit video.** The PC uses its "Steam Frame profile" now and says `Using 10bit mode: 1`; all earlier streams said 0. The chip's driver still calls the picture 8-bit, so the client takes its 8-bit way and shows 10-bit data wrongly. The client has a 10-bit way (`Q10C`, `G10X6_B10X6R10X6_2PLANE_420`), but Turnip (Mesa 26.3.0-devel, 4e1e46921e) handles the 8-bit format in 13 places of its code and this one in none, so 10 bits would need work in the graphics driver. SteamVR on the PC has a setting for it: `"driver_vrlink": {"10bit": false}` in `steamvr.vrsettings`. The owner chose to leave the PC alone.
+- **Fix in the headset, not tried on it yet.** The bridge reads in the video itself whether it has 10 bits. If so, it asks the chip for plain 8-bit pictures (`NV12`) instead of packed ones, and tells SteamVR so: the client calls them packed, so the bridge corrects that description on its way to SteamVR (`quest3/src/decoder_hand.h`). That the chip turns 10 bits into right 8-bit ones in this format is an assumption. `stream on` tests it with a real 10-bit video (`ten.h265`, made in the GitHub build) and says what it got; if it is wrong, it also decodes the video with all 10 bits (`P010`), which was exact on the Quest 3S.
+- **The wait of 5 ms was wrong and is removed.** It did what it should: pictures reached SteamVR at -1.3 ms instead of -5.1. Still 19 of 128 were not shown and 19 shown twice, later 25 and 26. The PC now counted 4 to 10 pictures in 15 s as not displayed, before it was none. So the moment of handing over is not the cause. The client asks SteamVR evenly, 720 times in 10.0 s.
+- The cause of the stutter is open. During a stream the log now has the timing every 10 seconds instead of every 60, and for 48 pictures each on its own: how often it was shown, when it came in, when SteamVR picked, and the graphics chip's time ("measured pictures").
+- **Green lines:** up to the end of the log SteamVR never showed the edges of the play area. Whether the lines were there in this run is not known.
 
 Not known yet: whether the PC then sends a picture, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
 
