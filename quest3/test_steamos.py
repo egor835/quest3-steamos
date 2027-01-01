@@ -96,9 +96,9 @@ class SteamosTest(unittest.TestCase):
         for name in ("q3s-desktop", "q3s-kmsd", "q3s-remote", "q3s-hardware", "q3s-adb", "q3s-vr", "q3s-wear"):
             (units / "multi-user.target.wants" / f"{name}.service").touch()
         (here / "etc/quest3").touch()
-        for name in ("quest3-status", "quest3-settings", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off", "quest3-motion", "quest3-sound", "quest3-bluetooth", "quest3-power", "quest3-auto", "quest3-bt", "quest3-floor", "quest3-jumps", "quest3-sticks", "quest3-translator", "quest3-pipe", "quest3-ear"):
+        for name in ("quest3-status", "quest3-settings", "quest3-wifi", "quest3-wifi-choose", "quest3-vr", "quest3-tracking", "quest3-receive", "quest3-tracking-load", "quest3-off", "quest3-motion", "quest3-sound", "quest3-bluetooth", "quest3-power", "quest3-auto", "quest3-bt", "quest3-floor", "quest3-jumps", "quest3-record", "quest3-recorder.so", "quest3-recorder-check", "quest3-sticks", "quest3-translator", "quest3-pipe", "quest3-ear"):
             (here / "etc" / name).write_text("x")
-        for name in ("wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"):
+        for name in ("wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound", "quest3.video"):
             (here / "lib/modules" / name).write_text(name)
         (root / "var/lib/q3s/cefmode").write_text("cpu\n")
         (root / "etc/systemd/zram-generator.conf").write_text("[zram0]\ncompression-algorithm = zstd\n")
@@ -108,7 +108,7 @@ class SteamosTest(unittest.TestCase):
         (root / "etc/bluetooth/main.conf").write_text("[General]\n#AlwaysPairable = false\n#Name = x\n")
         (root / "var/lib/q3s/ahead").write_text("40\n")
         archive = here / "usr/share/quest3gl.tar.gz"
-        script = (HERE / "steamos-root").read_text().replace("cp /etc/", f"cp {here}/etc/").replace("/usr/share/", f"{here}/usr/share/").replace("/run/q3s-sound ]", f"{here}/q3s-sound ]").replace("/run/q3s-mic ]", f"{here}/q3s-mic ]").replace("666 /run/", f"666 {here}/").replace(" /lib/modules/", f" {here}/lib/modules/")
+        script = (HERE / "steamos-root").read_text().replace("cp /etc/", f"cp {here}/etc/").replace("-f /etc/", f"-f {here}/etc/").replace("/usr/share/", f"{here}/usr/share/").replace("/run/q3s-sound ]", f"{here}/q3s-sound ]").replace("/run/q3s-mic ]", f"{here}/q3s-mic ]").replace("666 /run/", f"666 {here}/").replace(" /lib/modules/", f" {here}/lib/modules/")
 
         def run(content):
             (self.folder / "lib").mkdir(exist_ok=True)
@@ -138,7 +138,8 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual((root / "var/lib/q3s/autosleep").read_text(), "0\n")
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "two")
         self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-autosleep.service", "q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "q3s-vraffinity.service", "q3s-wear.service", "quest3-wifi.service", "quest3-tracking.service", "quest3-sound.service", "quest3-bluetooth.service", "quest3-power.service", "quest3-auto.service"})
-        self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"})
+        self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound", "quest3.video"})
+        self.assertTrue(all((root / name).is_file() for name in ("usr/bin/record", "opt/quest3/recorder.so", "opt/quest3/recorder-check")))
         self.assertEqual((root / "var/lib/q3s/cefmode").read_text(), "cpu\n")
         self.assertEqual((root / "var/lib/q3s/vrasync").read_text(), "1\n")
         self.assertEqual([(root / "var/lib/q3s" / name).read_text() for name in ("photonms", "predict", "meta_eye_offset")], ["25\n", "100\n", "0 0 0\n"])
@@ -250,7 +251,7 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual(run("q3s_storage=run", off=True), "")
 
     def test_nothing_writes_to_the_headset(self):
-        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion", "steamos-sound", "steamos-bluetooth", "steamos-power", "steamos-auto", "steamos-bt", "steamos-floor", "steamos-jumps", "steamos-sticks", "steamos-translator", "steamos-pipe", "steamos-ear", "steamos-settings"):
+        for name in ("init", "steamos-start", "steamos-root", "steamos-status", "steamos-wifi", "steamos-wifi-choose", "steamos-vr", "steamos-tracking", "steamos-receive", "steamos-tracking-load", "steamos-off", "steamos-motion", "steamos-sound", "steamos-bluetooth", "steamos-power", "steamos-auto", "steamos-bt", "steamos-floor", "steamos-jumps", "steamos-record", "steamos-sticks", "steamos-translator", "steamos-pipe", "steamos-ear", "steamos-settings"):
             text = (HERE / name).read_text()
             self.assertFalse(re.search(r"mkfs|\bdd\b.*\bof=|by-name|/dev/sd|userdata|/dev/block", text), name)
         start = (HERE / "steamos-start").read_text()

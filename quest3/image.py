@@ -27,6 +27,7 @@ TRACKING = ("qrtr", "qrtr_smd", "videocc_anorak", "qcom_q6v5_pas", "cdsp_loader"
 SOUND = ("qrtr", "qrtr_smd", "qcom_q6v5_pas", "frpc_adsprpc", "slimbus", "stub_regulator", "pinctrl_lpi_dlkm", "swr_dlkm", "swr_ctrl_dlkm", "wcd_core_dlkm", "audio_prm_dlkm", "adsp_loader_dlkm",
          "wcd9xxx_dlkm", "mbhc_dlkm", "stub_dlkm", "wcd938x_dlkm", "hdmi_dlkm", "wcd937x_dlkm", "wsa883x_dlkm", "lpass_cdc_dlkm", "lpass_cdc_rx_macro_dlkm", "lpass_cdc_tx_macro_dlkm", "lpass_cdc_va_macro_dlkm",
          "lpass_cdc_wsa_macro_dlkm", "lpass_cdc_wsa2_macro_dlkm", "audpkt_ion_dlkm", "audio_pkt_dlkm", "snd_soc_max98388", "snd_soc_ak4333", "slim_qcom_ngd_ctrl", "btpower", "bt_fm_slim", "machine_dlkm")
+VIDEO = "msm_video",
 GUARDED, GUARD = {"syncboss_spi", "meta_swd"}, b"refused (Quest 3S SteamOS port)"
 STORAGE = "phy_qcom_ufs", "phy_qcom_ufs_qmp_v4_anarok", "ufshcd_crypto_qti", "ufs_qcom"
 WIFI = "qrtr", "qrtr_mhi", "btpower", "wlan"
@@ -140,11 +141,12 @@ def desktop(mesa):
               "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
               "etc/quest3-vr": (text("steamos-vr"), 0o100755), "etc/quest3-tracking": (text("steamos-tracking"), 0o100755), "etc/quest3-receive": (text("steamos-receive"), 0o100755),
               "etc/quest3-tracking-load": (text("steamos-tracking-load"), 0o100755), "etc/quest3-off": (text("steamos-off"), 0o100755), "etc/quest3-motion": (text("steamos-motion"), 0o100755), "etc/quest3-sound": (text("steamos-sound"), 0o100755),
-              "etc/quest3-bluetooth": (text("steamos-bluetooth"), 0o100755), "etc/quest3-power": (text("steamos-power"), 0o100755), "etc/quest3-auto": (text("steamos-auto"), 0o100755), "etc/quest3-bt": (text("steamos-bt"), 0o100755), "etc/quest3-floor": (text("steamos-floor"), 0o100755), "etc/quest3-jumps": (text("steamos-jumps"), 0o100755), "etc/quest3-sticks": (text("steamos-sticks"), 0o100755), "etc/quest3-translator": (text("steamos-translator"), 0o100755), "etc/quest3-pipe": (text("steamos-pipe"), 0o100755), "etc/quest3-ear": (text("steamos-ear"), 0o100755),
+              "etc/quest3-bluetooth": (text("steamos-bluetooth"), 0o100755), "etc/quest3-power": (text("steamos-power"), 0o100755), "etc/quest3-auto": (text("steamos-auto"), 0o100755), "etc/quest3-bt": (text("steamos-bt"), 0o100755), "etc/quest3-floor": (text("steamos-floor"), 0o100755), "etc/quest3-jumps": (text("steamos-jumps"), 0o100755), "etc/quest3-record": (text("steamos-record"), 0o100755), "etc/quest3-sticks": (text("steamos-sticks"), 0o100755), "etc/quest3-translator": (text("steamos-translator"), 0o100755), "etc/quest3-pipe": (text("steamos-pipe"), 0o100755), "etc/quest3-ear": (text("steamos-ear"), 0o100755),
               "usr/share/q3svr/driver_q2hmd.so": (settings_in_memory(port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes())).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
               "usr/share/q3svr/libq2vrdisplay.so": (settings_in_memory((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes()), 0o100644),
               "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
               "usr/share/quest3gl.tar.gz": (lighter(mesa), 0o100644)}
+    files |= {f"etc/quest3-{name}": ((HERE / "prebuilt" / name).read_bytes(), 0o100755) for name in ("recorder.so", "recorder-check") if (HERE / "prebuilt" / name).is_file()}
     return [(name, data, mode) for name, (data, mode) in files.items()]
 
 
@@ -164,13 +166,14 @@ def build(kernel_path, modules_path, extra=(), mesa=None, keep=None, put=False):
     wifi = load_order(names, depends, WIFI, [*order, *later]) if mesa else []
     tracking = load_order(names, depends, TRACKING, [*order, *later]) if mesa else []
     sound = load_order(names, depends, SOUND, [*order, *later]) if mesa else []
-    needed = {*order, *later, *wifi, *tracking, *sound}
+    video = load_order(names, depends, VIDEO, [*order, *later, *tracking]) if mesa else []
+    needed = {*order, *later, *wifi, *tracking, *sound, *video}
     own = [("init", text("init"), 0o100755),
            ("bin/picture", (HERE / "prebuilt" / "picture").read_bytes(), 0o100755),
            ("lib/modules/quest3.order", ("\n".join(order) + "\n").encode(), 0o100644)]
     if mesa:
         own += [*desktop(mesa), ("lib/modules/quest3.wifi", ("\n".join(wifi) + "\n").encode(), 0o100644), ("lib/modules/quest3.tracking", ("\n".join(tracking) + "\n").encode(), 0o100644),
-                ("lib/modules/quest3.sound", ("\n".join(sound) + "\n").encode(), 0o100644)]
+                ("lib/modules/quest3.sound", ("\n".join(sound) + "\n").encode(), 0o100644), ("lib/modules/quest3.video", ("\n".join(video) + "\n").encode(), 0o100644)]
     waits = HERE / "prebuilt" / "kernel" / "ntsync.ko"
     if mesa and waits.is_file():
         module = waits.read_bytes()

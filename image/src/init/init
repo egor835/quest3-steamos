@@ -1875,6 +1875,7 @@ while [ \$k -lt 30 ]; do
   # desk-293: Steam's GL->Vulkan panel hand-over gets real (emulated OPAQUE_FD) binary semaphores instead of glFinish()
   # after every panel frame - what the Steam Frame's driver does natively.  Off: /var/lib/q2/nobinsem
   [ -n "\$LAY" ] && [ ! -e /var/lib/q2/nobinsem ] && LAY="\$LAY Q2VR_BINSEM=1"
+  [ -n "\$LAY" ] && [ -f /opt/quest3/recorder.so ] && LAY="\$LAY LD_PRELOAD=/opt/quest3/recorder.so\${LD_PRELOAD:+:\$LD_PRELOAD}"
   # desk-194: trace of the GL texture sharing (Steam's VR panels stayed blank: "Failed to create OpenGL framebuffer")
   GLT=/usr/share/q2vr/libq2gltrace.so; [ -e /var/lib/q2/gltrace_dlsym ] && GLT=/usr/share/q2vr/libq2gltrace_dlsym.so
   [ -n "\$LAY" ] && [ -f \$GLT ] && [ -e /var/lib/q2/gltrace ] && LAY="\$LAY LD_PRELOAD=\$GLT\${LD_PRELOAD:+:\$LD_PRELOAD}"

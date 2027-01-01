@@ -180,6 +180,7 @@ recordings() {
   recorded=$size
   [ -z "$1" ] || return
   say "== recording, $now lines"
+  tail -n 20 /tmp/quest3-recorder.log 2>/dev/null | lines 300
   echo "$size" | sort | tail -n 6 | lines 300
 }
 recorded=

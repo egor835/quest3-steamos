@@ -73,7 +73,7 @@ rm -f $NR/var/lib/q3s/ahead
 
 rm -rf $NR/opt/quest3/modules
 mkdir -p $NR/opt/quest3/modules $W/sysinit.target.wants
-cp /lib/modules/*.ko /lib/modules/quest3.wifi /lib/modules/quest3.tracking /lib/modules/quest3.sound $NR/opt/quest3/modules/
+cp /lib/modules/*.ko /lib/modules/quest3.wifi /lib/modules/quest3.tracking /lib/modules/quest3.sound /lib/modules/quest3.video $NR/opt/quest3/modules/
 cp /etc/quest3-wifi $NR/opt/quest3/wifi
 cp /etc/quest3-wifi-choose $NR/usr/bin/wifi
 cp /etc/quest3-vr $NR/usr/bin/vr
@@ -107,6 +107,12 @@ done
 cp /etc/quest3-bt $NR/usr/bin/bt
 cp /etc/quest3-floor $NR/opt/quest3/floor
 cp /etc/quest3-jumps $NR/opt/quest3/jumps
+cp /etc/quest3-record $NR/usr/bin/record
+rm -f $NR/opt/quest3/recorder.so $NR/opt/quest3/recorder-check
+if [ -f /etc/quest3-recorder.so ]; then
+  cp /etc/quest3-recorder.so $NR/opt/quest3/recorder.so
+  cp /etc/quest3-recorder-check $NR/opt/quest3/recorder-check
+fi
 cp /etc/quest3-sticks $NR/opt/quest3/sticks
 cp /etc/quest3-translator $NR/opt/quest3/translator
 cp /etc/quest3-pipe $NR/opt/quest3/pipe

@@ -131,6 +131,9 @@ class ImageTest(unittest.TestCase):
         sound = files["lib/modules/quest3.sound"].decode().split()
         self.assertEqual({"machine_dlkm.ko", "snd_soc_max98388.ko", "adsp_loader_dlkm.ko"} - {name.replace("-", "_") for name in sound}, set())
         self.assertTrue(all(f"lib/modules/{name}" in files for name in sound) and not set(sound) & set(order))
+        video = files["lib/modules/quest3.video"].decode().split()
+        self.assertEqual(video[-1], "msm_video.ko")
+        self.assertTrue(all(f"lib/modules/{name}" in files for name in video) and not set(video) & {*order, *tracking})
         self.assertEqual(files["lib/firmware/qca6490/m3.bin"], b"m3")
         drivers = self.folder / "storage"
         drivers.mkdir()

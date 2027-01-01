@@ -31,7 +31,7 @@ steamos() {
   echo 0 > /proc/sys/kernel/panic_on_oops
   make_writable || { tell "SteamOS's disk cannot be changed" "see the log on the PC"; return 1; }
   tell "Starting SteamOS" "the first start takes longer"
-  for file in /lib/modules/*.ko; do grep -qx "${file##*/}" /lib/modules/quest3.wifi /lib/modules/quest3.tracking /lib/modules/quest3.sound || rm -f $file; done
+  for file in /lib/modules/*.ko; do grep -qx "${file##*/}" /lib/modules/quest3.wifi /lib/modules/quest3.tracking /lib/modules/quest3.sound /lib/modules/quest3.video || rm -f $file; done
   rm -f /usr/bin/qscreen /bin/qscreen /usr/bin/q3slogo /usr/bin/q3scharge
   ( while :; do getty -L -n -l /bin/bash 115200 ttyGS0 xterm-256color; sleep 1; done ) &
   export CONSOLE=$! _Q2P_DONE=1

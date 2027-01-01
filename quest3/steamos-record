@@ -1,0 +1,66 @@
+#!/bin/bash
+node=/dev/quest3-encoder
+here=/opt/quest3
+say() { echo "$*"; echo "quest3-record: $*" > /dev/kmsg; }
+off() { rm -f $node; }
+try() {
+  rm -f /tmp/quest3-recorder.h264
+  timeout -k 5 40 runuser -u steamos -- env LD_PRELOAD=$here/recorder.so $here/recorder-check "$@" 2>&1 | while IFS= read -r line; do say "$line"; done
+  return "${PIPESTATUS[0]}"
+}
+case "${1:-}" in
+  chip | cpu | check) ;;
+  *)
+    echo "record chip    recordings use the video chip until SteamOS restarts"
+    echo "record check   encodes a test picture with it"
+    echo "record cpu     recordings use the processor again"
+    exit 1
+    ;;
+esac
+[ "$(id -u)" = 0 ] || exec sudo -n "$0" "$@"
+case "$1" in
+  cpu)
+    off
+    say "the next recording uses the processor"
+    exit 0
+    ;;
+  check)
+    [ -e $node ] || { echo "The video chip is not switched on: record chip"; exit 1; }
+    try 3840 2160 120
+    exit
+    ;;
+esac
+for file in recorder.so recorder-check modules/quest3.video; do
+  [ -f $here/$file ] || { say "$file is not in this start image"; exit 1; }
+done
+[ -f /opt/q3s/firmware/vpu33_4v.mbn ] || { say "the video chip's firmware is not here"; exit 1; }
+[ -e /run/quest3-tracking.loaded ] || { say "the drivers of head tracking are not loaded yet, start SteamVR first"; exit 1; }
+echo 0 > /proc/sys/kernel/panic
+[ "$(cat /proc/sys/kernel/panic)" = 0 ] || { say "the restart after a crash cannot be switched off"; exit 1; }
+off
+sync
+cd $here/modules || exit 1
+for name in $(cat quest3.video); do
+  loaded=${name%.ko}
+  grep -q "^${loaded//-/_} " /proc/modules && continue
+  say "loading $name"
+  sleep 0.2
+  insmod "$name" || { say "$name does not load"; exit 1; }
+done
+for ((try = 0; try < 20; try++)); do
+  [ -e /sys/class/video4linux/video33/dev ] && break
+  sleep 0.5
+done
+say "video devices: $(for path in /sys/class/video4linux/video*; do echo "${path##*/}=$(cat "$path/name" 2>/dev/null)"; done | xargs)"
+number=$(cat /sys/class/video4linux/video33/dev 2>/dev/null)
+[ -n "$number" ] || { say "the encoder did not appear"; exit 1; }
+chmod 600 /dev/video32 /dev/video33 2>/dev/null
+mknod -m 600 $node c "${number%:*}" "${number#*:}" && chown steamos $node || { say "no device file"; exit 1; }
+say "testing it with a small picture, then a large one"
+if try 1280 720 60 && try 3840 2160 120; then
+  say "recordings use the video chip until SteamOS restarts"
+else
+  off
+  say "the test failed, recordings stay on the processor"
+  exit 1
+fi
