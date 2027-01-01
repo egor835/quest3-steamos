@@ -1,0 +1,72 @@
+#!/usr/bin/python3
+import math
+import os
+import struct
+import sys
+import time
+
+POSE, STEP, PART = "/dev/shm/q2pose", 0.01, 5
+
+
+def head():
+    with open(POSE, "rb") as file:
+        for _ in range(2000):
+            data = os.pread(file.fileno(), 184, 0)
+            if not data[0] & 1 and os.pread(file.fileno(), 4, 0) == data[:4]:
+                break
+        else:
+            return None
+    if data[96:100] != b"META":
+        return None
+    *turn, at = struct.unpack_from("<5d", data, 8)
+    return at, struct.unpack_from("<3d", data, 72), struct.unpack_from("<3d", data, 112), turn, struct.unpack_from("<3d", data, 48)
+
+
+def turned(a, b):
+    aw, ax, ay, az = a[0], -a[1], -a[2], -a[3]
+    bw, bx, by, bz = b
+    w = aw * bw - ax * bx - ay * by - az * bz
+    v = aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw
+    if w < 0:
+        w, v = -w, tuple(-n for n in v)
+    size = math.hypot(*v)
+    return tuple(n * 2 * math.atan2(size, w) / size for n in v) if size > 1e-12 else v
+
+
+def unexplained(a, b):
+    time_between = b[0] - a[0]
+    place = math.hypot(*(q - p - (v + w) / 2 * time_between for p, q, v, w in zip(a[1], b[1], a[2], b[2])))
+    angle = math.hypot(*(r - (v + w) / 2 * time_between for r, v, w in zip(turned(a[3], b[3]), a[4], b[4])))
+    return place * 100, math.degrees(angle)
+
+
+def measure(seconds, read=head, clock=time.monotonic, sleep=time.sleep, say=print):
+    begin = clock()
+    last = None
+    for part in range(int(seconds / PART)):
+        path = places = angles = place = angle = missing = 0
+        when = 0.0
+        while clock() < begin + (part + 1) * PART:
+            sleep(STEP)
+            try:
+                now = read()
+            except OSError:
+                now = None
+            if not now or last and not 0 < now[0] - last[0] < 0.1:
+                missing += 1
+                last = now
+                continue
+            if last:
+                path += math.dist(last[1], now[1]) * 100
+                far, wide = unexplained(last, now)
+                places += far
+                angles += wide
+                if far > place:
+                    place, when = far, clock() - begin
+                angle = max(angle, wide)
+            last = now
+        say(f"{part * PART} to {(part + 1) * PART} s: moved {path:.0f} cm, of that without speed {places:.1f} cm, at most {place:.2f} cm at once at {when:.1f} s; turned without speed {angles:.1f} degrees, at most {angle:.2f} at once; {missing} times no position", flush=True)
+
+
+if __name__ == "__main__":
+    measure(float(sys.argv[1]) if len(sys.argv) > 1 else 60)

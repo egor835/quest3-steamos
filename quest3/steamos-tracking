@@ -41,12 +41,27 @@ while :; do
   say "log folder: $(df -h --output=fstype,size,used /var/log/q3s | tail -n 1 | xargs)"
   say "memory kept for it: $(cat /sys/fs/cgroup/system.slice/memory.min 2>&1 | head -n 1) of all services, $(cat /sys/fs/cgroup/system.slice/q3s-meta.service/memory.min 2>&1 | head -n 1) its own"
   tail -n +1 -F --pid="$(systemctl show -p MainPID --value q3s-meta)" "$folder/run.txt" 2>/dev/null | lines &
+  asleep=0 woke=-1
   for ((second = 0; ; second++)); do
     systemctl is-active -q q3s-meta || break
     lens
     if [ $second -eq 20 ] || [ $second -eq 60 ] || [ $((second % 300)) -eq 299 ]; then
       say "== head position after $second s"
       tail -n 12 /var/log/q3s/metapose.txt 2>/dev/null | lines
+    fi
+    now=
+    { read -r now < /run/q3ssleep/state; } 2>/dev/null
+    if [ "$now" = standby ]; then
+      asleep=1
+    elif [ -n "$now" ] && [ $asleep = 1 ]; then
+      asleep=0 woke=$second
+      say "== jumps of the head position after waking"
+      python3 /opt/quest3/jumps 60 2>&1 | lines &
+    fi
+    if [ $woke -ge 0 ] && [ $((second - woke)) -eq 30 ]; then
+      woke=-1
+      say "== head position in the 30 s after waking"
+      tail -n 32 /var/log/q3s/metapose.txt 2>/dev/null | lines
     fi
     sleep 1
   done

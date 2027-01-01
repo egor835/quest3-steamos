@@ -106,6 +106,7 @@ for name in bluetooth power auto; do
 done
 cp /etc/quest3-bt $NR/usr/bin/bt
 cp /etc/quest3-floor $NR/opt/quest3/floor
+cp /etc/quest3-jumps $NR/opt/quest3/jumps
 cp /etc/quest3-sticks $NR/opt/quest3/sticks
 cp /etc/quest3-translator $NR/opt/quest3/translator
 cp /etc/quest3-pipe $NR/opt/quest3/pipe

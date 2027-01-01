@@ -501,6 +501,10 @@ The owner describes it as the world drifting or jumping, which fits the first. W
 
 In the next run, 02:44 (`steamos-own-20270101-024414`), the owner did not see it at all, after several sleeps of 19 to 41 s. Whether the cameras were covered in one of them is not known. So it does not come every time, and nothing was changed about tracking in between.
 
+`steamos-tracking` now writes the head's position of the 30 s after each waking into the log (`== head position in the 30 s after waking`). Flags other than `8f`, a gap in the new states or a jump of `p=` speak for the first.
+
+To measure it, `quest3/steamos-jumps` runs for 60 s after each waking. It only reads the head's position, 100 times a second, and compares how far it moved with the speed the tracker gives for it. What does not fit is a jump or a drift. Log: `== jumps of the head position after waking`, a line for every 5 s. Tested with made-up jumps and drifts (`quest3/test_jumps.py`). On the headset at 02:44 it found nothing after the first two wakings, which fits what the owner saw: at most 0.34 cm at once while the head moved 1 to 2 m in 5 s, and never without a position. Compare a sleep with the cameras facing a lit room with one where they are covered.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
