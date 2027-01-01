@@ -1,0 +1,29 @@
+video_driver() {
+  [ -f /opt/q3s/firmware/vpu33_4v.mbn ] || { say "the video chip's firmware is not here"; return 1; }
+  [ -e /run/quest3-tracking.loaded ] || { say "the drivers of head tracking are not loaded yet, start SteamVR first"; return 1; }
+  echo 0 > /proc/sys/kernel/panic
+  [ "$(cat /proc/sys/kernel/panic)" = 0 ] || { say "the restart after a crash cannot be switched off"; return 1; }
+  sync
+  cd $here/modules || return 1
+  for name in $(cat quest3.video); do
+    loaded=${name%.ko}
+    grep -q "^${loaded//-/_} " /proc/modules && continue
+    say "loading $name"
+    sleep 0.2
+    insmod "$name" || { say "$name does not load"; return 1; }
+  done
+  for ((try = 0; try < 20; try++)); do
+    [ -e /sys/class/video4linux/video33/dev ] && break
+    sleep 0.5
+  done
+  say "video devices: $(for path in /sys/class/video4linux/video*; do echo "${path##*/}=$(cat "$path/name" 2>/dev/null)"; done | xargs)"
+  chmod 600 /dev/video32 /dev/video33 2>/dev/null
+  return 0
+}
+video_node() {
+  local number
+  number=$(cat /sys/class/video4linux/$1/dev 2>/dev/null)
+  [ -n "$number" ] || { say "$1 did not appear"; return 1; }
+  rm -f "$2"
+  mknod -m 600 "$2" c "${number%:*}" "${number#*:}" && chown steamos "$2" || { say "no device file"; return 1; }
+}

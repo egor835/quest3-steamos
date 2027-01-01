@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" != video_decode ] || { echo /dev/quest3-decoder; exit 0; }
+exec /usr/local/bin/vrdevice_path "$@"

@@ -3574,7 +3574,7 @@ ACHRO=false; [ "$LVL" -lt 2 ] && [ "$VQ" = fast ] && ACHRO=true
 SIMPL=false; [ "$LVL" -lt 1 ] && [ "$VQ" = fast ] && SIMPL=true
 # desk-442: wired PC VR needs both: SteamVR turns the PC's video (raw YCbCr) into colours, and puts its sharp centre into the
 # background, only in the lens shader these two pick - else the picture is purple.  Read once, when the compositor starts.
-PCSH=""; [ "$LVL" -lt 2 ] && [ -e /var/lib/q2/pcvr ] && ACHRO=true && SIMPL=true && PCSH=1
+PCSH=""; [ "$LVL" -lt 2 ] && { [ -e /var/lib/q2/pcvr ] || [ -e /var/lib/q2/stream ]; } && ACHRO=true && SIMPL=true && PCSH=1
 # Two of those shaders are replaced by ours (image/src/pcvr/q2pcvr.frag: right gamma, and colours also behind an open menu), but only the
 # versions we know.  SteamVR's own are kept next to them (.q2orig) and come back when the setting is off.
 pcshader() {   # name, start of the checksum of SteamVR's own

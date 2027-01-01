@@ -195,6 +195,15 @@ recordings() {
   tail -n 20 /tmp/quest3-recorder.log 2>/dev/null | lines 300
   echo "$size" | sort | tail -n 6 | lines 300
 }
+streams() {
+  size=$(wc -c /tmp/quest3-decoder.log /tmp/quest3-stream.log 2>/dev/null)
+  [ "$size" != "$streamed" ] || return
+  streamed=$size
+  say "== streaming from a PC"
+  tail -n 25 /tmp/quest3-decoder.log 2>/dev/null | lines 300
+  grep -a -i -E 'codec|error|fail|warn|format|size|fps|latency|vulkan|connect' /tmp/quest3-stream.log 2>/dev/null | tail -n 30 | lines 300
+}
+streamed=
 recorded=
 shots=
 games first
@@ -233,7 +242,7 @@ for ((round = 0; ; round++)); do
     for zone in /sys/class/thermal/thermal_zone*; do echo "$(cat "$zone/temp" 2>/dev/null) $(cat "$zone/type")"; done | sort -n | tail -n 3 | lines
     say "report finished"
   fi
-  [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; screenshots; recordings; }
+  [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; screenshots; recordings; streams; }
   [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; triggers; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)

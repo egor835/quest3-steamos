@@ -1,0 +1,8 @@
+export PATH=/opt/quest3/stream-bin:$PATH
+export VK_ICD_FILENAMES=/opt/q2gl/share/vulkan/icd.d/freedreno_icd.aarch64.json
+export LD_LIBRARY_PATH=/opt/steamvr/bin/linuxarm64
+export STEAMVR_DISABLE_THREAD_WATCHDOGS=1
+unset Q2VR_LAYER
+[ ! -f /tmp/quest3-stream.log ] || mv -f /tmp/quest3-stream.log /tmp/quest3-stream.log.1
+exec > /tmp/quest3-stream.log 2>&1
+export LD_PRELOAD=/opt/quest3/decoder.so

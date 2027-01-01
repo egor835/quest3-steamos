@@ -1,0 +1,84 @@
+#!/bin/bash
+node=/dev/quest3-decoder
+encoder=/dev/quest3-encoder
+here=/opt/quest3
+wish=/var/lib/q3s/stream
+client=/opt/steamvr/tools/vrlink/bin/linuxarm64/run_vrlink.sh
+hook='[ ! -e /dev/quest3-decoder ] || . /opt/quest3/stream-env'
+say() { echo "$*"; echo "quest3-stream: $*" > /dev/kmsg; }
+as_user() { timeout -k 5 60 runuser -u steamos -- env "$@" 2>&1 | while IFS= read -r line; do say "$line"; done; return "${PIPESTATUS[0]}"; }
+encode() {
+  rm -f "$4"
+  as_user LD_PRELOAD=$here/recorder.so $here/recorder-check "$1" "$2" "$3" "$4" hevc
+}
+decode() { as_user LD_PRELOAD=$here/decoder.so $here/decoder-check hevc "$@"; }
+prepare() {
+  had=1
+  if [ ! -e $encoder ]; then
+    had=
+    video_node video33 $encoder || return 1
+  fi
+  encode 1280 736 60 /tmp/quest3-small.h265 && encode 2880 1600 60 /tmp/quest3-large.h265
+  code=$?
+  [ -n "$had" ] || rm -f $encoder
+  return $code
+}
+clean() { rm -f /tmp/quest3-small.h265 /tmp/quest3-large.h265; }
+off() { rm -f $node; }
+hooked() {
+  [ -f $client ] || { say "Valve's streaming client is not on this disk"; return 1; }
+  grep -qxF "$hook" $client && return
+  grep -qxF 'cd "${SCRIPT_DIR}"' $client || { say "Valve's streaming client has another start script than the one known here"; return 1; }
+  cp -p $client $client.new && sed -i '/quest3-decoder/d' $client.new && sed -i "\\|^cd \"\${SCRIPT_DIR}\"\$|a $hook" $client.new || return 1
+  grep -qxF "$hook" $client.new && bash -n $client.new && mv -f $client.new $client && return
+  rm -f $client.new
+  say "the start script of the streaming client could not be changed"
+  return 1
+}
+case "${1:-}" in
+  on | off | check) ;;
+  *)
+    echo "stream on      a PC's games can be streamed, until SteamOS restarts"
+    echo "stream check   decodes test pictures, also while their size changes"
+    echo "stream off     switches it off again"
+    exit 1
+    ;;
+esac
+[ "$(id -u)" = 0 ] || exec sudo -n "$0" "$@"
+if [ "$1" = off ]; then
+  off
+  rm -f $wish
+  say "streaming is off. The lens colours are corrected as before from the next start of SteamVR on."
+  exit 0
+fi
+for file in video stream-env stream-bin/vrdevice_path decoder.so decoder-check recorder.so recorder-check modules/quest3.video; do
+  [ -f $here/$file ] || { say "$file is not in this start image"; exit 1; }
+done
+. $here/video || exit 1
+trap clean EXIT
+if [ "$1" = check ]; then
+  [ -e $node ] || { echo "Streaming is not switched on: stream on"; exit 1; }
+  prepare || { say "no test pictures"; exit 1; }
+  say "changing the size in the middle of a stream"
+  decode plain /tmp/quest3-small.h265 1280 736 /tmp/quest3-large.h265 2880 1600 /tmp/quest3-small.h265 1280 736
+  code=$?
+  [ $code = 0 ] && say "the video chip decodes all of it" || say "the test failed"
+  exit $code
+fi
+pgrep -x vrlink > /dev/null && { say "a stream is running, end it first"; exit 1; }
+off
+hooked || exit 1
+video_driver && video_node video32 $node || exit 1
+say "making test pictures with the encoder, then decoding them"
+if prepare && decode plain /tmp/quest3-small.h265 1280 736 && decode plain /tmp/quest3-large.h265 2880 1600 && decode packed /tmp/quest3-large.h265 2880 1600; then
+  [ "$(cat /proc/sys/net/core/rmem_max)" -ge 8388608 ] || echo 8388608 > /proc/sys/net/core/rmem_max
+  say "the video chip decodes streams until SteamOS restarts"
+  if [ ! -e $wish ]; then
+    : > $wish
+    say "SteamVR has to start once more for the right colours: vr stop, then vr start"
+  fi
+else
+  off
+  say "the test failed, streaming stays off"
+  exit 1
+fi
