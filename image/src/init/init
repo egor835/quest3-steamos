@@ -6607,7 +6607,7 @@ def serve(fd, info):
                     c.close()
                 else:
                     vr_connect(c)
-            if fd in rd:
+            if fd in rd and select.select([fd], [], [], 0)[0]:
                 ev = os.read(fd, 4096); o = 0
                 while o + 8 <= len(ev):
                     et, el = struct.unpack_from('<II', ev, o)
@@ -6629,7 +6629,8 @@ def serve(fd, info):
                                 except OSError: pass
                     o += max(el, 8)
             if vcl and vcl in rd:
-                dta = vcl.recv(4096)
+                try: dta = vcl.recv(4096)
+                except ConnectionError: dta = b''
                 if not dta: vr_end('layer closed')
                 else:
                     vbuf += dta

@@ -410,6 +410,16 @@ Now it starts with 1.0 as let go, and only changes that when a trigger that no f
 
 **Memory, same run** (test 46): 2875 to 3392 MB were packed away, 3986 to 4526 before, and 107 to 275 MB were left instead of 81 to 215. The wearer saw no difference in Gorilla Tag. Its main thread is still the limit.
 
+## Test 49: SteamVR black in both eyes
+
+**Run 19:42.** SteamVR ran and drew, but not one picture reached the screens: `fps: 0.0`, `zero-copy: 0 flips`, `226 presents found no free buffer`. Before that `q3skmsd` had written `ConnectionResetError` and `a new VR display connected`.
+
+Since test 46 the desktop's program hangs up when SteamVR takes the screens. When an answer to it was still unread, `q3skmsd` got an error instead of an end, and waited half a second. In that time the "picture shown" event of the desktop's last picture and SteamVR's connection both came in. `vr_end()` read the event, and the same turn of the loop read it a second time, where nothing was left: it waited there for ever. It depends on a few milliseconds, so it did not happen in the two runs before.
+
+Both are repaired in `q2kmsd`: a hang-up of any kind is an end, and the event is only read when it is still there. `quest3/test_handover.py` plays the three orders with real sockets. The program from before fails in all three.
+
+The triggers of both controllers read 0.00 in that run, so the repair of test 48 works as far as the log can tell.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.
