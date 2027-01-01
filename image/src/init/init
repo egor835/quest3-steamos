@@ -6618,18 +6618,7 @@ def serve(fd, info):
                 finally: c.close()
             if vsrv in rd:
                 c, _ = vsrv.accept()
-                if blanked:
-                    try: c.sendall(b'NOVR\n')
-                    except OSError: pass
-                    # drain any pipelined SIZE line before close so close() is orderly (no abortive RST)
-                    try:
-                        c.setblocking(False)
-                        while c.recv(256): pass
-                    except OSError:
-                        pass
-                    c.close()
-                else:
-                    vr_connect(c)
+                vr_connect(c)
             if fd in rd and select.select([fd], [], [], 0)[0]:
                 ev = os.read(fd, 4096); o = 0
                 while o + 8 <= len(ev):

@@ -59,14 +59,16 @@ def kms(loading=False):
               select=types.SimpleNamespace(select=lambda *a: (ready[0], [], [])), subprocess=types.SimpleNamespace(DEVNULL=0, run=lambda a, **k: calls.append(a[-1])),
               socket=types.SimpleNamespace(timeout=TimeoutError, send_fds=lambda c, m, f: c.sendall(m[0])))
     exec(compile('def make(load):\n    blanked = False; hz_req = None\n' + body + '    def turn():\n        nonlocal vcl, vbuf, pending, queued, onscreen, nflip, nskip, tstat, scan, hz_req\n        if 1:\n' + turn
-                 + '    def sleep():\n        nonlocal blanked; blanked = True\n    return vr_connect, vr_end, flip, (lambda: vbufs), (lambda: vr), turn, (lambda: vcl), sleep\n', 'q2kms', 'exec'), ns)
-    connect, end, flip, vbufs, vr, turn, vcl, sleep = ns['make'](loading)
+                 + cut(src, '    def blank_panel():', '    while True:   # never exit') + '    return vr_connect, vr_end, flip, (lambda: vbufs), (lambda: vr), turn, (lambda: vcl), blank_panel, unblank_panel\n', 'q2kms', 'exec'), ns)
+    connect, end, flip, vbufs, vr, turn, vcl, sleep, wake = ns['make'](loading)
 
     def step(line=b'', done=False):      # one turn of q2kmsd's loop: a message from whoever is connected, or the flip is done
         ready[:] = [([vcl()] if line else []) + ([0] if done else []), struct.pack('<II8sIII', 2, 32, b'', 0, 0, 0) + bytes(4)]
         if line: vcl().line = line
         turn()
-    return types.SimpleNamespace(**{k: v for k, v in locals().items() if k in 'Client connect end flip vbufs vr step sleep live fbs fds shown fail calls there clock ns'.split()})
+    def arrive(c):
+        ns['vsrv'] = types.SimpleNamespace(accept=lambda: (c, None)); ready[:] = [[ns['vsrv']], b'']; turn()
+    return types.SimpleNamespace(**{k: v for k, v in locals().items() if k in 'Client connect arrive end flip vbufs vr step sleep wake live fbs fds shown fail calls there clock ns'.split()})
 
 
 def loading():
@@ -115,6 +117,18 @@ def kmsd():
         for i in range(50000): log['P'](i)
     assert len(log['OUT']) <= 4000 and log['OUT'][0] == 0 and log['OUT'][-1] == 49999
     print('ok: q2kmsd keeps one set of display buffers, and never frees one that is shown')
+
+
+def asleep():
+    k = kms(); d = k.Client(b'SIZE 1920 3664 DESKTOP\n'); k.arrive(d); k.step(b'F 0\n'); k.step(done=True)
+    assert k.sleep() == 'OK blanked' and not k.shown
+    c = k.Client(b'SIZE 1440 2748\n'); k.arrive(c); assert c.sent.startswith(b'VRBUF'), c.sent
+    k.step(b'F 1\n'); assert c.sent.endswith(b'S 1\n') and not k.shown
+    assert k.wake() == 'OK unblanked' and k.shown == {99}
+    k.step(b'F 2\n'); assert k.shown == {k.vr()['fbs'][2]}
+    k.step(done=True); assert b'D 2 ' in c.sent
+    k.sleep(); k.end('test'); assert not k.shown and k.wake() == 'OK unblanked' and k.shown == {99}
+    print('ok: SteamVR that starts while the screens are asleep has its picture after waking')
 
 
 def gpuwarp():
@@ -169,6 +183,6 @@ def unpack():
     print('ok: module archives are unpacked once per image')
 
 
-kmsd(); loading(); gpuwarp()
+kmsd(); loading(); asleep(); gpuwarp()
 if shutil.which('sh') and os.name != 'nt': unpack()
 else: print('skipped: module archives (needs Linux)')

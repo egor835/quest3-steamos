@@ -4,8 +4,10 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -17,6 +19,7 @@ sys.path.insert(0, str(HERE))
 import steamos
 import tracking
 
+BASH = next((path for path in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if path and pathlib.Path(path).is_file()), None)
 ADB = """#!/usr/bin/env python3
 import re, subprocess, sys
 root = %r
@@ -165,6 +168,23 @@ class TrackingTest(unittest.TestCase):
     def test_how_the_headset_lists_files(self):
         said = "lrwxrwxrwx|777|20|`/system/etc/iot' -> `/odm/etc/iot'\n-rw-r--r--|644|5|/odm/etc/a b\nstat: nothing\n"
         self.assertEqual(tracking.listing(said), {"/system/etc/iot": {"type": "symlink", "mode": 0o777, "size": 20, "target": "/odm/etc/iot"}, "/odm/etc/a b": {"type": "file", "mode": 0o644, "size": 5, "target": None}})
+
+
+
+@unittest.skipUnless(BASH, "needs bash")
+class SensorTest(unittest.TestCase):
+    def test_the_wear_sensor_does_not_stop_the_tracker(self):
+        script = (HERE.parent / "quest3s" / "island-inner.sh").read_text(encoding="utf-8")
+        check = next(line for line in script.splitlines() if "somebody uses the SyncBoss" in line)
+        with tempfile.TemporaryDirectory() as folder:
+            dev = pathlib.Path(folder) / "dev"
+            dev.mkdir()
+            for name in ("syncboss0", "syncboss_stream0", "syncboss_control0", "syncboss_powerstate0"):
+                (dev / name).touch()
+            for used, stops in (("syncboss_powerstate0", False), ("syncboss0", True), ("syncboss_stream0", True)):
+                text = f'O=.; abort() {{ echo stopped; }}; fuser() {{ shift; for f in "$@"; do [ "${{f##*/}}" != {used} ] || return 0; done; return 1; }}\n' + check.replace("/dev/", "dev/")
+                done = subprocess.run([BASH, "-c", text], cwd=folder, capture_output=True, text=True)
+                self.assertEqual(done.stdout.strip() == "stopped", stops, (used, done.stdout, done.stderr))
 
 
 if __name__ == "__main__":
