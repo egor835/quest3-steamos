@@ -28,6 +28,40 @@ def picker(root):
 
 
 class SticksTest(unittest.TestCase):
+    def reader(self):
+        text = (HERE.parent / "image" / "src" / "island" / "q2ctlinput.py").read_text()
+        space = {"struct": struct, "log": lambda text: None, "cm": bytearray(4096), "seq": [0]}
+        exec(text[text.index("BTN = ["):text.index("try:\n    st = os.open")], space)
+        return space["Ctl"](1, 7, 0x9A011701)
+
+    def squeeze(self, control, trigger, grip, touched=None, turned=True):
+        raw = [round(4095 * (1 - value if turned else value)) for value in (trigger, grip)]
+        if touched is not None:
+            control.chunk(5, bytes([8 * touched]))
+        control.chunk(3, (raw[0] | raw[1] << 12).to_bytes(3, "little"))
+        return round(control.trig, 2), round(control.grip, 2)
+
+    def test_triggers_held_at_the_first_reading(self):
+        for first in ((0, 0), (1, 0), (0, 1), (1, 1), (0.6, 0.7)):
+            for touched in (None, 0, 1):
+                control = self.reader()
+                self.assertEqual(self.squeeze(control, *first, touched), first)
+                self.assertEqual(self.squeeze(control, 0, 0, 0), (0, 0), first)
+                self.assertEqual(self.squeeze(control, 1, 0, 1), (1, 0))
+
+    def test_a_glove_and_controllers_that_count_the_other_way(self):
+        control = self.reader()
+        for _ in range(300):
+            self.squeeze(control, 0, 0, 0)
+        for _ in range(150):
+            self.assertEqual(self.squeeze(control, 1, 0, 0), (1, 0))
+        other = self.reader()
+        for _ in range(60):
+            self.squeeze(other, 0, 0, 0, turned=False)
+        self.assertEqual(self.squeeze(other, 0, 0, 0, turned=False), (0, 0))
+        for _ in range(200):
+            self.assertEqual(self.squeeze(other, 1, 0.5, 1, turned=False), (1, 0.5))
+
     def choose(self, source, game, table=None):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)

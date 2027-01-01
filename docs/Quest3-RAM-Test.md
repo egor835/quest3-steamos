@@ -398,6 +398,18 @@ What to look for: `quest3/logs/backup-<date>/kernel.log` (`quest3-keep: N disks 
 
 `quest3/test_backup.py` runs the real program on a made-up storage: everything is the same afterwards, nothing was changed, a cut connection, a partition that is not locked, another storage, no room on the PC, stopping, and damage in the files.
 
+## Test 48: the trigger that was held down for ever, and the menu's pictures
+
+**Run 19:28.** The menu button of both controllers took screenshots, and the right controller could not use the menu. The log has 24 new screenshot files in 5 minutes. SteamVR takes one when the menu button is pressed with a trigger held.
+
+`q2ctlinput.py` decided from the first reading which way the trigger counts. The controllers send 1.0 for a trigger that is let go (`controllers-native.md` of Quest1-SteamOS, from Meta's own library). With one of trigger and grip squeezed at that moment it took the other direction for the whole session: let go was read as pulled. It is a reading of the code that fits everything seen, the log did not have the trigger's values. It has them now.
+
+Now it starts with 1.0 as let go, and only changes that when a trigger that no finger touches says otherwise for long. `quest3/test_sticks.py` has every way of holding the controller at the start.
+
+**Run 17:24, the menu.** With no game running the graphics chip went down to 285 to 350 MHz, was busy 82 to 86 % of the time, needed 11 ms for a picture and dropped up to 21 of 128. The rule in `steamos-power` only held its speed up while a game ran, and after a game took back the limit that the desktop's program had set. It holds for all of SteamVR now: at least 545 MHz, 690 MHz when it is busy.
+
+**Memory, same run** (test 46): 2875 to 3392 MB were packed away, 3986 to 4526 before, and 107 to 275 MB were left instead of 81 to 215. The wearer saw no difference in Gorilla Tag. Its main thread is still the limit.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

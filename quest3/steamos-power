@@ -41,7 +41,7 @@ graphics() {
   want=$lowest
   now=$(cat /run/q3sgame 2>/dev/null)
   [ "$now" = "$game" ] || { game=$now; busy=0; }
-  if [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] && [ -n "$now" ] && [ $hot = 0 ] && [ ! -e /var/lib/quest3/slowgraphics ]; then
+  if [ "$(cat /tmp/q3svr/state 2>/dev/null)" = running ] && [ $hot = 0 ] && [ ! -e /var/lib/quest3/slowgraphics ]; then
     if [ $busy -lt 3 ]; then
       now=$(tr -cd 0-9 < $kgsl/gpu_busy_percentage)
       if [ "${now:-0}" -ge 45 ]; then busy=$((busy + 1)); else busy=0; fi

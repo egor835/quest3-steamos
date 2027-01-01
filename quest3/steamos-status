@@ -148,6 +148,13 @@ steamvr() {
   done
   say "== SteamVR's programs: $(pgrep -a 'vr(server|compositor|webhelper|monitor|dashboard)' | cut -d' ' -f2 | xargs -r -n 1 basename | sort | uniq -c | xargs)"
 }
+triggers() {
+  local file
+  file=$(ls -t /var/log/q3s/island-*/ctlinput.txt 2>/dev/null | head -n 1)
+  [ -s "$file" ] || return
+  grep -a 'at rest' "$file" | tail -n 4 | lines
+  grep -a '10 s: controller packets' "$file" | tail -n 1 | sed 's/.*types [^;]*; //' | lines
+}
 screenshots() {
   local logs=/var/log/q3s/vrlogs now
   now=$(find /home/steamos/.local/share/Steam/user*/ -path '*/screenshots/*.jpg' -not -path '*/thumbnails/*' 2>/dev/null | wc -l)
@@ -202,7 +209,7 @@ for ((round = 0; ; round++)); do
     say "report finished"
   fi
   [ $((round % 5)) -ne 4 ] || { games ""; pictures; bindings; screenshots; }
-  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
+  [ $((round % 20)) -ne 19 ] || { heat; clocks 2> /run/quest3-clocks; [ ! -s /run/quest3-clocks ] || lines < /run/quest3-clocks; paints; timing; crowd; triggers; [ ! -s /run/q3sgame ] || { room; worker; letters; }; }
   case "$(cat /tmp/q3svr/state 2>/dev/null)" in
     running)
       vr=$((vr + 1))

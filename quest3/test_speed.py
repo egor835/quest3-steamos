@@ -99,7 +99,7 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(desktop.stdout.readline(), "goes on\n")
         self.assertEqual(subprocess.run([sys.executable, "-c", begin + part], capture_output=True, text=True).stdout, "")
 
-    def graphics(self, heat, playing=True, busy=30, rounds=2):
+    def graphics(self, heat, playing=True, busy=30, rounds=2, state="running"):
         kgsl, zone = self.folder / "kgsl", self.folder / "thermal/thermal_zone0"
         for folder in (kgsl, zone):
             folder.mkdir(parents=True, exist_ok=True)
@@ -109,7 +109,7 @@ class SpeedTest(unittest.TestCase):
         (kgsl / "gpu_busy_percentage").write_text(f"{busy} %\n")
         (zone / "type").write_text("gpuss-0\n")
         (zone / "temp").write_text(f"{heat}\n")
-        (self.folder / "state").write_text("running\n")
+        (self.folder / "state").write_text(f"{state}\n")
         (self.folder / "game").write_text("1533390" if playing else "")
         text = (HERE / "steamos-power").read_text()
         part = text[text.index("heat() {"):text.index("speeds() {")] + text[text.index("kgsl="):text.index("memory() {")]
@@ -124,7 +124,9 @@ class SpeedTest(unittest.TestCase):
         self.assertEqual(self.graphics(70000), "3")
         self.assertEqual(self.graphics(91000), "9")
         self.assertEqual(self.graphics(70000), "3")
-        self.assertEqual(self.graphics(70000, False), "9")
+        self.assertEqual(self.graphics(70000, False), "3")
+        self.assertEqual(self.graphics(70000, False, busy=85, rounds=4), "0")
+        self.assertEqual(self.graphics(70000, False, state="stopped"), "9")
         self.assertEqual(self.graphics(70000, busy=55, rounds=2), "3")
         self.assertEqual(self.graphics(70000, busy=55, rounds=4), "0")
         self.assertEqual(self.graphics(70000, busy=38, rounds=9), "3")

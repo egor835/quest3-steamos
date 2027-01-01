@@ -35,7 +35,7 @@ HEAD = b'\x02\x0c\x00\x01'   # start of the newer driver's header
 class Ctl:
     def __init__(s, slot, cid, ptype):
         s.slot = slot; s.id = cid; s.name = 'left' if slot == 0 else 'right'
-        s.trig = s.grip = s.sx = s.sy = 0.0; s.btn = 0; s.touch = 0; s.batt = -1; s.inv = None
+        s.trig = s.grip = s.sx = s.sy = 0.0; s.btn = 0; s.touch = 0; s.batt = -1; s.inv = True; s.vote = 50; s.felt = False
         s.cnt = 0; s.npk = 0; s.frag = None
     def chunk(s, t, b):
         if t == 0 and len(b) >= 1:
@@ -46,15 +46,17 @@ class Ctl:
             s.sx = x / 32767.0 if x > 0 else x / 32768.0; s.sy = y / 32767.0 if y > 0 else y / 32768.0
         elif t == 3 and len(b) >= 3:
             v = b[0] | b[1] << 8 | b[2] << 16; tr = (v & 0xfff) / 4095.0; gr = (v >> 12 & 0xfff) / 4095.0
-            if s.inv is None:
-                s.inv = tr > 0.5 and gr > 0.5; log('%s trigger/grip at rest %.2f/%.2f -> %s' % (s.name, tr, gr, 'inverted' if s.inv else 'direct'))
+            if s.felt and not s.touch & 8 and not 0.2 < tr < 0.8:
+                s.vote = max(-200, min(200, s.vote + (1 if tr > 0.5 else -1)))
+                if (s.vote >= 0) != s.inv:
+                    s.inv = not s.inv; log('%s trigger/grip at rest %.2f/%.2f -> %s' % (s.name, tr, gr, 'inverted' if s.inv else 'direct'))
             s.trig, s.grip = ((1 - tr, 1 - gr) if s.inv else (tr, gr))
         elif t == 4 and len(b) >= 1:
             nb = b[0] & 0x0f
             if nb != s.btn: log('%s buttons %s' % (s.name, '+'.join(BTN[i] for i in range(4) if nb >> i & 1) or 'released'))
             s.btn = nb
         elif t == 5 and len(b) >= 1:
-            s.touch = b[0]
+            s.touch = b[0]; s.felt = True
     def publish(s):
         s.cnt += 1; o = 8 + s.slot * 128
         seq[0] += 1; struct.pack_into('<I', cm, 0, seq[0])
