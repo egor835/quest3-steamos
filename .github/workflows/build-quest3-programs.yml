@@ -13,6 +13,7 @@ on:
       - 'quest3/src/fake_agm.c'
       - 'quest3/src/loud.h'
       - 'quest3/src/recorder*'
+      - 'quest3/src/decoder*'
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
       - 'image/src/island/**'
@@ -111,12 +112,21 @@ jobs:
           test "$(readelf -Ws --dyn-syms quest3/prebuilt/recorder.so | awk '$5 == "GLOBAL" && $7 != "UND" { print $8 }' | sort | xargs)" = "close ioctl mmap mmap64 open open64"
           needs=$(readelf -V quest3/prebuilt/recorder.so quest3/prebuilt/recorder-check | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)
           test "$(printf '%s\n' "$needs" GLIBC_2.38 | sort -V | tail -n 1)" = GLIBC_2.38 || { echo "needs $needs"; exit 1; }
+      - name: The bridge from Valve's streaming client to the video chip
+        run: |
+          sh quest3/src/decoder_check.sh
+          flags="-O2 -Wall -s -mno-outline-atomics -Wl,--build-id=none"
+          aarch64-linux-gnu-gcc $flags -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,decoder.so -o quest3/prebuilt/decoder.so quest3/src/decoder.c -lpthread
+          aarch64-linux-gnu-gcc $flags -o quest3/prebuilt/decoder-check quest3/src/decoder_check.c
+          test "$(readelf -Ws --dyn-syms quest3/prebuilt/decoder.so | awk '$5 == "GLOBAL" && $7 != "UND" { print $8 }' | sort | xargs)" = "close ioctl mmap mmap64 open open64"
+          needs=$(readelf -V quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)
+          test "$(printf '%s\n' "$needs" GLIBC_2.38 | sort -V | tail -n 1)" = GLIBC_2.38 || { echo "needs $needs"; exit 1; }
       - name: Put them into the repository
         run: |
-          sha256sum quest3/prebuilt/*.so quest3/prebuilt/recorder-check quest3/prebuilt/tracking/* quest3/prebuilt/sound/*
+          sha256sum quest3/prebuilt/*.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder-check quest3/prebuilt/tracking/* quest3/prebuilt/sound/*
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add quest3/prebuilt/q3nbd quest3/prebuilt/q3keep quest3/prebuilt/q3put quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/recorder.so quest3/prebuilt/recorder-check quest3/prebuilt/tracking quest3/prebuilt/sound
+          git add quest3/prebuilt/q3nbd quest3/prebuilt/q3keep quest3/prebuilt/q3put quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/recorder.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check quest3/prebuilt/tracking quest3/prebuilt/sound
           git diff --cached --quiet && exit 0
           git commit -m "Quest 3: programs built from the sources [skip ci]"
           git pull --rebase

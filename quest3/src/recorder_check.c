@@ -70,6 +70,7 @@ int main(int argc, char **argv)
 {
 	uint32_t w = argc > 1 ? atoi(argv[1]) : 3840, h = argc > 2 ? atoi(argv[2]) : 2160, frames = argc > 3 ? atoi(argv[3]) : 120, nin, nout;
 	const char *path = argc > 4 ? argv[4] : "/tmp/quest3-recorder.h264";
+	int hevc = argc > 5 && !strcmp(argv[5], "hevc");
 	static struct one in[8], out[8];
 	int v = open("/dev/video-enc0", O_RDWR), type;
 	if (v < 0) FAIL("/dev/video-enc0");
@@ -80,7 +81,7 @@ int main(int argc, char **argv)
 	if (ioctl(v, VIDIOC_S_FMT, &f)) FAIL("the pictures' format");
 	uint32_t line = f.fmt.pix_mp.plane_fmt[0].bytesperline, rows = f.fmt.pix_mp.height, size = f.fmt.pix_mp.plane_fmt[0].sizeimage;
 	struct v4l2_format c = { .type = PACKETS };
-	c.fmt.pix_mp.width = w, c.fmt.pix_mp.height = h, c.fmt.pix_mp.pixelformat = V4L2_PIX_FMT_H264;
+	c.fmt.pix_mp.width = w, c.fmt.pix_mp.height = h, c.fmt.pix_mp.pixelformat = hevc ? V4L2_PIX_FMT_HEVC : V4L2_PIX_FMT_H264;
 	if (ioctl(v, VIDIOC_S_FMT, &c)) FAIL("the packets' format");
 	struct v4l2_selection crop = { .type = V4L2_BUF_TYPE_VIDEO_OUTPUT, .target = V4L2_SEL_TGT_CROP, .r = { 0, 0, w, h } };
 	if (ioctl(v, VIDIOC_S_SELECTION, &crop)) printf("crop: %s\n", strerror(errno));
@@ -91,8 +92,8 @@ int main(int argc, char **argv)
 	set(v, V4L2_CID_MPEG_VIDEO_BITRATE_MODE, V4L2_MPEG_VIDEO_BITRATE_MODE_VBR);
 	set(v, V4L2_CID_MPEG_VIDEO_GOP_SIZE, 0x7fffffff);
 	set(v, 0x990b84, 1);
-	set(v, V4L2_CID_MPEG_VIDEO_H264_PROFILE, V4L2_MPEG_VIDEO_H264_PROFILE_HIGH);
-	set(v, V4L2_CID_MPEG_VIDEO_H264_LEVEL, V4L2_MPEG_VIDEO_H264_LEVEL_5_1);
+	if (!hevc) set(v, V4L2_CID_MPEG_VIDEO_H264_PROFILE, V4L2_MPEG_VIDEO_H264_PROFILE_HIGH);
+	if (!hevc) set(v, V4L2_CID_MPEG_VIDEO_H264_LEVEL, V4L2_MPEG_VIDEO_H264_LEVEL_5_1);
 	if (prepare(v, PICTURES, in, &nin, size) || prepare(v, PACKETS, out, &nout, 0)) return 1;
 	type = PICTURES;
 	if (ioctl(v, VIDIOC_STREAMON, &type)) FAIL("start of the pictures");
