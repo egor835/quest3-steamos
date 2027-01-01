@@ -1,4 +1,5 @@
 import contextlib
+import importlib.util
 import io
 import pathlib
 import random
@@ -11,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -202,6 +204,36 @@ class LinkTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 after = steamos.follow(ours, path, "SERIAL", after=after)
         self.assertEqual([line.split()[-1] for line in path.read_text().splitlines()], ["one", "two", "three"])
+
+
+
+class WindowTest(unittest.TestCase):
+    def test_the_headset_notices_that_the_window_is_gone(self):
+        spec = importlib.util.spec_from_file_location("remote", HERE.parent / "quest3s/remote.py")
+        remote = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(remote)
+        asked = {}
+
+        class Link:
+            def setsockopt(self, level, option, value):
+                asked[level, option] = value
+
+            def __enter__(self):
+                raise Served
+
+            def __exit__(self, *_):
+                pass
+
+        class Served(Exception):
+            pass
+        with mock.patch.object(remote, "library"), mock.patch.object(remote.os.path, "exists", return_value=False), mock.patch.object(remote.sys, "argv", ["remote"]), \
+                mock.patch.object(remote.socket, "SO_BINDTODEVICE", 25, create=True), mock.patch.object(remote.socket, "TCP_USER_TIMEOUT", 18, create=True), \
+                mock.patch.object(remote.socket, "socket") as door:
+            door.return_value.accept.return_value = Link(), None
+            self.assertRaises(Served, remote.main)
+        self.assertEqual(asked[socket.SOL_SOCKET, socket.SO_KEEPALIVE], 1)
+        self.assertLessEqual(asked[socket.IPPROTO_TCP, 18], 10000)
+        self.assertLessEqual(asked[socket.IPPROTO_TCP, socket.TCP_KEEPIDLE] + asked[socket.IPPROTO_TCP, socket.TCP_KEEPINTVL] * asked[socket.IPPROTO_TCP, socket.TCP_KEEPCNT], 10)
 
 
 if __name__ == "__main__":

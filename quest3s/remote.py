@@ -232,6 +232,12 @@ def measure(x, seconds):
 OPEN = '/run/q3s-pcwindow'
 
 
+def notice_when_gone(link):
+    link.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    for option, value in (socket.TCP_KEEPIDLE, 3), (socket.TCP_KEEPINTVL, 1), (socket.TCP_KEEPCNT, 5), (socket.TCP_USER_TIMEOUT, 8000):
+        link.setsockopt(socket.IPPROTO_TCP, option, value)
+
+
 def main():
     x = library('libX11.so.6', XOpenDisplay=(c_void_p, c_void_p), XCloseDisplay=(c_int, c_void_p), XStringToKeysym=(c_ulong, ctypes.c_char_p),
                 XKeysymToKeycode=(ctypes.c_ubyte, c_void_p, c_ulong), XFlush=(c_int, c_void_p), XSync=(c_int, c_void_p, c_int),
@@ -252,6 +258,7 @@ def main():
     while True:
         link, _ = door.accept()
         link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        notice_when_gone(link)
         display = x.XOpenDisplay(None)
         with link:
             if not display:   # the desktop is not up yet; the PC tries again

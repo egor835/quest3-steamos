@@ -8,6 +8,7 @@ Needs Pillow (python -m pip install pillow). The title shows how many new pictur
 What you type, passwords too, goes to the headset only and is not saved here.
 """
 import io
+import socket
 import struct
 import sys
 import threading
@@ -69,6 +70,9 @@ class Remote:
         while True:
             link = q3s_serve.find(q3s_serve.PORT + 3)
             try:
+                link.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                if hasattr(socket, 'SIO_KEEPALIVE_VALS'):
+                    link.ioctl(socket.SIO_KEEPALIVE_VALS, (1, 5000, 1000))
                 if not q3s_serve.receive(link, 4):   # the size of the desktop
                     raise OSError
                 self.link = link
