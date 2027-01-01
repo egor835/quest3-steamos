@@ -201,7 +201,7 @@ streams() {
   streamed=$size
   say "== streaming from a PC"
   tail -n 25 /tmp/quest3-decoder.log 2>/dev/null | lines 300
-  grep -a -i -E 'codec|error|fail|warn|format|size|fps|latency|vulkan|connect' /tmp/quest3-stream.log 2>/dev/null | tail -n 30 | lines 300
+  grep -a -i -E 'codec|error|fail|warn|format|size|fps|latency|vulkan|connect|quit|timed out|SVLClient|frametime|chaperone|static' /tmp/quest3-stream.log 2>/dev/null | tail -n 30 | lines 300
 }
 streamed=
 recorded=

@@ -1609,6 +1609,10 @@ public:
 		setVal<int32_t>(c, Prop_EdidVendorID_Int32, 0xD222, k_unInt32PropertyTag);   // "VLV": first entry of SteamVR's direct-mode list
 		setVal<int32_t>(c, Prop_EdidProductID_Int32, 0xAA01, k_unInt32PropertyTag);
 		pcvr_props(c); WornInit(c);
+		if (Q3) {
+			setVal<float>(c, Prop_DisplayAvailableFrameRates_Float_Array, (float)envi("Q2VR_HZ", 72), k_unFloatPropertyTag);
+			Log("q2hmd: refresh rates for streaming: %d Hz\n", envi("Q2VR_HZ", 72));
+		}
 		if (!pcvr && ((area = cfg("playArea")) > 0 || Q3)) PlayArea(area, 0, 0);
 #if Q2HMD_EXPERIMENTAL_ROOM_CALIBRATION
 		RoomInit();
