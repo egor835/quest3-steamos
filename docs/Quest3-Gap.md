@@ -1,5 +1,7 @@
 # Quest 3 port: gap analysis
 
+Files named here that are no longer in the repository belong to the Quest 2 or the Quest 3S. They are in commit `e80e344`.
+
 Written 2026-12-30. Base: `Pubert-CS/quest2-steamos`, branch `3S`, commit `a95d9e8`. Reference: `nicolas-riera/Quest1-SteamOS`, commit `44d8a1d`.
 
 Nothing of the port was run on the headset yet, only `quest3/probe.py`. Where a value comes from:

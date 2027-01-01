@@ -1,5 +1,7 @@
 # How it works
 
+Written for the Quest 2. The Quest 3 uses the same boot script, SteamVR driver, display layer and tracker host, with `q3s` instead of `q2` in the names. What is different there: [Quest3-Status.md](Quest3-Status.md). Files named here that are no longer in the repository belong to the Quest 2 or the Quest 3S. They are in commit `e80e344`.
+
 This page is for anyone who wants to work on the port, or bring the same approach to another headset.
 
 The short version: a small boot script prepares the hardware, starts Valve's unmodified SteamOS, and adds a few pieces that stand in for the Steam Frame hardware the Quest 2 doesn't have.
@@ -32,7 +34,7 @@ Most of the port lives in that one script, about 7,000 lines. The comments are t
 
 ## Kernel
 
-Uses Meta's own Quest 2 kernel (4.19) with Meta's display driver (SDE `msm_drm`). The GPU runs on Qualcomm's KGSL driver, the one Quest OS uses: its draw-level preemption lets SteamVR's compositor interrupt Steam's UI work mid-way. `q2msm` (the mainline Linux `drm/msm` GPU driver ported to this kernel as a module, `kernel/q2msm/`, details in [DRM-MSM-PORT.md](DRM-MSM-PORT.md)) is still in the image: with `initcall_blacklist=kgsl_3d_init` on the command line (build with `Q2GPU_MSM=1`) the GPU runs on it instead. Kernel changes:
+Uses Meta's own Quest 2 kernel (4.19) with Meta's display driver (SDE `msm_drm`). The GPU runs on Qualcomm's KGSL driver, the one Quest OS uses: its draw-level preemption lets SteamVR's compositor interrupt Steam's UI work mid-way. `q2msm` (the mainline Linux `drm/msm` GPU driver ported to this kernel as a module, `kernel/q2msm/`, removed from this repository) is still in the image: with `initcall_blacklist=kgsl_3d_init` on the command line (build with `Q2GPU_MSM=1`) the GPU runs on it instead. Kernel changes:
 
 | Patch                                | Why                                                                                                          |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
@@ -117,10 +119,6 @@ Every game goes through `q2launchwrap`. It removes the port's layer settings fro
 ## Camera and Touch capture controls
 
 The image packs the Quest panel/camera helpers via `tools/q2apps_bundle.py`; `init` unpacks them to `/usr/lib/q2apps`, enables `q2-touch-tools` and `q2-scanout`, and `q2vrtest` starts/stops `q2-panel` with SteamVR, unless a hand installation already exists in `/opt/q2apps`. `q2-scanout` serves single-eye frames, `q2-touch-tools` watches `/dev/shm/q2ctl` for the Touch shortcuts and `q2-panel` draws the Camera page and its Capture buttons setting. Defaults are **Right grip + A** for a screenshot and **Right grip + B** to start/stop recording; the chosen chords are saved in `~/.config/q2-capture-bindings.json`. The bundle's `q2-settings` and `q2-apk` root request services are not enabled on PBR, so the Settings page and APK launcher are inert there. The panel and capture pages need `python3-cairo`, Noto Sans and `ffmpeg` in the SteamOS rootfs.
-
-## PC VR (USB cable)
-
-With `/var/lib/q2/pcvr`, `q2pcvr` adds a network link to the USB gadget and has Steam stream SteamVR from the PC with Valve's own client (`vrlink`), which runs as an app inside the headset's SteamVR. `libq2vdec.so` translates between the mainline video decoder interface that client expects and Qualcomm's `msm_vidc`. The parts and what was tested: [PCVR.md](PCVR.md).
 
 ## Apps from Discover
 

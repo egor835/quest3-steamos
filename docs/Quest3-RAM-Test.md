@@ -847,7 +847,7 @@ Open: the lens file must also have the colour correction (red and blue bend diff
 | `quest3/firmware.py` | Copies the files for graphics, Wi-Fi and Bluetooth from the headset, 25 or so. The headset's own Wi-Fi address (`wlan_mac.bin`) is left out |
 | `quest3/steamos-wifi` | Runs in SteamOS as `quest3-wifi.service`: loads the drivers (`qrtr`, `cnss2`, `wlan`, ...), keeps Bluetooth's half of the chip off, tells `cnss2` that its files can be read, waits for a connection and the right time, then starts Steam. Off: `touch /var/lib/quest3/nosteam` |
 | `wifi` in the terminal | Lists the networks and asks for the password (`quest3/steamos-wifi-choose`) |
-| `quest3/prebuilt/libq3sdirect.so` | The base's `quest3s/q3sdirect.c`: Steam's pictures go to the lenses without the processor. Built as in `BUILDING.md` with Vulkan-Headers 1.4.335 |
+| `quest3/prebuilt/libq3sdirect.so` | The base's `quest3s/q3sdirect.c`: Steam's pictures go to the lenses without the processor. Built as in `docs/BUILDING.md` of commit `e80e344` with Vulkan-Headers 1.4.335 |
 
 The board's calibration is `qca6490/eureka_pvt1.1_bdwlan.elf`: the device tree has the first part of the name (`cal-file-prefix`), and Meta's `cnss2` puts it in front (`cnss_get_bdf_file_name`). The supply of the antenna amplifier is the `sgm62110` buck, which loads with the first 150 drivers.
 

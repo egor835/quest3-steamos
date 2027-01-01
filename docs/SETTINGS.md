@@ -1,5 +1,7 @@
 # Settings and switches
 
+Written for the Quest 2. On the Quest 3 the folder is `/var/lib/q3s`, and programs and services start with `q3s` instead of `q2`. Not every switch was tried there.
+
 Most behaviour can be changed without rebuilding anything. The settings are plain files in `/var/lib/q2` on the headset. That folder survives restarts. The boot script rewrites its own files elsewhere (its services, `/usr/bin/q2vrtest` and the files in `/etc` it manages) on every boot, so change behaviour through these settings rather than by editing those files.
 
 They're written as root, from a terminal (Ctrl+Alt+T in the desktop view):
@@ -45,7 +47,6 @@ Most of them apply at the next boot. The Steam ones apply at the next Steam rest
 | `sleepmode` | With deep test only: `deep` (default, PSCI SoC sleep) or `s2idle` (shallow freeze loop, higher power) |
 | `sleepnomute` | Do not mute the sound while asleep |
 | `authorized_keys`                | SSH public keys, one per line: at boot they become root's keys and `sshd` starts (key login only). Delete the file and reboot to turn SSH off |
-| `pcvr` (empty, `auto` or `manual`) | PC VR over the USB cable ([PCVR.md](PCVR.md)). Empty: asks in the headset when a PC is plugged in; `auto`: starts without asking; `manual`: only with `q2pcvr start` or from Steam's menu. Restart to apply. Opens Steam's debug port on the headset. While it is on, SteamVR's lens correction treats all colours alike (slight colour fringes near the edge) |
 | `nofdclean` | Don't let go of shared textures of programs that have ended (SteamVR's compositor then keeps their memory) |
 
 ## SteamVR's Settings > Quest 2
@@ -152,7 +153,7 @@ These apply when SteamVR starts (`sh /var/lib/q2/q2vrrestart.sh` restarts SteamV
 
 ## Kernel command line
 
-These are set in the boot image (`image/build.sh` changes them with `--cmdline-set`):
+These are set in the boot image (`quest3/image.py` has the ones of the Quest 3):
 
 | Token                   | What it does                                                   |
 | ----------------------- | -------------------------------------------------------------- |

@@ -50,7 +50,7 @@ If you ran one of the test builds from 312 or 313, the launcher repairs the pref
 
 ## Game logs
 
-With `/var/lib/q2/gamelog`, `q2launchwrap` runs Proton with `PROTON_LOG` on and saves a shortened log after the game exits. It's `proton-log.txt` in the logs ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)). It contains the start of the log, every error and process line, and the end of the log. For every process that ended with an error code, it also has that process's last 700 lines.
+With `/var/lib/q2/gamelog`, `q2launchwrap` runs Proton with `PROTON_LOG` on and saves a shortened log after the game exits. It's `proton-log.txt` in the logs (`quest3/logs` on the PC, `kernel.log`). It contains the start of the log, every error and process line, and the end of the log. For every process that ended with an error code, it also has that process's last 700 lines.
 
 To log more, set the game's launch options, for example `PROTON_LOG=+process,+wgl,+opengl %command%` for OpenGL problems.
 

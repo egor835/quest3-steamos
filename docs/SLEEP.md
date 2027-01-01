@@ -1,5 +1,7 @@
 # Sleep mode on Quest 2 (hollywood)
 
+The Quest 3 uses the same program (`q3ssleep`). What was tried there: [Quest3-Status.md](Quest3-Status.md), tests 48 to 53 in [Quest3-RAM-Test.md](Quest3-RAM-Test.md).
+
 **A tap on the power button puts the headset to sleep, the next press wakes it** (desk-435). Steam's Sleep button does the
 same. Checked with simulations and, in CI, with real Linux processes; **not tried on a headset yet**.
 
