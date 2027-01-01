@@ -117,24 +117,12 @@ for start in (False, True):
     assert menu([(1, 1.2), (3, 3.2)], None, start) == (start, 2) and menu([(1, 1.2), (3, 3.2)], .1, start) == (start, 0)
     assert menu([(1, 1.2), (1.5, 1.7)], .1, start) == (start, 0), 'two quick presses'
     assert menu([(1, 2.5)], None, start) == (start, 0), 'held = recenter'
-# desk-442: while a PC streams, every short press counts at once, for its own hand; held = recenter
-def stream_presses(ps):
-    k = d['Press'](); out = []; t = 0.0
-    while t < 6:
-        h = k.step(t, {x: any(a <= t < b for y, a, b in ps if y == x) for x in ('left', 'right')}, False, True)
-        if h: out.append((h, round(t, 1)))
-        t += .02
-    return out
-assert stream_presses([('left', 1, 1.2), ('right', 2, 2.2), ('left', 3, 4.5)]) == [('left', 1.2), ('right', 2.2)]
 # A second hand tapping Menu must not turn a held recenter into a short press.
 for held, tap in [('left', 'right'), ('right', 'left')]:
-    assert stream_presses([(held, 1, 2.5), (tap, 2, 2.2)]) == [(tap, 2.2)]
     k = d['Press']()
     for t in (0, 1, 2, 2.2, 2.5):
         assert k.step(t, {held: 1 <= t < 2.5, tap: 2 <= t < 2.2}, False) is None
     assert k.step(4, {held: False, tap: False}, False) == tap
-k = d['Press'](); k.step(0, {'left': True}, False); k.step(.2, {'left': False}, False)
-assert [k.step(t / 10, {'left': False}, False, True) for t in range(3, 20)] == [None] * 17, 'a stream that starts just after a press'
 # our own open is checked, then asked for by name, then given up with a reason
 def opening(shown_at, keys):
     o = d['Opening'](); o.start(0.0, keys); out = []; t = 0.0
@@ -172,7 +160,7 @@ def vrdash(ver, menu_ok, opens_on, end=9.0, shows=False, refuse=0, stream=False,
                 struct.pack_into('<d', ctl, at + 96, 8.0 * any(x == h and 1003 + i <= t < 1003.2 + i for i, x in enumerate(press)))
             with open(tmp + '/dev/shm/q2ctl', 'r+b' if os.path.exists(tmp + '/dev/shm/q2ctl') else 'wb') as f: f.write(ctl)
         if press: buttons(0)
-        if stream: open(tmp + '/dev/shm/q2pcvr.on', 'w').close()
+        if stream: open(tmp + '/dev/shm/quest3-stream.on', 'w').close()
         clock = [1000.0]; calls = []; shown = [shows]; tries = [0]; sent = []; keep = []; said = []
         def f(res, args, fn): c = C.CFUNCTYPE(res, *args)(fn); keep.append(c); return C.cast(c, C.c_void_p).value
         def show(k):
@@ -186,11 +174,12 @@ def vrdash(ver, menu_ok, opens_on, end=9.0, shows=False, refuse=0, stream=False,
                      (17, f(C.c_int, (C.c_uint64, C.POINTER(C.c_float)), lambda h, m: [m.__setitem__(0, 1280), m.__setitem__(1, 1080)] and 0)),
                      (18, f(C.c_int, (C.c_uint64, C.POINTER(C.c_uint32), C.POINTER(C.c_uint32)), lambda h, w, t: [w.__setitem__(0, 1920), t.__setitem__(0, 1080)] and 0))): table[at[i]] = v
         system = (C.c_void_p * 60)(*[f(None, (C.c_int, C.c_float, C.c_void_p, C.c_uint32), lambda *a: None)] * 60)
+        edges = (C.c_void_p * 9)(*[f(C.c_bool, (), lambda: clock[0] > 1005)] * 9)
         class Fn:
             def __init__(s, fn): s.fn = fn
             def __call__(s, *a): return s.fn(*a)
         def iface(name, err):
-            return C.addressof(table) if name == b'FnTable:IVROverlay' + ver.encode() else C.addressof(system) if name == b'FnTable:IVRSystem_026' else (setattr(err._obj, 'value', 105), None)[1]
+            return C.addressof(table) if name == b'FnTable:IVROverlay' + ver.encode() else C.addressof(system) if name == b'FnTable:IVRSystem_026' else C.addressof(edges) if name == b'FnTable:IVRChaperone_004' else (setattr(err._obj, 'value', 105), None)[1]
         class Conn:                                                      # SteamVR's web socket: only the page's own message closes the menu
             def __enter__(s): return s
             def __exit__(s, *a): pass
@@ -242,12 +231,11 @@ calls, said, left = vrdash('_028', False, None); assert len(calls) == 3 and 'doe
 # desk-438: closing = SteamVR's own message, never ShowDashboard; a refused power menu is tried again
 calls, said, left = vrdash('_028', True, b'', shows=True); assert calls == [] and vrdash.sent == ['hide_dashboard_requested'] and 'close dashboard' in said, (calls, vrdash.sent, said)
 calls, said, left = vrdash('_028', True, b'', refuse=1); assert 'no power menu (try 1)' in said and 'power menu ready' in said, said
-# desk-442: two menus while a PC streams: right = the headset's, left = the PC's, and never both
-O, C_, T_ = ('remote_dashboard_' + x for x in ('open', 'close', 'toggle')); H = 'hide_dashboard_requested'
-for press, shows, want in ((('left', 'left'), False, ([], [T_, T_])), (('right', 'right'), False, ([b''], [C_, H])), (('right', 'left', 'right'), False, ([b'', b''], [C_, H, O, C_]))):
-    calls, said, left = vrdash('_028', True, b'', stream=True, press=press); assert (calls, vrdash.sent) == want, (press, calls, vrdash.sent, said)
-calls, said, left = vrdash('_028', True, b'', stream=True, press=('none',), shows=True); assert (calls, vrdash.sent) == ([], [C_, H]), 'the page Steam leaves open: closed once'
-calls, said, left = vrdash('_028', True, b'', press=('left', 'none', 'right')); assert (calls, vrdash.sent) == ([b''], [H]), ('no stream: both open the one menu', calls, vrdash.sent)
+H = 'hide_dashboard_requested'
+for stream in (False, True):
+    calls, said, left = vrdash('_028', True, b'', stream=stream, press=('left', 'none', 'right')); assert (calls, vrdash.sent) == ([b''], [H]), (stream, calls, vrdash.sent, said)
+calls, said, left = vrdash('_028', True, b'', stream=True, press=('none',), shows=True); assert (calls, vrdash.sent) == ([], [H]), (calls, vrdash.sent, said)
+assert [x.split(': ', 1)[1] for x in said.splitlines() if 'edges' in x] == ['SteamVR shows the edges of the play area: no', 'SteamVR shows the edges of the play area: yes'], said
 # Meta's tracking stops when its watchdog finds one of these words in the kernel log: q2fw must not print them
 fw = init.split("<<'Q2FW_EOF'", 1)[1].split('\nQ2FW_EOF\n', 1)[0]; got = []
 class Kmsg:
@@ -306,7 +294,7 @@ with tempfile.TemporaryDirectory() as tmp:
 with tempfile.TemporaryDirectory() as tmp:
     got = []; st = os.path.join(tmp, 'on')
     g = dict(os=os, time=time, REQ=tmp, STREAM=st, log=lambda *a: None, request=lambda: ['5', ''], check_opening=lambda now: None, make_menu=None, menu_tries=99, menu_next=0,
-             pointing=lambda now, ctl: got.append(ctl) or False, visible=lambda: False, Press=dict, pc_menu=None, opening=None, hide=None, show=None, timings=None, tuner=None, shapes=None, t_timing=0, t_tune=0)
+             pointing=lambda now, ctl: got.append(ctl) or False, visible=lambda: False, Press=dict, edges=None, seen_edges=None, t_edges=0, opening=None, hide=None, show=None, timings=None, tuner=None, shapes=None, t_timing=0, t_tune=0)
     exec('mm = None' + dash.split('\nmm = None', 1)[1].split('\n# desk-445: the buttons 50 times', 1)[0], g)
     class PM:
         def step(s, now, pointing, pending): got.append(pending)

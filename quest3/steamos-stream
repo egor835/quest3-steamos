@@ -32,7 +32,7 @@ watch() {
 }
 off() {
   systemctl stop $unit 2>/dev/null
-  rm -f $node /dev/shm/q2pcvr.on
+  rm -f $node /dev/shm/quest3-stream.on
 }
 hooked() {
   [ -f $client ] || { say "Valve's streaming client is not on this disk"; return 1; }
@@ -74,7 +74,7 @@ if [ "$1" = check ]; then
   [ $code = 0 ] && say "the video chip decodes all of it" || say "the test failed"
   exit $code
 fi
-pgrep -x vrlink > /dev/null && { say "a stream is running, end it first"; exit 1; }
+pgrep -f '^([^ ]*/)?vrlink( |$)' > /dev/null && { say "a stream is running, end it first"; exit 1; }
 off
 hooked || exit 1
 video_driver && video_node video32 $node || exit 1

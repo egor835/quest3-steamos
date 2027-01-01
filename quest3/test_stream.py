@@ -59,13 +59,14 @@ class Stream(unittest.TestCase):
             self.assertNotIn("insmod", text)
             self.assertIn("video_driver && video_node", text)
 
-    def program(self, number, name, threads=(), state="S"):
+    def program(self, number, name, threads=(), state="S", command=""):
         for folder, title in ((self.folder / number, name), *((self.folder / number / "task" / thread, title) for thread, title in threads)):
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "comm").write_text(title + "\n")
+            (folder / "cmdline").write_text(f"{command}\0-c\0there\0")
             (folder / "stat").write_text(f"{folder.name} ({title}) {state} " + " ".join(["0"] * 10 + ["30", "12"] + ["0"] * 10))
 
-    def test_the_client_goes_first_and_the_menus_are_told(self):
+    def test_the_client_goes_first_and_the_menu_is_told(self):
         calls, flag = [], self.folder / "on"
 
         def refuse(*_):
@@ -76,18 +77,20 @@ class Stream(unittest.TestCase):
         flag.write_text("")
         client = watch.Client(str(self.folder), str(flag), system)
         self.assertFalse(flag.exists())
-        self.program("70", "vrlinkquery")
-        self.program("71", "vrlink", state="Z")
+        self.program("70", "vrlinkquery", command="./vrlinkquery")
+        self.program("69", "bash", command="/bin/bash")
+        self.program("68", "vrlinkrunthread", command="")
+        self.program("71", "vrlink", state="Z", command="./vrlink")
         self.assertIsNone(client.find())
         self.assertFalse(flag.exists())
-        self.program("72", "vrlink", (("72", "vrlink"), ("73", "RXThread")))
+        self.program("72", "vrlinkrunthread", (("72", "vrlinkrunthread"), ("73", "RXThread"), ("75", "RenderThread")), command="./vrlink")
         self.assertEqual(client.find(), "72")
         self.assertTrue(flag.exists())
         client.threads()
         client.threads()
-        self.assertEqual(sorted(calls, key=str), sorted([("cores", 72, range(2, 6)), ("nice", 0, 72, -8), ("cores", 73, range(2, 6)), ("nice", 0, 73, -8), ("first", 73, 2, 15)], key=str))
+        self.assertEqual(sorted(calls, key=str), sorted([("cores", 72, range(2, 6)), ("nice", 0, 72, -8), ("cores", 73, range(2, 6)), ("nice", 0, 73, -8), ("first", 73, 2, 15), ("first", 72, 2, 15), ("cores", 75, range(2, 6)), ("nice", 0, 75, -8)], key=str))
         system.sched_setscheduler = refuse
-        self.program("72", "vrlink", (("74", "RXThread"),))
+        self.program("72", "vrlinkrunthread", (("74", "RXThread"),), command="./vrlink")
         client.threads()
         self.assertEqual(client.refused, {"first: Operation not permitted"})
         self.assertIn("RXThread 21 %", client.busiest(2))
@@ -96,6 +99,14 @@ class Stream(unittest.TestCase):
         client.threads()
         client.end()
         self.assertFalse(flag.exists())
+
+    def test_which_way_the_stream_comes(self):
+        table = self.folder / "dev"
+        table.write_text("Inter-|   Receive\n face |bytes\n  usb0: 1000000 2 3\n wlan0: 500 1 1\n    lo: 9 9 9\n")
+        before = watch.carried(str(table))
+        self.assertEqual(before, {"usb0": 1000000, "wlan0": 500})
+        self.assertEqual(watch.rates(before, {"usb0": 26000000, "wlan0": 500}, 1), "cable 200 Mbit/s, Wi-Fi 0 Mbit/s")
+        self.assertEqual(watch.carried(str(self.folder / "none")), {})
 
     def test_wifi_saves_power_again_afterwards(self):
         for before in ("on", "off"):
@@ -115,8 +126,10 @@ class Stream(unittest.TestCase):
         self.assertIn("unknown", radio.awake())
         self.assertEqual(radio.link(), "")
 
-    def test_the_flag_is_the_one_the_driver_and_the_menu_look_for(self):
-        self.assertIn(f'open("{watch.FLAG}", 0)', (HERE.parent / "image/src/hmd/driver_q2hmd.cpp").read_text(encoding="utf-8"))
+    def test_the_headset_and_the_pc_share_one_menu(self):
+        self.assertNotIn(watch.FLAG, (HERE.parent / "image/src/hmd/driver_q2hmd.cpp").read_text(encoding="utf-8"))
+        self.assertNotIn("remote_dashboard_", INIT)
+        self.assertIn('b"Steam Frame".ljust(17', (HERE / "image.py").read_text(encoding="utf-8"))
         self.assertIn(f"STREAM = '{watch.FLAG}'", INIT)
         self.assertIn(watch.FLAG, SCRIPT)
 

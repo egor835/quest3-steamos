@@ -4960,8 +4960,6 @@ Q2PRELOAD_EOF
 # name, and then the log says what is missing (Steam not running: it is started).
 # desk-430: also draws the power menu (SteamVR menu / Shut down / Restart / Cancel) that q2buttons asks for when the power button is held,
 # and the centre dot for pointing with the head when no controller is on.  Files in /run/q2req: see q2buttons.
-# desk-442: while a PC streams (q2pcvr: /dev/shm/q2pcvr.on) there are two menus, one button each: right Oculus = the headset's own,
-# left Menu = the PC's SteamVR menu.  The driver keeps both buttons from SteamVR then; opening one menu closes the other.
 # Q2VR_DASH_HANDS=none leaves the controllers' dashboard buttons alone.
 import base64, bisect, ctypes, mmap, os, socket, struct, sys, time
 
@@ -5026,14 +5024,9 @@ def read_buttons(mm, oss):
 class Press:
     """When the dashboard needs our help, no I/O (tools/test_q2buttons.py runs it on a PC)."""
     def __init__(s): s.down = {}; s.at = {}; s.want = s.seen = False; s.due = None
-    def step(s, now, btn, visible, stream=False):
-        # -> the hand whose short press SteamVR has not answered, or None.  stream: every short press, at once (SteamVR gets none)
+    def step(s, now, btn, visible):
+        # -> the hand whose short press SteamVR has not answered, or None
         for h, d in btn.items():
-            if stream:
-                was, s.down[h] = s.down.get(h), d; s.due = None; s.seen = visible
-                if d and not was: s.at[h] = now
-                if was and not d and now - s.at[h] < 1.0: return h
-                continue
             if d and not s.down.get(h):
                 s.at[h] = now
                 if not s.due: s.want = s.seen
@@ -5252,11 +5245,7 @@ def hide():
     # closes on this message
     try: mailbox(b'vrwebui_dashboard', b'{"type":"hide_dashboard_requested","reason":"q2vrdash"}')
     except OSError as e: log('close through SteamVR\'s web socket failed (%s) - the old way' % e); show(None)
-STREAM = '/dev/shm/q2pcvr.on'
-def pc_menu(what):
-    # the menu of the PC's SteamVR: Valve's streaming client passes this on (what: toggle, open, close)
-    try: mailbox(b'svl/client', b'{"type":"remote_dashboard_' + what.encode() + b'"}'); log('PC\'s SteamVR menu: %s' % what)
-    except OSError as e: log('PC\'s SteamVR menu: %s failed: %s' % (what, e))
+STREAM = '/dev/shm/quest3-stream.on'
 def toggle(who):
     try:
         on = visible()
@@ -5265,12 +5254,9 @@ def toggle(who):
         else: opening.start(time.time(), [k for k in STEAM_KEYS if exists(k)])
     except Exception as e: log('dashboard call failed: %s' % e)
 GAME = '/sys/fs/cgroup/system.slice/q2-apk-game.service'
-def menu_button(hand, stream):
-    if hand == 'left' and not stream and os.path.exists(GAME): return   # an Android game's own button
-    if not stream: toggle('%s button, no answer from SteamVR' % hand)
-    elif hand == 'right': toggle('right Oculus button')
-    elif visible(): opening.due = None; hide(); pc_menu('open')
-    else: pc_menu('toggle')
+def menu_button(hand):
+    if hand == 'left' and os.path.exists(GAME): return   # an Android game's own button
+    toggle('%s button, no answer from SteamVR' % hand)
 # Steam's own overlays in VR mode; asked for by name only if they exist
 STEAM_KEYS = (b'valve.steam.gamepadui.main', b'valve.steam.bigpicture', b'valve.steam.desktop', b'valve.steam.gamepadui.fallback')
 opening = Opening(); find = ovl(0, i32, ctypes.c_char_p, ctypes.POINTER(u64))
@@ -5421,6 +5407,9 @@ for ver in (b'FnTable:IVRCompositor_029', b'FnTable:IVRCompositor_028', b'FnTabl
         t3 = ctypes.cast(p3, ctypes.POINTER(ctypes.c_void_p))
         timings = ctypes.CFUNCTYPE(ctypes.c_uint32, ctypes.POINTER(FT), ctypes.c_uint32)(t3[11])   # GetFrameTimings
         log('frame timing from %s' % ver.decode()); break
+edges = None; seen_edges = None; t_edges = 0
+e5 = ctypes.c_int(0); p5 = vr.VR_GetGenericInterface(b'FnTable:IVRChaperone_004', ctypes.byref(e5))
+if p5 and not e5.value: edges = ctypes.CFUNCTYPE(ctypes.c_bool)(ctypes.cast(p5, ctypes.POINTER(ctypes.c_void_p))[6])
 def timing_report():
     fr = frames(450)
     if not fr: return
@@ -5517,11 +5506,11 @@ t_timing = t_tune = time.time()
 try: tuner = make_tuner()
 except Exception as e: tuner = None; log('no measuring of games: %s' % e)
 
-mm = None; oss = False; press = Press(); count = None; fresh = 0.0; asked = request()[0]; beat = 0.0; streams = None; shown = False; pc_close = 0
+mm = None; oss = False; press = Press(); count = None; fresh = 0.0; asked = request()[0]; beat = 0.0; streams = None
 tick = 0; stream = seen = False
 def step():
     # everything but the buttons
-    global asked, beat, power_menu, streams, shown, pc_close, timings, t_timing, t_tune, tuner, shapes
+    global asked, beat, power_menu, streams, seen_edges, t_edges, timings, t_timing, t_tune, tuner, shapes
     r = (asked, '')
     try:
         r = request(); now = time.time()
@@ -5546,19 +5535,14 @@ def step():
             if visible(): shapes.step(time.time())
         except Exception as e: log('menu windows: %s' % e); shapes = None
     # desk-442: Steam's "Remote Play" page stays open over the PC's picture when a stream starts: closed once
-    # Valve's client also opens the PC's menu 0.2 s after the headset's, at the same place: closed again, whatever opened ours
-    if not os.path.exists(STREAM): streams = None; shown = False; pc_close = 0
-    else:
-        now = time.time(); v = visible()
-        if streams is None: streams = now + 4
-        if v and not shown: pc_close = now + 0.5
-        shown = v
-        if pc_close and now > pc_close:
-            pc_close = 0
-            if v: pc_menu('close')
+    if not os.path.exists(STREAM): streams = None
+    elif streams is None: streams = time.time() + 4
     if streams and time.time() > streams:
         streams = 0
         if visible(): log('the PC\'s picture is there: closing the headset\'s menu'); opening.due = None; hide()
+    if edges and time.time() - t_edges > 1:
+        t_edges = time.time(); v = bool(edges())
+        if v != seen_edges: seen_edges = v; log('measured: SteamVR shows the edges of the play area: %s' % ('yes' if v else 'no'))
     # desk-291: open/close requests from q2vrbench (file "/tmp/q2dashreq": "<seq> open|close")
     try:
         rq = open('/tmp/q2dashreq').read().split()
@@ -5606,11 +5590,10 @@ while True:
     b = read_buttons(mm, oss) if mm else None
     if b:
         now = time.time()
-        if slow or press.due or any(b[1].values()): stream = os.path.exists(STREAM); seen = visible()
-        hand = press.step(now, b[1], seen, stream)
-        if hand:
-            menu_button(hand, stream)
-            if stream: streams = 0                                # their choice stands
+        if slow or press.due or any(b[1].values()): seen = visible()
+        hand = press.step(now, b[1], seen)
+        if hand: menu_button(hand)
+        if streams and any(b[1].values()): streams = 0
         if b[0] != count: count = b[0]; fresh = now
     if mm and time.time() - fresh > 2: mm = None                  # nothing new: the tracker may have made a new file
     time.sleep(0.02)

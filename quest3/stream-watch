@@ -5,7 +5,7 @@ import signal
 import subprocess
 import time
 
-FLAG, LOG = "/dev/shm/q2pcvr.on", "/tmp/quest3-stream.log"
+FLAG, LOG = "/dev/shm/quest3-stream.on", "/tmp/quest3-stream.log"
 FAST, NICE, FIRST = range(2, 6), -8, ("RXT", "EventsThread", "vrlinkrun")
 
 
@@ -31,6 +31,24 @@ def lost(path="/proc/net/snmp"):
         return int(values[names.index("RcvbufErrors")])
     except (OSError, ValueError):
         return 0
+
+
+def carried(path="/proc/net/dev"):
+    found = {}
+    try:
+        with open(path) as file:
+            for line in file:
+                name, _, rest = line.partition(":")
+                if name.strip() in ("usb0", "wlan0"):
+                    found[name.strip()] = int(rest.split()[0])
+    except (OSError, ValueError, IndexError):
+        pass
+    return found
+
+
+def rates(before, now, seconds):
+    names = {"usb0": "cable", "wlan0": "Wi-Fi"}
+    return ", ".join(f"{names[name]} {(now[name] - before.get(name, 0)) * 8 / 1e6 / max(seconds, 0.1):.0f} Mbit/s" for name in sorted(now)) or "unknown"
 
 
 class Radio:
@@ -70,7 +88,7 @@ class Client:
 
     def is_client(self, number):
         try:
-            return self.read(number, "comm").strip() == "vrlink" and self.read(number, "stat").rsplit(")", 1)[1].split()[0] not in "ZX"
+            return os.path.basename(self.read(number, "cmdline").split("\0")[0]) == "vrlink" and self.read(number, "stat").rsplit(")", 1)[1].split()[0] not in "ZX"
         except (OSError, IndexError):
             return False
 
@@ -130,21 +148,26 @@ def main():
 
     signal.signal(signal.SIGTERM, leave)
     signal.signal(signal.SIGINT, leave)
+    say("waiting for a stream")
     while True:
         if not client.find():
             time.sleep(1)
             continue
         began, before = time.monotonic(), lost()
+        first = last = carried()
+        looked = began
         say(f"a PC's picture comes, {radio.awake()}")
         rounds = 0
         while client.is_client(client.number):
             client.threads()
             if rounds % 20 == 3:
-                say(f"Wi-Fi: {radio.link()}; packets lost in the headset: {lost() - before}; not allowed: {', '.join(sorted(client.refused)) or 'nothing'}")
+                now, clock = carried(), time.monotonic()
+                say(f"received: {rates(last, now, clock - looked)}; Wi-Fi: {radio.link()}; packets lost in the headset: {lost() - before}; not allowed: {', '.join(sorted(client.refused)) or 'nothing'}; threads: {client.busiest(clock - began)}")
+                last, looked = now, clock
             rounds += 1
             time.sleep(0.5)
         seconds = time.monotonic() - began
-        say(f"the stream is over after {seconds:.0f} s, packets lost in the headset: {lost() - before}, threads: {client.busiest(seconds)}")
+        say(f"the stream is over after {seconds:.0f} s, received: {rates(first, carried(), seconds)}, packets lost in the headset: {lost() - before}, threads: {client.busiest(seconds)}")
         client.end()
         radio.back()
         time.sleep(2)
