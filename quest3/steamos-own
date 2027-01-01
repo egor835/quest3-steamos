@@ -11,7 +11,12 @@ own_disk() {
   sensor=${sensor%/uevent}
   mkdir -p /run/quest3-prox /tmp/persist
   if [ -n "$sensor" ] && mount -t ext4 -o ro,noload /dev/${sensor##*/} /tmp/persist 2>/dev/null; then
-    for file in $(find /tmp/persist -maxdepth 3 -type f -name 'PROX_PS_*'); do [ "$(wc -c < $file)" -gt 15 ] || cp $file /run/quest3-prox/; done
+    for pair in CAL_VERSION:CAL_VERSION_20mm CANC:POFFSETL THDL:THDH_30mm THDH:THDH_20mm; do
+      file=/tmp/persist/calibration/prox/min_ipd/PROX_PS_${pair#*:}
+      [ -s $file ] || continue
+      [ "$(wc -c < $file)" -gt 15 ] || cp $file /run/quest3-prox/PROX_PS_${pair%:*}
+    done
+    [ "$(ls /run/quest3-prox | wc -l)" -eq 4 ] || rm -f /run/quest3-prox/*
     umount /tmp/persist
   else
     say "persist did not open: ${sensor:-not there}"

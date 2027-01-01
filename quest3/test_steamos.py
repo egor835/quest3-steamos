@@ -174,9 +174,17 @@ class SteamosTest(unittest.TestCase):
         self.assertEqual((root / "run/systemd/reboot-param").read_text(), "bootloader")
         (root / "sys/sda2").mkdir()
         (root / "sys/sda2/uevent").write_text("DEVNAME=sda2\nPARTNAME=persist\n")
-        disks = 'mount() { echo "mount $*" >&2; mkdir -p /tmp/persist/sub; echo 12 > /tmp/persist/PROX_PS_CANC; echo 7 > /tmp/persist/sub/PROX_PS_THDL; head -c 99 /dev/zero > /tmp/persist/PROX_PS_BAD; echo x > /tmp/persist/keys; }; umount() { rm -rf /tmp/persist; }\n'
-        said = start(more=disks)
-        self.assertIn("numbers: PROX_PS_CANC PROX_PS_THDL\n", said)
+        folder = "/tmp/persist/calibration/prox/min_ipd"
+        files = {"CAL_VERSION_20mm": "3", "CAL_VERSION_30mm": "4", "CANC": "9", "POFFSETL": "111", "POFFSETH": "0", "THDH_20mm": "600", "THDH_30mm": "300", "THDL_20mm": "400", "THDL_30mm": "200"}
+
+        def persist(**changed):
+            shutil.rmtree(root / "run/quest3-prox", ignore_errors=True)
+            written = "".join(f"printf '{value}' > {folder}/PROX_PS_{name}; " for name, value in {**files, **changed}.items())
+            return f"mount() {{ echo \"mount $*\" >&2; mkdir -p {folder}; {written}echo x > /tmp/persist/keys; }}; umount() {{ rm -rf /tmp/persist; }}\n"
+        self.assertIn("numbers: PROX_PS_CAL_VERSION PROX_PS_CANC PROX_PS_THDH PROX_PS_THDL\n", start(more=persist()))
+        self.assertEqual({path.name: path.read_text() for path in (root / "run/quest3-prox").iterdir()}, {"PROX_PS_CAL_VERSION": "3", "PROX_PS_CANC": "111", "PROX_PS_THDL": "300", "PROX_PS_THDH": "600"})
+        self.assertIn("numbers: \n", start(more=persist(POFFSETL="")))
+        self.assertIn("numbers: \n", start(more=persist(THDH_30mm="1" * 16)))
         self.assertIn("persist did not open", start(more="mount() { false; }\n"))
         shutil.rmtree(root / "sys/sda2")
         (root / "run/systemd/reboot-param").unlink()
