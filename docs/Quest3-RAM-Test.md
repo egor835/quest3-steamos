@@ -650,7 +650,7 @@ Result: no jumping or frozen sabers in Beat Saber, and the hands in Gorilla Tag 
 
 The log says what happens when a hand is lost: the flags of the tracker's record go from `8f` to `8d`, with the record still valid. In 10 minutes the left hand was lost 9 times and the right one 12 times. That includes the times the controllers lay still. What the missing bit means exactly is not confirmed.
 
-## Streaming from a PC (a picture arrives, colours and smoothness not right yet)
+## Streaming from a PC (right colours, two menus and not smooth yet)
 
 What was there, read from SteamOS's disk, Steam's logs and the published source of the video driver:
 
@@ -722,7 +722,26 @@ Now `driver_q2hmd` always names the refresh rate in use (72 or 90 Hz) on the Que
 
 The first stream ended because Valve's client crashed (signal 11), after the PC had heard nothing from it for about 3 s. The cause is not known. `stream-watch` now writes the client's last lines and, if SteamOS kept one, the crash's call list into the log, with the busiest threads and lost packets.
 
-The shader follows the Quest 2's (`q2pcvr.frag` in commit `e80e344`), with the layout of today's SteamVR, read from its own shaders. `quest3/test_stream_shader.py` draws with it and compares colours, both parts of the picture, a menu, and the headset's own games. It passes on the PC's graphics card. The shader is compiled on GitHub. Nothing of this was on the headset yet.
+The shader follows the Quest 2's (`q2pcvr.frag` in commit `e80e344`), with the layout of today's SteamVR, read from its own shaders. `quest3/test_stream_shader.py` draws with it and compares colours, both parts of the picture, a menu, and the headset's own games. It passes on the PC's graphics card. The shader is compiled on GitHub.
+
+**Fifth try (2027-01-01, a stream of 2 minutes 39 seconds): the colours are right, with and without a menu.** Two menus were still there and it was not smoother. The owner ended the stream.
+
+- **`stream-watch` ran but never noticed the stream**, so the menus, the priorities and the Wi-Fi setting were as before. It looked for a process named `vrlink`. The client has a thread name `vrlinkrunthread`, and its main thread probably takes that name. Now it goes by the command that was started. The test has such a process, and the old version fails with it.
+- **The stream goes over the USB cable**, without anything made for it: the PC counted 4755 MB sent over the cable's network, and 1618 MB over Wi-Fi in all the days since its start. The client probably uses the cable's IPv6 addresses. The PC first names its Wi-Fi address as the "primary link", so a part may still go through the air. `stream-watch` now logs how much arrives each way. So the table above is wrong to blame Wi-Fi for the second stream: which way that one went is not known.
+- For the first 2 minutes about 1 picture in 100 had a fault, at up to 350 Mbit/s. The PC often called the decoding slow. After a menu was opened it got much worse: in the last 15 s of the count 156 of 1093 pictures were not sent and 267 were drawn for a wrong head position. That fits a client that has to share the processor with Steam's menu, which `stream-watch` is meant to prevent. Not proven.
+- At the end the client crashed again (`V4L2MediaThread`, signal 11).
+- **Green lines on the floor after the stream.** SteamVR draws an empty room with a tiled floor and lines at the tiles' edges when no game runs, and that is probably what was seen. Not proven, nothing changed.
+
+**Sixth try (2027-01-01, a stream of 55 seconds): still two menus, still not smooth, the green lines only after the stream.** The helper noticed the stream this time: 184 Mbit/s came over the cable, 22 over Wi-Fi, no packet was lost in the headset's network.
+
+- **The way from the PC is good now.** The PC counted 1081 and 1080 pictures in two stretches of 15 s, "no problems" in both. Slow decoding went from 4457 of 11274 pictures to 8 of 4116. At the end 205 pictures were held back.
+- **The stutter is made in the headset, in the last step.** Of 128 pictures SteamVR showed 25 not at all and 25 twice. It was 12 to 27 in all earlier streams too, and 0 without a stream. The client takes its newest picture as soon as SteamVR's wait ends and hands it over 0.1 ms later. By SteamVR's own times that is 5.1 ms before the start of a frame, and SteamVR picks pictures up 5 to 7 ms before it. So a small delay on either side decides whether a picture is missed. `decoder.so` now lets the client wait 5 ms longer (`quest3/src/decoder_pace.h`, `QUEST3_STREAM_WAIT` in `stream-env`), which puts it in the middle. The moment SteamVR picks up stays the same, so this should add no delay. `VRLINK_SUBMIT_DELAY_US` in Valve's start script does nothing: no program here reads it.
+- **Two menus: the PC did not know this headset.** SteamVR has one shared menu for both (`SteamVRClientUnified`). The headset's side had it on already and sent its state. The PC's `driver_vrlink.dll` switches it on only for a headset with the model name `Steam Frame` or `deckard`; every other one is a `ThirdPartyClient` with a menu of its own. Read from the driver's code and from `vrwebhelper_systemui.txt`. The headset's driver now gives the name `Steam Frame` (`quest3/image.py`). Games and Steam on the headset see that name too. The PC then also expects eye tracking, which the Quest 3 does not have: if the sharp part of the picture is not in the middle, that is why.
+- The two buttons for two menus are gone: both open the one menu, as without a stream. Otherwise the helper would close the shared menu again.
+- While the headset's menu is open, the client asks the PC's game to pause and to draw less. That is Valve's own behaviour.
+- **Green lines:** not explained yet. The log now says when SteamVR shows the edges of the play area ("measured: SteamVR shows the edges of the play area"). If it says no while the lines are there, they belong to SteamVR's empty room.
+
+The wait is compiled on GitHub, the rest is not. Nothing of this was on the headset yet.
 
 Not known yet: whether the PC then sends a picture, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
 
