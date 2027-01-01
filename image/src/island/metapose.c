@@ -255,6 +255,7 @@ static int read_latest(int mem, long off, double headt)
 }
 // desk-420: newer builds - each controller's record found on its own, its hand from Meta's dumpsys position
 static unsigned long c5a[4]; static int c5n, c5hand[4]; static double c5scan_t = -100, c5ask_t = -100;
+static double c5ok[4], lost_t[2], lostmax[2]; static long lostn[2]; static u32 lostvalid[2], lostflags[2];
 static unsigned char c5r[0x68];
 static int c5read(int mem, unsigned long a)
 {
@@ -298,15 +299,20 @@ static int cs_step(int mem)
 }
 static void ctl_update_v5(int mem, int pid, double tn, const double off[3])
 {
-	if (!cson && tn - c5scan_t > (c5n < 2 ? 3.0 : 15.0)) { cs_regions(pid); csi = 0; cspos = 0; csnf = 0; cson = 1; }
+	int alive = 0; for (int i = 0; i < c5n; i++) alive += tn - c5ok[i] < 1;
+	if (!cson && tn - c5scan_t > (alive < 2 ? 3.0 : 15.0)) { cs_regions(pid); csi = 0; cspos = 0; csnf = 0; cson = 1; }
 	if (cson && cs_step(mem)) {
 		cson = 0; c5scan_t = tn;
+		for (int k = 0; k < c5n && csnf < 4; k++) {
+			int found = 0; for (int i = 0; i < csnf; i++) found |= csf[i] == c5a[k];
+			if (!found && c5hand[k] >= 0 && tn - c5ok[k] < 10) csf[csnf++] = c5a[k];
+		}
 		int nn = csnf, same = nn == c5n;
-		for (int i = 0; same && i < nn; i++) same = csf[i] == c5a[i];
+		for (int i = 0; same && i < nn; i++) { same = 0; for (int k = 0; k < c5n; k++) same |= csf[i] == c5a[k]; }
 		if (!same) {
 			// a record that stays keeps its hand; new ones are looked up
-			int oh[4]; for (int i = 0; i < nn; i++) { oh[i] = -1; for (int k = 0; k < c5n; k++) if (c5a[k] == csf[i]) oh[i] = c5hand[k]; }
-			c5n = nn; for (int i = 0; i < nn; i++) { c5a[i] = csf[i]; c5hand[i] = oh[i]; }
+			int oh[4]; double ok[4]; for (int i = 0; i < nn; i++) { oh[i] = -1; ok[i] = tn; for (int k = 0; k < c5n; k++) if (c5a[k] == csf[i]) { oh[i] = c5hand[k]; ok[i] = c5ok[k]; } }
+			c5n = nn; for (int i = 0; i < nn; i++) { c5a[i] = csf[i]; c5hand[i] = oh[i]; c5ok[i] = ok[i]; }
 			L("controller records (newer build): "); for (int i = 0; i < nn; i++) { Lx(c5a[i]); L(" "); } if (!nn) L("none"); L("\n"); flushlog(1);
 		}
 	}
@@ -314,7 +320,7 @@ static void ctl_update_v5(int mem, int pid, double tn, const double off[3])
 	// deletes the previous one), a clear match only (within 6 cm and 5 cm nearer than the other hand), and checked
 	// again every 20 s so a wrong hand cannot stay
 	static int asked; static double checked_t = -100;
-	int need = 0; for (int i = 0; i < c5n; i++) if (c5hand[i] < 0) need = 1;
+	int need = 0; for (int i = 0; i < c5n; i++) if (c5hand[i] < 0 && tn - c5ok[i] < 1) need = 1;
 	if (need || (c5n && tn - checked_t > 20)) {
 		double hp[2][3]; int hok[2];
 		if (!asked) { ask_hands(); asked = 1; c5ask_t = tn; }
@@ -345,8 +351,14 @@ static void ctl_update_v5(int mem, int pid, double tn, const double off[3])
 		if (fd >= 0) { char b[32]; long n = rd(fd, b, sizeof b - 1); cls(fd); if (n > 0) { b[n] = 0; const char *p = b; vs = pnum(&p); } }
 	}
 	for (int i = 0; i < c5n; i++) {
-		int hand = c5hand[i]; if (hand < 0 || !c5read(mem, c5a[i])) continue;
-		double t = I64(c5r + 0x60) * 1e-9, age = tn - t; if (age < -0.05 || age > 0.3) continue;   // stale = not tracked
+		int hand = c5hand[i], got = c5read(mem, c5a[i]); if (got) c5ok[i] = tn;
+		if (hand < 0) continue;
+		double t = I64(c5r + 0x60) * 1e-9, age = tn - t;
+		if (!got || age < -0.05 || age > 0.3) {
+			if (!lost_t[hand]) { lost_t[hand] = tn; lostn[hand]++; lostvalid[hand] = U32(c5r + 8); lostflags[hand] = U32(c5r + 12); }
+			continue;
+		}
+		if (lost_t[hand]) { double gap = tn - lost_t[hand]; if (gap > lostmax[hand]) lostmax[hand] = gap; lost_t[hand] = 0; }
 		double dt = age < 0 ? 0 : age > 0.05 ? 0.05 : age;
 		double q[4] = { F(c5r + 0x1c), F(c5r + 0x10), F(c5r + 0x14), F(c5r + 0x18) };
 		double w[3] = { F(c5r + 0x2c), F(c5r + 0x30), F(c5r + 0x34) }, ww[3];
@@ -441,6 +453,7 @@ hands:
 		L(h ? "    right: " : "    left: ");
 		if (CO[h].ok) { L("tracked, age "); Ln(CO[h].age, 1); L(" ms, p=("); Ln(CO[h].p[0], 3); L(" "); Ln(CO[h].p[1], 3); L(" "); Ln(CO[h].p[2], 3); L(") q=("); Ln(CO[h].q[0], 3); L(" "); Ln(CO[h].q[1], 3); L(" "); Ln(CO[h].q[2], 3); L(" "); Ln(CO[h].q[3], 3); L(")"); }
 		else L("not tracked");
+		if (lostn[h]) { L(", lost "); Ln((double)lostn[h], 0); L(" times, longest "); Ln(lostmax[h] * 1000, 0); L(" ms, last with valid "); Lx(lostvalid[h]); L(" flags "); Lx(lostflags[h]); }
 		L("\n");
 	}
 }
