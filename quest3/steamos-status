@@ -86,6 +86,17 @@ room() {
   done | grep , | sed 's/^/graphics memory of /' | lines 300
   awk '/^Name:/ { name = $2 } /^VmLck:/ { locked = $2 } /^VmRSS:/ { size = $2 } /^VmSwap:/ { if (size + $2 > 40960) printf "%d MB in memory, %d MB compressed, %d MB locked, %s\n", size / 1024, $2 / 1024, locked / 1024, name }' /proc/[0-9]*/status 2>/dev/null | sort -rn | head -n 14 | lines
 }
+pushers() { awk '/prev_state=R/ { sub(/.*==> /, ""); sub(/^next_comm=/, ""); sub(/ next_pid=.*/, ""); n[$0]++; all++ } END { for (k in n) printf "%d %d %s\n", n[k], all, k }' | sort -rn | head -n 8 | awk '{ n = $1; all = $2; sub(/^[0-9]+ [0-9]+ /, ""); printf "%s%d x %s", (NR > 1 ? ", " : all " times in 1 s, by "), n, $0 } END { print "" }'; }
+pushed() {
+  local top=/sys/kernel/tracing at
+  [ -d $top/instances ] || mount -t tracefs tracefs $top 2>/dev/null
+  at=$top/instances/quest3
+  mkdir $at 2>/dev/null || return
+  echo "prev_pid == $1" > $at/events/sched/sched_switch/filter && echo 1 > $at/events/sched/sched_switch/enable && sleep 1
+  echo 0 > $at/events/sched/sched_switch/enable
+  say "== who pushed the main thread off its core: $(pushers < $at/trace)"
+  rmdir $at
+}
 worker() {
   local task before after settings
   task=$(for task in $(pgrep -f '\.exe'); do echo "$(awk '{ sub(/.*\) /, ""); print $12 + $13 }' /proc/$task/stat 2>/dev/null) $task"; done | sort -rn | awk 'NR == 1 { print $2 }')
@@ -95,7 +106,8 @@ worker() {
   sleep 4
   after=$(counts 2>/dev/null)
   [ -r /proc/$task/task/$task/stat ] || return
-  say "== main thread in 4 s: $(echo "$before $after" | awk '{ printf "own code %d ms, kernel %d ms, waited for a core %d ms, read from the disk %d times, slept %d times, was pushed off its core %d times", ($8 - $1) * 10, ($9 - $2) * 10, ($12 - $5) / 1000000, $10 - $3, $13 - $6, $14 - $7 }')"
+  say "== main thread in 4 s: $(echo "$before $after" | awk '{ printf "own code %d ms, kernel %d ms, waited for a core %d ms, read from the disk %d times, slept %d times, was pushed off its core %d times", ($8 - $1) * 10, ($9 - $2) * 10, ($12 - $5) / 1000000, $10 - $3, $13 - $6, $14 - $7 }'), priority $(ps -o ni= -p $task | xargs), on cores $(taskset -pc $task 2>/dev/null | sed 's/.*: //')"
+  pushed $task 2>/dev/null
   say "== the translator of the game"
   timeout 15 /opt/quest3/translator $task 2>&1 | lines 400
   [ "${shown[worker]:-}" != "$task" ] || return
