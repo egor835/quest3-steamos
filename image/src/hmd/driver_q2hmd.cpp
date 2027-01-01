@@ -718,6 +718,7 @@ public:
 	double dfh_q[4] = { 1, 0, 0, 0 }, dfh_t[3] = { 0, 0, 0 };
 	double lastcnt = -1; int stale = 100000; int lastbatt = -1; int src = -1;
 	double mo_q[4] = { 1, 0, 0, 0 }, mo_t[3] = { 0, 0, 0 }; int mdbg = 0;   // desk-251: Meta pose -> SteamVR controller frame
+	double keep[14] = { 0 }; int kept = 1 << 20, holds = 0, longest = 0, saidholds = 0; unsigned ticks = 0;
 	DriverPose_t pose = {};
 	VRInputComponentHandle_t points[8]; int npoints = 0, aimdeg = -1000;
 	void Points()
@@ -848,6 +849,33 @@ public:
 	void *GetComponent(const char *) override { return nullptr; }
 	void DebugRequest(const char *, char *buf, uint32_t n) override { if (n) buf[0] = 0; }
 	DriverPose_t GetPose() override { Lock lk(&g_poselock); return pose; }
+	bool Hold(bool meta, bool live, double m[14])
+	{
+		enum { HOLD_TICKS = 750 };
+		if (++ticks % 5000 == 0 && holds != saidholds) {
+			saidholds = holds;
+			Log("q2hmd: %s hand held through %d gaps in Meta's tracking so far, longest %d ms\n", slot ? "right" : "left", holds, longest * 2);
+		}
+		if (meta) { for (int i = 0; i < 14; i++) keep[i] = m[i]; kept = 0; return true; }
+		if (!live) kept = HOLD_TICKS;
+		if (kept >= HOLD_TICKS) return false;
+		if (!kept++) holds++;
+		if (kept > longest) longest = kept;
+		double d[4] = { 1, 0, 0, 0 }, q[4], n = 0;
+		for (int i = 0; i < 3; i++) {
+			double v = keep[8 + i], w = keep[11 + i];
+			if (!(v > -20 && v < 20)) v = 0;
+			if (!(w > -60 && w < 60)) w = 0;
+			keep[5 + i] += v * 0.002; d[1 + i] = w * 0.001;
+			keep[8 + i] = v * 0.96; keep[11 + i] = w * 0.96;
+		}
+		qmul(d, keep + 1, q);
+		for (int i = 0; i < 4; i++) n += q[i] * q[i];
+		n = __builtin_sqrt(n);
+		if (n > 0.5) for (int i = 0; i < 4; i++) keep[1 + i] = q[i] / n;
+		for (int i = 0; i < 14; i++) m[i] = keep[i];
+		return true;
+	}
 	// pose thread, 500 Hz
 	void Update(const double qh[4], const double hp[3])
 	{
@@ -865,6 +893,7 @@ public:
 		// awake: magic 'FRCE' at /dev/shm/q2ptr + 48 while it drives the pointer
 		double ptf[5];
 		if (slot == 1 && read_ptr(ptf) && g_ptr && g_ptr[12] == 0x45435246u) { btn = false; meta = false; }
+		meta = Hold(meta, btn, m);
 		bool real = btn || meta;
 		double pt[5] = { 0, 0, 0, 0, 0 };
 		bool mouse = !real && slot == 1 && read_ptr(pt);

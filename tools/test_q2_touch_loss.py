@@ -227,6 +227,30 @@ int main() {
 	DriverPose_t mrec = host.last;
 	for (int t = 0; t < 10; t++, mt++) { meta_pose(1, mt); tick(meta, qh, hp); }
 	if (dist(host.last, mrec) < 1e-4) { printf("meta recovered pose stopped moving\n"); return 1; }
+	int packets = 200;
+	double widest = 0;
+	for (int t = 0; t < 400; t++, mt++) {
+		if (t % 10 == 0) put_ctl(1, ++packets, 1, 0, 0, 0, 0.8, 0.6, 0.5, -0.4, 1 | 4, 1 | 4 | 8);
+		g_mctl_ok[1] = t < 20 || (t >= 21 && t < 40) || t >= 140;
+		if (g_mctl_ok[1]) meta_pose(1, t < 140 ? t : 20 + (t - 140));
+		DriverPose_t was = host.last;
+		tick(meta, qh, hp);
+		if (!host.last.poseIsValid || host.last.willDriftInYaw) { printf("hand lost in a short gap at %d\n", t); return 1; }
+		if (t > 0 && t < 140) { double step = dist(host.last, was); if (step > widest) widest = step; }
+	}
+	if (widest > 0.02) { printf("hand jumped %.3f in a short gap\n", widest); return 1; }
+	if (meta.holds != 2 || meta.longest != 100) { printf("gaps counted wrong: %d, longest %d\n", meta.holds, meta.longest); return 1; }
+	g_mctl_ok[1] = false;
+	int given_up = -1;
+	for (int t = 1; t <= 900; t++) {
+		if (t % 10 == 0) put_ctl(1, ++packets, 1, 0, 0, 0, 0.8, 0.6, 0.5, -0.4, 1 | 4, 1 | 4 | 8);
+		tick(meta, qh, hp);
+		if (given_up < 0 && host.last.willDriftInYaw) given_up = t;
+	}
+	if (given_up != 751) { printf("long gap held for %d ticks\n", given_up); return 1; }
+	g_mctl_ok[1] = true; meta_pose(1, 5); tick(meta, qh, hp);
+	g_mctl_ok[1] = false; zero_ctl(); tick(meta, qh, hp);
+	if (host.last.poseIsValid) { printf("a hand that was switched off stayed\n"); return 1; }
 	printf("touch loss: own release %d ticks, meta release %d ticks; live motion and reconnect recovered\n", released_at, mrel);
 	return 0;
 }
