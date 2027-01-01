@@ -25,13 +25,18 @@ Updated 2026-12-30.
 | Head tracking, tracking cameras | Works (test 17) |
 | Controllers, lasers | Work (test 18) |
 | Steam's pictures | Complete in test 15, no errors in that run |
-| SteamOS on the headset's own storage | Not planned before everything above works |
+| Backup of Quest OS from the installer | Written, tried on a made-up headset only (test 47) |
+| SteamOS on the headset's own storage | After the backup works |
 
 The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
 
 ## With the installer
 
 `python quest3\installer.py` (needs `python -m pip install pillow zstandard`), or `Quest3-SteamOS.exe` from the workflow `build-quest3-installer`. It does the steps below by itself, shows what is missing, and starts SteamOS from memory after a question. It cannot write to the headset.
+
+**Back up Quest OS** in the same window starts `quest3/backup.img` from memory and copies every partition to `quest3/backups/quest-os-<date>` on the PC: Quest OS, apps, data. It only reads. Empty parts are skipped, the rest is packed, each piece has a checksum, and the whole backup is read again at the end. `python quest3\\backup.py --check` compares it again later. Not tried on a headset yet (test 47).
+
+What the backup can bring back, once the installer can write it: Quest OS always, because SteamOS does not touch the partition it is in (`super`). Apps and data as long as Quest OS has not started in between: it makes a new key for an empty headset, and the old data cannot be read with that.
 
 ## Build and start by hand, from RAM
 
@@ -76,11 +81,11 @@ The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differe
 
 There is also nothing to flash yet. Today's image needs the PC for SteamOS's disk, so a headset that starts it by itself would wait for the PC for ever.
 
-What has to exist first:
+The owner flashes, with a button in the installer, and never anybody else. What has to exist first, in this order:
 
-1. Quest OS's own `boot.img` of build 53145330037100520, saved on the PC and compared with the headset's `boot_a`. It is the way back, and it is **not saved yet**.
+1. The backup of everything, made by the installer and read again (test 47). It is the way back, and it is **not made yet**. It also answers what is still open: how large `boot_a` is, whether our kernel reads this storage, whether `boot_a` is Meta's own.
 2. An image that finds SteamOS on the headset. Making room for it erases Quest OS's apps and data.
-3. That image, tried many times with `fastboot boot`.
+3. The installer's page that writes: only with a whole backup of this headset on the PC, only `userdata` and the active `boot`, everything else locked, and a button for the way back that is tried first.
 
 The commands would then be, with the headset in its bootloader and slot `a` active:
 

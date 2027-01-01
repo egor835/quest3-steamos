@@ -382,6 +382,22 @@ Log `steamos-20261231-140129`, Gorilla Tag: of 7770 MB the graphics took 2980 to
 | `watermark_boost_factor` 0: the kernel kept another 100 MB free after each shortage of large pieces (`boost:102400kB` in a report) | `== memory in MB` | |
 | The report lists the kernel's own memory, the shared pictures by size, and all programs together | `the kernel:`, `shared pictures:`, `programs in all:` | |
 
+## Test 47: the backup, our kernel's first look at the storage
+
+`quest3/backup.img` is the smallest system with two more drivers, `ufs_qcom` and `ufshcd-crypto-qti` (workflow `build-quest3-storage`, same source and settings as the kernel), and `q3keep` (`quest3/src/keep.c`). Started with `fastboot boot`.
+
+| Step | How it is kept safe |
+| --- | --- |
+| The drivers load after USB | They lie in `/lib/storage`. SteamOS's image does not have them, a test checks that |
+| `q3keep` sets every disk and partition to read only, and looks whether it took | One that can still be written: nothing is read, the installer says which |
+| The PC asks for the list and compares it with what a Quest 3 has to have | Anything else: stop |
+| The partitions come in pieces of 1 MB, empty pages are only counted | A checksum for each piece. After a cut cable it goes on at the same piece |
+| The PC reads the whole backup again | Only then it counts as a backup |
+
+What to look for: `quest3/logs/backup-<date>/kernel.log` (`quest3-keep: N disks and partitions, 0 of them can be written`), `partitions.json` and `bootloader.json` there.
+
+`quest3/test_backup.py` runs the real program on a made-up storage: everything is the same afterwards, nothing was changed, a cut connection, a partition that is not locked, another storage, no room on the PC, stopping, and damage in the files.
+
 ## Test 27: the USB port after a replug
 
 **Later the same night** the connection broke by itself 226 s after a start, in SteamVR. It was back within a second, as USB 2 instead of USB 3, 13 open requests were asked again, and SteamVR went on. In SteamVR the hottest point was 67 to 75 degrees (73 to 83 before test 25), the cores ran at 57 to 80 % of their highest speed, 890 to 898 pictures came in 10 s. No coloured edges were seen, red and blue stay at 0.

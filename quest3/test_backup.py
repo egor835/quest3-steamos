@@ -1,3 +1,4 @@
+import os
 import pathlib
 import random
 import re
@@ -22,6 +23,9 @@ class BackupTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tools = tempfile.TemporaryDirectory()
         cls.program = f"{cls.tools.name}/q3keep"
+        if "Q3KEEP" in os.environ:
+            shutil.copy(os.environ["Q3KEEP"], cls.program)
+            return
         subprocess.run(["gcc", "-O2", "-D_GNU_SOURCE", "-pthread", "-w", "-o", cls.program, HERE / "src" / "keep.c"], check=True)
 
     @classmethod
