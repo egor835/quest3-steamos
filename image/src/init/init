@@ -3763,6 +3763,9 @@ if pick:
             print('LOG game settings %s: %s' % (g, e))
     if pick == 'frame_controller' and '/input/thumbstick' in own and '/input/joystick' not in own:
         own['/input/joystick'] = dict(own['/input/thumbstick'])
+    if (own.get('/input/dpad_down') or {}).get('side') == 'left':
+        for x in ('/input/x', '/input/y'):
+            own[x] = {k: v for k, v in (own.get(x) or {'type': 'button', 'click': True, 'touch': True}).items() if k != 'side'}
     # desk-402: SteamVR's generated OpenXR bindings use /pose/grip and /pose/tip; frame_controller's profile has no
     # /pose/grip, so OpenXR apps (Open Brush via Lepton) got an unbound grip pose = controllers on the floor at the
     # origin.  Ship a copy of the profile in our driver with /pose/grip added (same point as openxr_grip).
@@ -3806,7 +3809,7 @@ if pick:
         # the Frame has A, B, X and Y on the right and a D-pad on the left: Valve's own Touch mapping is X = down, Y = left.
         # Fed as x/y, the left buttons did nothing in games and the right A also pressed X.
         for n in 'xy': src.pop(n)
-        src.update(dpad_down='a', dpad_left='b')
+        src.update(dpad_down='a', dpad_left='b', x='la', y='lb')
     for path, d in sorted(isrc.items()):
         if not path.startswith('/input/') or not isinstance(d, dict): continue
         n = path.split('/')[-1]; k = src.get(n); ty = d.get('type', '')

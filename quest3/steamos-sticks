@@ -5,10 +5,25 @@ import time
 
 KEYS = "/dev/shm/q2ctl"
 NAMES = ("left", "right")
+BUTTONS = (("X", "Y", "stick", "Oculus", "menu"), ("A", "B", "stick", "Oculus", "menu"))
 
 
 def sticks(data):
     return [struct.unpack_from("<2d", data, 8 + 128 * hand + 80) for hand in (0, 1)]
+
+
+def buttons(data):
+    return tuple(int(struct.unpack_from("<d", data, 8 + 128 * hand + 96)[0]) for hand in (0, 1))
+
+
+def pressed(samples):
+    parts = []
+    for hand, name in enumerate(NAMES):
+        seen = 0
+        for sample in samples:
+            seen |= sample[hand]
+        parts.append(f"{name} " + (" ".join(text for bit, text in enumerate(BUTTONS[hand]) if seen >> bit & 1) or "none"))
+    return "; ".join(parts)
 
 
 def reach(samples):
@@ -21,7 +36,7 @@ def reach(samples):
 
 def main():
     while True:
-        samples = []
+        samples, down = [], []
         for _ in range(3000):
             time.sleep(0.02)
             try:
@@ -31,9 +46,13 @@ def main():
                 continue
             if len(data) == 264 and not data[0] & 1:
                 samples.append(sticks(data))
+                down.append(buttons(data))
         if samples and any(abs(value) > 0.2 for sample in samples for hand in sample for value in hand):
             with open("/dev/kmsg", "w") as log:
                 log.write(f"quest3-status: sticks reached {reach(samples)}\n")
+        if any(any(sample) for sample in down):
+            with open("/dev/kmsg", "w") as log:
+                log.write(f"quest3-status: buttons pressed {pressed(down)}\n")
 
 
 if __name__ == "__main__":

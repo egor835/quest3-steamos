@@ -787,6 +787,10 @@ public:
 			cd[j] = 0;
 			if (*cl == ';' || *cl == ',') cl++;
 			if (!path[0] || !cd[0]) continue;
+			if (cd[0] == 'l') {
+				if (slot) continue;
+				for (int k = 0; k < 5; k++) cd[k] = cd[k + 1];
+			}
 			CtlIn z = {}; bool sc; ctl_val(cd, z, &sc);
 			EVRInputError e = sc ? g_input->CreateScalarComponent(c, path, &ch[nc], VRScalarType_Absolute,
 			                                                      (!strcmp(cd, "sx") || !strcmp(cd, "sy")) ? VRScalarUnits_NormalizedTwoSided : VRScalarUnits_NormalizedOneSided)

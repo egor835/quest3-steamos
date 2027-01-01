@@ -20,10 +20,10 @@ def program():
 
 
 def picker(root):
-    text = (HERE.parent / "image" / "src" / "init" / "init").read_text()
+    text = (HERE.parent / "image" / "src" / "init" / "init").read_text(encoding="utf-8")
     code = text.split("CTL=$(python3 - \"$SD\" <<'PYEOF' 2>/dev/null\n", 1)[1].split("\nPYEOF\n", 1)[0]
     for place in ("/opt/steamvr", "/home/steamos", "/var/lib/q2"):
-        code = code.replace(f"'{place}/", f"'{root}{place}/")
+        code = code.replace(f"'{place}/", f"'{root.as_posix()}{place}/")
     return code
 
 
@@ -107,6 +107,24 @@ class SticksTest(unittest.TestCase):
         self.assertIn("LOG translation from oculus_touch: 1 rules; stick: {", text)
         self.assertIn("no translation", self.choose("/input/thumbstick", self.game("/input/thumbstick"))[0])
 
+    def test_x_and_y_are_on_the_left_only(self):
+        button = {"type": "button", "click": True, "touch": True}
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            profile = root / "opt/steamvr/drivers/frame_controller/resources/input/frame_controller_profile.json"
+            profile.parent.mkdir(parents=True)
+            sides = {"a": "right", "b": "right", "x": "right", "y": "right", "dpad_down": "left", "dpad_left": "left"}
+            profile.write_text(json.dumps({"controller_type": "frame_controller", "input_source": {f"/input/{name}": {**button, "side": side} for name, side in sides.items()}}))
+            result = subprocess.run([sys.executable, "-", str(root)], input=picker(root), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            parts = result.stdout.split("\nTYPE ")[1].split()[2].split(",")
+            inputs = json.loads((root / "var/lib/q2/vr/q2hmd/resources/input/q2_frame_controller_profile.json").read_text())["input_source"]
+        for part in ("/input/x/click=lac", "/input/x/touch=lat", "/input/y/click=lbc", "/input/y/touch=lbt", "/input/a/click=ac", "/input/dpad_down/click=ac", "/input/dpad_left/click=bc"):
+            self.assertIn(part, parts)
+        self.assertEqual([inputs[f"/input/{name}"].get("side") for name in ("x", "y", "a", "dpad_down")], [None, None, "right", "left"])
+        driver = (HERE.parent / "image/src/hmd/driver_q2hmd.cpp").read_text(encoding="utf-8")
+        self.assertIn("if (cd[0] == 'l') {\n\t\t\t\tif (slot) continue;", driver)
+
     def test_nothing_to_change(self):
         text, inputs = self.choose("/input/thumbstick", self.game("/input/thumbstick"))
         self.assertIn("/input/joystick", inputs)
@@ -114,6 +132,15 @@ class SticksTest(unittest.TestCase):
         for broken in ("{", '{"controller_type": "frame_controller", "bindings": 5}', '["controller_type"]'):
             text, inputs = self.choose("/input/thumbstick", broken)
             self.assertIn("\nTYPE frame_controller", text)
+
+    def test_pressed(self):
+        sticks = program()
+        data = bytearray(264)
+        struct.pack_into("<d", data, 8 + 96, 3)
+        struct.pack_into("<d", data, 8 + 128 + 96, 8)
+        self.assertEqual(sticks.buttons(data), (3, 8))
+        self.assertEqual(sticks.pressed([(0, 0), (1, 0), (2, 8)]), "left X Y; right Oculus")
+        self.assertEqual(sticks.pressed([(0, 0)]), "left none; right none")
 
     def test_reach(self):
         sticks = program()
