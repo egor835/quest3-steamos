@@ -12132,11 +12132,14 @@ class SleepSession:
 
     def run_watch(self):
         """q2-autosleep.service: sleep /var/lib/q2/autosleep seconds after the headset was taken off."""
-        fd, worn, seen, since = None, None, False, 0.0
+        fd, worn, seen, since, vr = None, None, False, 0.0, None
         while True:
             after = self.flag_int('autosleep', 0, 0, 86400)
             if not after:
                 return 0
+            was, vr = vr, self.read_text(self.p('/tmp/q2vr/state'))
+            if vr == 'starting' or vr != was:
+                since = self.mono()
             if (self.read_text(self.state_path) or 'idle') != 'idle':   # asleep: hold nothing open, count from the wake-up
                 if fd is not None:
                     os.close(fd)

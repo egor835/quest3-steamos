@@ -239,6 +239,8 @@ def nap(s):
     s.put('/run/q2sleep/state', 'standby'); s.sleep = back
 s = watch({1: ('prox', PROX(2)), 50: ('prox', PROX(3)), 70: nap, 900: quit_}); assert 'systemctl suspend -i' not in s.ran, s.t
 s = watch({1: ('prox', PROX(2)), 50: ('prox', PROX(3)), 70: nap, 100: ('prox', PROX(3)), 900: quit_}); assert 'systemctl suspend -i' in s.ran and 155 <= s.t < 175, s.t
+vr = lambda state: lambda s: s.put('/tmp/q2vr/state', state)
+s = watch({1: ('prox', PROX(2)), 100: ('prox', PROX(3)), 155: vr('starting'), 200: vr('running')}); assert 'systemctl suspend -i' in s.ran and 258 <= s.t < 275, s.t
 
 # init: same text, the display blanking q2sleep needs, sleep on once and off when its file is deleted
 init = (R / 'image/src/init/init').read_text(encoding='utf-8')
