@@ -650,7 +650,7 @@ Result: no jumping or frozen sabers in Beat Saber, and the hands in Gorilla Tag 
 
 The log says what happens when a hand is lost: the flags of the tracker's record go from `8f` to `8d`, with the record still valid. In 10 minutes the left hand was lost 9 times and the right one 12 times. That includes the times the controllers lay still. What the missing bit means exactly is not confirmed.
 
-## Streaming from a PC (the decoder works, no stream seen yet)
+## Streaming from a PC (a picture arrives, colours and smoothness not right yet)
 
 What was there, read from SteamOS's disk, Steam's logs and the published source of the video driver:
 
@@ -709,7 +709,20 @@ Tests: `tools/test_boot_memory.py` (start during sleep, waking, picture), `tools
 - The PC's driver (`driver_vrlink`, SteamVR 2.19.7) activates a headset only if its list of refresh rates is not empty. Its log shows the list as empty. It does not name this condition: the line "Re-requesting static props" shows a 1 for everything it prints. Found by reading the program's code.
 - Valve's client takes the list from the headset's own SteamVR. Our driver only filled it with the Quest 2's setting for streaming (`pcvr`), which is never on here.
 
-Now `driver_q2hmd` always names the refresh rate in use (72 or 90 Hz) on the Quest 3. The same value was set by this project's earlier streaming for the Quest 2 (commit `8b25605`). Test: `tools/test_stream_rates.py`, fails with the old driver. The log now also keeps more lines of Valve's client. Needs the GitHub build. Not tried on the headset yet.
+Now `driver_q2hmd` always names the refresh rate in use (72 or 90 Hz) on the Quest 3. The same value was set by this project's earlier streaming for the Quest 2 (commit `8b25605`). Test: `tools/test_stream_rates.py`, fails with the old driver. The log now also keeps more lines of Valve's client.
+
+**Fourth try (2027-01-01): the PC connects and its picture arrives.** It was pink, followed the head badly, was not smooth, and two Steam menus were open. Two streams of 36 s and 24 s.
+
+| What was seen | What the logs and SteamVR's files show | Now |
+| --- | --- | --- |
+| Pink | The PC's picture is raw YCbCr. SteamVR's shader for a picture with a menu over it (`distort_ps_achromatic_layered`) does not convert it, and SteamVR complained at every picture (`S_SPATIAL_ENCODING == 0`). Its shader without a menu converts, but leaves out the step to linear light, so the picture would be too bright | `quest3/src/stream.frag` replaces both, only if their checksums are the known ones. `stream off` and a start of SteamVR bring the originals back |
+| Two menus | The driver and `q2vrdash` keep the menus apart while `/dev/shm/q2pcvr.on` exists. Nothing on the Quest 3 made that file | `quest3/stream-watch` makes it while Valve's client runs. Right Oculus button: the headset's menu. Left Menu button: the PC's |
+| Not smooth, first stream | The network was fine for 15 s (1 of 1080 pictures with a fault), but in that time about one picture in five was skipped or shown twice in the headset. The client ran among all other programs, like any of them | `stream-watch` puts it on the fast cores, before games and Steam, and its network threads before that. Whether this is the cause is not proven |
+| Not smooth, second stream | The network: 176 of 1010 pictures were never sent, the rate fell from 199 to between 13 and 21 Mbit/s, and messages from the headset were lost, which carry the head's position | Wi-Fi does not save power during a stream. The PC was on Wi-Fi too, with a one-antenna card, so every picture went through the air twice. A network cable from the PC to the router should help most |
+
+The first stream ended because Valve's client crashed (signal 11), after the PC had heard nothing from it for about 3 s. The cause is not known. `stream-watch` now writes the client's last lines and, if SteamOS kept one, the crash's call list into the log, with the busiest threads and lost packets.
+
+The shader follows the Quest 2's (`q2pcvr.frag` in commit `e80e344`), with the layout of today's SteamVR, read from its own shaders. `quest3/test_stream_shader.py` draws with it and compares colours, both parts of the picture, a menu, and the headset's own games. It passes on the PC's graphics card. The shader is compiled on GitHub. Nothing of this was on the headset yet.
 
 Not known yet: whether the PC then sends a picture, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
 
