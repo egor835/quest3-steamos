@@ -141,8 +141,12 @@ class ImageTest(unittest.TestCase):
             image.build(*kernel_parts(self.folder, ["ufs_qcom"]))
 
     def test_backup(self):
-        driver = self.folder / "ufs_qcom.ko"
-        driver.write_bytes(b"\0vermagic=5.10.252-test SMP\0depends=phy-qcom-ufs\0")
+        driver = self.folder / "storage"
+        driver.mkdir()
+        (driver / "ufs_qcom.ko").write_bytes(b"\0vermagic=5.10.252-test SMP\0depends=phy-qcom-ufs,ufshcd-crypto-qti\0")
+        with mock.patch.object(image.check_module, "problems", return_value=([], 0, [])), self.assertRaisesRegex(ValueError, "needs ufshcd_crypto_qti|missing for the storage"):
+            image.build(*kernel_parts(self.folder), keep=driver)
+        (driver / "ufshcd-crypto-qti.ko").write_bytes(b"\0vermagic=5.10.252-test SMP\0depends=crypto-qti-common\0")
         program = self.folder / "prebuilt"
         program.mkdir()
         for name in ("picture", "q3keep"):
@@ -153,6 +157,7 @@ class ImageTest(unittest.TestCase):
         files = self.contents(made)
         storage = files["lib/storage/order"].decode().split()
         self.assertEqual(storage[-1], "ufs_qcom.ko")
+        self.assertLess(storage.index("ufshcd_crypto_qti.ko"), storage.index("ufs_qcom.ko"))
         self.assertIn("phy_qcom_ufs_qmp_v4_anarok.ko", storage)
         self.assertTrue(all(f"lib/storage/{name}" in files for name in storage) and not set(storage) & set(order))
         self.assertIn(b"quest3_keep=1", made[44:1580])

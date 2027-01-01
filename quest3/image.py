@@ -26,6 +26,7 @@ SOUND = ("qrtr", "qrtr_smd", "qcom_q6v5_pas", "frpc_adsprpc", "slimbus", "stub_r
          "wcd9xxx_dlkm", "mbhc_dlkm", "stub_dlkm", "wcd938x_dlkm", "hdmi_dlkm", "wcd937x_dlkm", "wsa883x_dlkm", "lpass_cdc_dlkm", "lpass_cdc_rx_macro_dlkm", "lpass_cdc_tx_macro_dlkm", "lpass_cdc_va_macro_dlkm",
          "lpass_cdc_wsa_macro_dlkm", "lpass_cdc_wsa2_macro_dlkm", "audpkt_ion_dlkm", "audio_pkt_dlkm", "snd_soc_max98388", "snd_soc_ak4333", "slim_qcom_ngd_ctrl", "btpower", "bt_fm_slim", "machine_dlkm")
 GUARDED, GUARD = {"syncboss_spi", "meta_swd"}, b"refused (Quest 3S SteamOS port)"
+STORAGE = "phy_qcom_ufs", "phy_qcom_ufs_qmp_v4_anarok", "ufshcd_crypto_qti", "ufs_qcom"
 WIFI = "qrtr", "qrtr_mhi", "btpower", "wlan"
 NOT_FOR_US = {"init", "etc/q3s-storage", "etc/q3s-hardware", "etc/q3s-sound", "lib/modules/modules.load.late", "usr/share/q3smesa.tar.gz", "usr/share/q3smodules.tar.gz",
               "usr/share/q3stu.tar.gz", "usr/share/q3saudio.tar.gz", "usr/share/q3sgpu-android.tar.gz", "usr/share/q3sfw/a650_gmu.bin", "usr/share/q3sfw/a650_sqe.fw"}
@@ -86,55 +87,30 @@ def graphics(firmware, test=None):
     return (port.unpacked(test) if test else []) + found
 
 
-def storage(driver, modules_path, order):
-    data = driver.read_bytes()
-    wrong = check_module.problems(data, modules_path)[0]
-    if wrong:
-        raise ValueError(f"the storage driver does not fit: {'; '.join(wrong)}")
-    names = {}
+def storage(folder, modules_path, order):
+    data, needs = {}, dependencies(modules_path)
     with tarfile.open(modules_path) as files:
         for item in files:
             if item.isfile() and item.name.endswith(".ko"):
-                names[plain(item.name)] = files.extractfile(item).read()
-    needs = re.search(rb"\0depends=([^\0]*)\0", data)[1].decode().split(",")
-    wanted = load_order([f"{name}.ko" for name in names], dependencies(modules_path), [name for name in ("phy_qcom_ufs", "phy_qcom_ufs_qmp_v4_anarok", *needs) if name], order)
-    if (missing := {plain(name) for name in ("phy_qcom_ufs_qmp_v4_anarok", *needs) if name} - {plain(name) for name in [*wanted, *order]}):
-        raise ValueError(f"the storage driver needs {sorted(missing)}")
-    found = [(f"lib/storage/{name}", names[plain(name)], 0o100644) for name in wanted] + [("lib/storage/ufs_qcom.ko", data, 0o100644)]
-    return [("lib/storage", b"", 0o40755), *found, ("lib/storage/order", ("\n".join([*wanted, "ufs_qcom.ko"]) + "\n").encode(), 0o100644), ("usr/bin/q3keep", (HERE / "prebuilt" / "q3keep").read_bytes(), 0o100755)]
-
-
-def text(name):
-    return (HERE / name).read_bytes().replace(b"\r\n", b"\n")
-
-
-def lighter(archive):
-    small = io.BytesIO()
-    with tarfile.open(archive) as old, tarfile.open(fileobj=small, mode="w", format=tarfile.GNU_FORMAT) as new:
-        for item in old:
-            if not re.search(r"lvp|/include/|/pkgconfig/", item.name):
-                new.addfile(item, old.extractfile(item) if item.isfile() else None)
-    return gzip.compress(small.getvalue(), 6, mtime=0)
-
-
-def desktop(mesa):
-    _, tools = port.alpine(USB_IMAGE.read_bytes())
-    files = {name: (data, mode) for name, data, mode in [*port.tools(tools), *port.steamos(HERE / "prebuilt" / "q3nbd")] if name not in NOT_FOR_US}
-    root, mode = files["etc/q3s"]
-    files["etc/q3s"] = root + b"\n" + text("steamos-root"), mode
-    for name, (data, mode) in files.items():
-        if b"\0" not in data:
-            files[name] = data.replace(b"Quest 3S", b"Quest 3").replace(b"hostname quest3s", b"hostname quest3"), mode
-    files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/quest3-settings": (text("steamos-settings"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
-              "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
-              "etc/quest3-vr": (text("steamos-vr"), 0o100755), "etc/quest3-tracking": (text("steamos-tracking"), 0o100755), "etc/quest3-receive": (text("steamos-receive"), 0o100755),
-              "etc/quest3-tracking-load": (text("steamos-tracking-load"), 0o100755), "etc/quest3-off": (text("steamos-off"), 0o100755), "etc/quest3-motion": (text("steamos-motion"), 0o100755), "etc/quest3-sound": (text("steamos-sound"), 0o100755),
-              "etc/quest3-bluetooth": (text("steamos-bluetooth"), 0o100755), "etc/quest3-power": (text("steamos-power"), 0o100755), "etc/quest3-bt": (text("steamos-bt"), 0o100755), "etc/quest3-floor": (text("steamos-floor"), 0o100755), "etc/quest3-sticks": (text("steamos-sticks"), 0o100755), "etc/quest3-translator": (text("steamos-translator"), 0o100755), "etc/quest3-pipe": (text("steamos-pipe"), 0o100755), "etc/quest3-ear": (text("steamos-ear"), 0o100755),
-              "usr/share/q3svr/driver_q2hmd.so": (settings_in_memory(port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes())).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
-              "usr/share/q3svr/libq2vrdisplay.so": (settings_in_memory((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes()), 0o100644),
-              "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
-              "usr/share/quest3gl.tar.gz": (lighter(mesa), 0o100644)}
-    return [(name, data, mode) for name, (data, mode) in files.items()]
+                data[plain(item.name)] = files.extractfile(item).read()
+    for path in sorted(folder.glob("*.ko")):
+        driver = path.read_bytes()
+        wrong = check_module.problems(driver, modules_path)[0]
+        if wrong:
+            raise ValueError(f"the driver {path.name} does not fit: {'; '.join(wrong)}")
+        data[plain(path.name)] = driver
+        needs[path.name] = [f"{name}.ko" for name in re.search(rb"\0depends=([^\0]*)\0", driver)[1].decode().split(",") if name]
+    there = {plain(name): [plain(other) for other in others] for name, others in needs.items()}
+    wanted = [plain(name) for name in load_order([f"{name}.ko" for name in data], needs, STORAGE, order)]
+    ready = {plain(name) for name in order}
+    for name in wanted:
+        if missing := set(there.get(name, [])) - ready:
+            raise ValueError(f"the driver {name} needs {' '.join(sorted(missing))}")
+        ready.add(name)
+    if missing := set(STORAGE) - ready:
+        raise ValueError(f"missing for the storage: {' '.join(sorted(missing))}")
+    return [("lib/storage", b"", 0o40755), *((f"lib/storage/{name}.ko", data[name], 0o100644) for name in wanted),
+            ("lib/storage/order", ("".join(f"{name}.ko\n" for name in wanted)).encode(), 0o100644), ("usr/bin/q3keep", (HERE / "prebuilt" / "q3keep").read_bytes(), 0o100755)]
 
 
 def build(kernel_path, modules_path, extra=(), mesa=None, keep=None):
@@ -188,7 +164,7 @@ def main(arguments=None):
     options.add_argument("--out", type=pathlib.Path)
     chosen = options.parse_args(arguments)
     if chosen.backup:
-        image, _ = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", keep=HERE / "prebuilt" / "kernel" / "ufs_qcom.ko")
+        image, _ = build(chosen.parts / "Image", chosen.parts / "modules.tar.gz", keep=HERE / "prebuilt" / "kernel" / "storage")
         out = chosen.out or HERE / "backup.img"
         out.write_bytes(image)
         print(f"{out}: {len(image) / 2**20:.1f} MiB")

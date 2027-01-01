@@ -130,7 +130,7 @@ def image_is_fresh():
 
 
 def backup_image_is_fresh():
-    sources = [HERE / "init", HERE / "image.py", HERE / "prebuilt" / "q3keep", HERE / "prebuilt" / "picture", HERE / "prebuilt" / "kernel" / "ufs_qcom.ko", PARTS / "Image", PARTS / "modules.tar.gz"]
+    sources = [HERE / "init", HERE / "image.py", HERE / "prebuilt" / "q3keep", HERE / "prebuilt" / "picture", *(HERE / "prebuilt" / "kernel" / "storage").glob("*.ko"), PARTS / "Image", PARTS / "modules.tar.gz"]
     return backup.IMAGE.is_file() and backup.IMAGE.stat().st_mtime > newest(sources)
 
 

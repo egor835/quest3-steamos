@@ -84,19 +84,16 @@ jobs:
       - name: Put the storage driver into the repository
         shell: bash
         run: |
-          place=quest3/prebuilt/kernel
+          place=quest3/prebuilt/kernel/storage
+          rm -rf $place quest3/prebuilt/kernel/ufs_qcom.ko
           mkdir -p $place
-          cp "$(find stage -name 'ufs-qcom.ko' -o -name 'ufs_qcom.ko' | head -n 1)" $place/ufs_qcom.ko
-          modinfo $place/ufs_qcom.ko
-          nm -u $place/ufs_qcom.ko | xargs
-          find stage -name '*ufs*.ko'
-          grep -i ufs out/modules.builtin || true
+          for name in ufs_qcom ufshcd-crypto-qti; do cp "$(find stage -name "$name.ko" | head -n 1)" $place/; done
           tar -C stage -czf modules.tar.gz lib
-          python3 -B quest3/check_module.py $place/ufs_qcom.ko modules.tar.gz
+          for file in $place/*.ko; do modinfo $file; python3 -B quest3/check_module.py $file modules.tar.gz; done
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add $place/ufs_qcom.ko
+          git add -A quest3/prebuilt/kernel
           git diff --cached --quiet && exit 0
-          git commit -m "Quest 3: the storage driver for the backup, built from the sources [skip ci]"
+          git commit -m "Quest 3: the storage drivers for the backup, built from the sources [skip ci]"
           git pull --rebase
           git push
