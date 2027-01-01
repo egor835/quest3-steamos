@@ -113,6 +113,39 @@ def storage(folder, modules_path, order):
             ("lib/storage/order", ("".join(f"{name}.ko\n" for name in wanted)).encode(), 0o100644), ("usr/bin/q3keep", (HERE / "prebuilt" / "q3keep").read_bytes(), 0o100755)]
 
 
+def text(name):
+    return (HERE / name).read_bytes().replace(b"\r\n", b"\n")
+
+
+def lighter(archive):
+    small = io.BytesIO()
+    with tarfile.open(archive) as old, tarfile.open(fileobj=small, mode="w", format=tarfile.GNU_FORMAT) as new:
+        for item in old:
+            if not re.search(r"lvp|/include/|/pkgconfig/", item.name):
+                new.addfile(item, old.extractfile(item) if item.isfile() else None)
+    return gzip.compress(small.getvalue(), 6, mtime=0)
+
+
+def desktop(mesa):
+    _, tools = port.alpine(USB_IMAGE.read_bytes())
+    files = {name: (data, mode) for name, data, mode in [*port.tools(tools), *port.steamos(HERE / "prebuilt" / "q3nbd")] if name not in NOT_FOR_US}
+    root, mode = files["etc/q3s"]
+    files["etc/q3s"] = root + b"\n" + text("steamos-root"), mode
+    for name, (data, mode) in files.items():
+        if b"\0" not in data:
+            files[name] = data.replace(b"Quest 3S", b"Quest 3").replace(b"hostname quest3s", b"hostname quest3"), mode
+    files |= {"etc/quest3": (b"eureka\n", 0o100644), "etc/quest3-status": (text("steamos-status"), 0o100755), "etc/quest3-settings": (text("steamos-settings"), 0o100755), "etc/steamos-start": (text("steamos-start"), 0o100644),
+              "etc/quest3-wifi": (text("steamos-wifi"), 0o100755), "etc/quest3-wifi-choose": (text("steamos-wifi-choose"), 0o100755),
+              "etc/quest3-vr": (text("steamos-vr"), 0o100755), "etc/quest3-tracking": (text("steamos-tracking"), 0o100755), "etc/quest3-receive": (text("steamos-receive"), 0o100755),
+              "etc/quest3-tracking-load": (text("steamos-tracking-load"), 0o100755), "etc/quest3-off": (text("steamos-off"), 0o100755), "etc/quest3-motion": (text("steamos-motion"), 0o100755), "etc/quest3-sound": (text("steamos-sound"), 0o100755),
+              "etc/quest3-bluetooth": (text("steamos-bluetooth"), 0o100755), "etc/quest3-power": (text("steamos-power"), 0o100755), "etc/quest3-bt": (text("steamos-bt"), 0o100755), "etc/quest3-floor": (text("steamos-floor"), 0o100755), "etc/quest3-sticks": (text("steamos-sticks"), 0o100755), "etc/quest3-translator": (text("steamos-translator"), 0o100755), "etc/quest3-pipe": (text("steamos-pipe"), 0o100755), "etc/quest3-ear": (text("steamos-ear"), 0o100755),
+              "usr/share/q3svr/driver_q2hmd.so": (settings_in_memory(port.driver((HERE / "prebuilt" / "driver_q2hmd.so").read_bytes())).replace(b"Quest 3S SteamOS\0", b"Quest 3 SteamOS\0\0"), 0o100644),
+              "usr/share/q3svr/libq2vrdisplay.so": (settings_in_memory((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes()), 0o100644),
+              "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
+              "usr/share/quest3gl.tar.gz": (lighter(mesa), 0o100644)}
+    return [(name, data, mode) for name, (data, mode) in files.items()]
+
+
 def build(kernel_path, modules_path, extra=(), mesa=None, keep=None):
     kernel, drivers = port.built(kernel_path, modules_path)
     forbidden = words("quest3-left-out.txt")
