@@ -14,7 +14,15 @@ rm -f $NR/opt/q3s/firmware/PROX_PS_* $NR/var/lib/q3s/sleepprox
 if [ -e /run/quest3-prox/PROX_PS_CANC ] && [ ! -e $NR/var/lib/quest3/noprox ]; then
   cp /run/quest3-prox/PROX_PS_* $NR/opt/q3s/firmware/
   echo 1 > $NR/var/lib/q3s/sleepprox
+  [ -e $NR/var/lib/q3s/autosleep ] || echo 60 > $NR/var/lib/q3s/autosleep
 fi
+mkdir -p $W/q3s-autosleep.service.d
+cat > $W/q3s-autosleep.service.d/quest3.conf <<'CONF'
+[Service]
+ExecStart=
+ExecStart=/bin/sh -c 'until grep -qa META /dev/shm/q2pose 2>/dev/null; do sleep 2; done; exec /usr/bin/q3ssleep watch'
+CONF
+ln -sf ../q3s-autosleep.service $W/multi-user.target.wants/q3s-autosleep.service
 packer=zstd
 [ ! -e $NR/var/lib/quest3/lz4 ] || packer=lz4
 sed -i "s/^compression-algorithm = .*/compression-algorithm = $packer/" $NR/etc/systemd/zram-generator.conf 2>/dev/null || :

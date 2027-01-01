@@ -1056,6 +1056,7 @@ class SleepSession:
                 if fd is None:
                     self.sleep(10.0)
                     continue
+                worn = None
             r, _, _ = self.select_fn([fd], [], [], 2.0)
             if r:
                 try:
@@ -1070,10 +1071,10 @@ class SleepSession:
                     self.sleep(0.5)
                 elif v != worn:
                     worn, since, seen = v, self.mono(), seen or v
-                    self.log('headset %s' % ('put on' if v else 'taken off'))
+                    self.log('headset %s' % ('put on' if v else 'taken off'), to_kmsg=True)
             # Not before it was seen on a head once: a sensor that never reports that must not put the headset to sleep.
             if seen and worn is False and self.mono() - since >= max(5, after):
-                self.log('taken off %d s ago - going to sleep' % (self.mono() - since))
+                self.log('taken off %d s ago - going to sleep' % (self.mono() - since), to_kmsg=True)
                 since = self.mono()
                 rc, _, err = self._run(['systemctl', 'suspend', '-i'], timeout=30)
                 if rc != 0:

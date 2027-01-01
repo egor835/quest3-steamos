@@ -226,6 +226,12 @@ quit_ = lambda s: s.put('/var/lib/q2/autosleep', 0)
 s = watch({1: ('prox', PROX(2)), 100: ('prox', PROX(3))}); assert 'systemctl suspend -i' in s.ran and 160 <= s.t < 175, (s.t, s.ran)
 s = watch({1: ('prox', PROX(3)), 900: quit_}); assert 'systemctl suspend -i' not in s.ran
 s = watch({1: ('prox', PROX(2)), 100: ('prox', PROX(3)), 140: ('prox', PROX(2)), 900: quit_}); assert 'systemctl suspend -i' not in s.ran
+def nap(s):
+    real = s.sleep
+    def back(x): real(x); s.put('/run/q2sleep/state', 'idle'); s.sleep = real
+    s.put('/run/q2sleep/state', 'standby'); s.sleep = back
+s = watch({1: ('prox', PROX(2)), 50: ('prox', PROX(3)), 70: nap, 900: quit_}); assert 'systemctl suspend -i' not in s.ran, s.t
+s = watch({1: ('prox', PROX(2)), 50: ('prox', PROX(3)), 70: nap, 100: ('prox', PROX(3)), 900: quit_}); assert 'systemctl suspend -i' in s.ran and 155 <= s.t < 175, s.t
 
 # init: same text, the display blanking q2sleep needs, sleep on once and off when its file is deleted
 init = (R / 'image/src/init/init').read_text(encoding='utf-8')
