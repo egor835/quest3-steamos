@@ -19,7 +19,7 @@
 static int chip = -1, heap = -1, streaming[2], minimum = 10, lead;
 static uint32_t width, height, line, rows, size[2], count[2];
 static struct { int queued, fd; uint32_t length; } slot[2][32];
-static int waiting[32], first, last, finished = -1;
+static int waiting[32], first, last, finished = -1, turn;
 static unsigned seen;
 static int dmabufs[64], dmabuf_count;
 
@@ -89,9 +89,9 @@ static int dequeue(struct v4l2_buffer *b)
 		finished = -1;
 		return 0;
 	}
-	uint32_t i = 0;
+	uint32_t i = count[1];
 	if (first == last) { errno = EAGAIN; return -1; }
-	while (i < count[1] && !slot[1][i].queued) i++;
+	for (uint32_t k = 0; k < count[1]; k++) if (slot[1][k].queued && (i == count[1] || slot[1][k].queued < slot[1][i].queued)) i = k;
 	NEED(i < count[1]);
 	unsigned char *d = mmap(NULL, slot[1][i].length, PROT_READ | PROT_WRITE, MAP_SHARED, slot[1][i].fd, 0);
 	NEED(d != MAP_FAILED);
@@ -146,7 +146,7 @@ int raw_ioctl(int fd, unsigned long number, void *arg)
 		struct v4l2_requestbuffers *r = arg;
 		int side = r->type != PICTURES;
 		NEED(r->memory == V4L2_MEMORY_DMABUF);
-		count[side] = r->count = r->count && (int)r->count < minimum ? (uint32_t)minimum : r->count;
+		count[side] = r->count = !side && r->count && (int)r->count < minimum ? (uint32_t)minimum : r->count;
 		memset(slot[side], 0, sizeof(slot[side]));
 		return 0;
 	}
@@ -156,7 +156,7 @@ int raw_ioctl(int fd, unsigned long number, void *arg)
 		NEED(b->memory == V4L2_MEMORY_DMABUF && b->length == 1 && b->index < count[side] && is_dmabuf(b->m.planes[0].m.fd));
 		NEED(!slot[side][b->index].queued && b->m.planes[0].length >= size[side] && !b->flags);
 		NEED(side || (streaming[0] && streaming[1] && b->m.planes[0].bytesused == size[0]));
-		slot[side][b->index].queued = 1;
+		slot[side][b->index].queued = ++turn;
 		slot[side][b->index].fd = b->m.planes[0].m.fd;
 		slot[side][b->index].length = b->m.planes[0].length;
 		if (!side) waiting[last++ % 32] = b->index;

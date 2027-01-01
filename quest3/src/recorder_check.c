@@ -140,7 +140,12 @@ int main(int argc, char **argv)
 		if (b.flags & V4L2_BUF_FLAG_KEYFRAME) keys++;
 		bytes += plane.bytesused;
 		fwrite(out[b.index].at, 1, plane.bytesused, file);
-		if (ioctl(v, VIDIOC_QBUF, &out[b.index].b)) FAIL("a used buffer");
+		out[b.index].used = 0;
+		struct one *next = &out[(b.index + 1) & 7];
+		if (!next->used) {
+			if (ioctl(v, VIDIOC_QBUF, &next->b)) FAIL("a used buffer");
+			next->used = 1;
+		}
 	}
 	type = PACKETS;
 	ioctl(v, VIDIOC_STREAMOFF, &type);

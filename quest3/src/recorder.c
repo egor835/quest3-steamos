@@ -183,11 +183,17 @@ static int request(struct encoder *e, struct v4l2_requestbuffers *r)
 {
 	struct side *s = &e->side[r->type == PACKETS];
 	struct v4l2_requestbuffers q = { .count = r->count, .type = r->type, .memory = V4L2_MEMORY_DMABUF };
-	uint32_t most = r->type == PICTURES ? 3 : 6;
 	release(e, r->type);
-	if (q.count > most) q.count = most;
+	if (r->type == PACKETS && q.count) q.count = ROOM;
+	else if (q.count > 3) q.count = 3;
 	if (raw_ioctl(e->fd, VIDIOC_REQBUFS, &q)) return -1;
 	s->count = q.count < ROOM ? q.count : ROOM;
+	if (r->count && r->type == PACKETS && s->count < ROOM) {
+		say("the chip has room for %u packets, Steam needs %u", s->count, ROOM);
+		release(e, r->type);
+		errno = ENOMEM;
+		return -1;
+	}
 	if (r->count && get_memory(e, s)) {
 		say("no memory for %u buffers of %u bytes", s->count, s->size);
 		release(e, r->type);
