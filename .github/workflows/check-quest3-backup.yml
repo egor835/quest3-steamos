@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   check:
@@ -16,3 +17,26 @@ jobs:
         run: |
           file quest3/prebuilt/q3keep
           Q3KEEP=quest3/prebuilt/q3keep python3 -B quest3/test_backup.py
+      - name: The backup image with the real kernel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in 52842886503 52897185050; do
+            rm -rf quest3/parts && mkdir -p quest3/parts
+            gh run download $run -n quest3-kernel -D quest3/parts
+            python3 -B quest3/image.py --backup --out /tmp/backup.img
+            python3 -B - <<'P'
+          import struct, sys, zlib
+          sys.path.insert(0, "quest3")
+          import image
+          made = open("/tmp/backup.img", "rb").read()
+          kernel, ramdisk = struct.unpack_from("<2I", made, 8)
+          rest, files = made[4096 + -(-kernel // 4096) * 4096:][4:ramdisk], {}
+          while rest:
+              unzip = zlib.decompressobj(31)
+              files.update({name: data for name, data, _ in image.port.cpio(unzip.decompress(rest))})
+              rest = unzip.unused_data
+          print(files["lib/storage/order"].decode().split())
+          print("first:", len(files["lib/modules/quest3.order"].decode().split()), "drivers; insmod, sort, seq:", [name for name in files if name.rsplit("/")[-1] in ("insmod", "seq", "sed", "reboot")])
+          P
+          done
