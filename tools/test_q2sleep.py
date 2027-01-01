@@ -149,6 +149,13 @@ check_awake(s); assert not any('stop' in a or 'poweroff' in a for a in s.ran), s
 for code in (115, 114): s = world(script={5: KEY(code)}); assert s.run_standby() == 0 and s.t < 10; check_awake(s)
 s = world(script={5: lambda s: s.put('/run/q2sleep/wake', '')}); assert s.run_standby() == 0 and s.t < 10; check_awake(s)
 s = world(flags={'sleeptimeout': 60}); assert s.run_standby() == 0 and 60 <= s.t < 65; check_awake(s)
+def deaf(times):
+    s = world(script={5: KEY(116)}); real, left = s._run_cmd, [times]
+    def run(a, **k):
+        if 'set-sink-mute' in a and a[-1] == '0' and left[0]: left[0] -= 1; return 1, '', 'timeout'
+        return real(a, **k)
+    s._run_cmd = run; assert s.run_standby() == 0; return s
+check_awake(deaf(2)); s = deaf(99); assert s.muted and s.t < 15 and s.get('/run/q2sleep/state') == 'idle'
 # signals and errors at any point of it
 s = world(script={5: q.SleepInterrupted}); assert s.run_standby() == 0; check_awake(s)
 s = world(script={5: RuntimeError}); assert s.run_standby() == 1; check_awake(s)

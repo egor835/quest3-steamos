@@ -1,6 +1,11 @@
 #!/bin/bash
 say() { echo "quest3-tracking: $*" > /dev/kmsg; }
 lines() { sed -u -E 's/(serial[^:=]*[:=] *)[^ ,]+/\1<hidden>/Ig; s/\b[0-9a-f]{16}\b/<id>/Ig' | cut -c1-260 | while IFS= read -r line; do say "| $line"; done; }
+desk() { timeout 5 setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/steamos XDG_RUNTIME_DIR=/run/user/1000 LC_ALL=C "$@" 2>&1; }
+sound_state() {
+  say "== sound after waking: $(desk pactl get-default-sink), $(desk pactl get-sink-mute @DEFAULT_SINK@), $(desk pactl get-sink-volume @DEFAULT_SINK@ | grep -o '[0-9]*%' | head -n 1)"
+  { desk pactl list short sinks; desk pactl list sink-inputs | grep -E 'Sink Input|Corked|Mute|Volume:|application.name'; } | tail -n 40 | lines
+}
 state() { echo "$*" > /run/quest3-tracking; }
 own=/var/lib/quest3
 mkdir -p $own
@@ -58,12 +63,18 @@ while :; do
       say "== jumps of the head position after waking"
       python3 /opt/quest3/jumps 60 2>&1 | lines &
     fi
-    if [ $woke -ge 0 ] && [ $((second - woke)) -eq 30 ]; then
+    if [ $woke -ge 0 ] && [ $((second - woke)) -eq 70 ]; then
       woke=-1
+      say "== SteamVR's clock after waking"
+      grep -a -h 'after sleep: ' /var/log/q3s/vrlogs/vrdash.txt 2>/dev/null | tail -n 13 | lines
+      sound_state
+    fi
+    if [ $woke -ge 0 ] && [ $((second - woke)) -eq 30 ]; then
+      sound_state
       say "== head position in the 30 s after waking"
       tail -n 32 /var/log/q3s/metapose.txt 2>/dev/null | lines
       say "== the screens' refreshes counted over the sleep"
-      grep -a -h 'vblank ticks' /tmp/q2vrdisplay-*.log /var/log/q3s/vrlogs/vrcompositor-stdout.txt 2>/dev/null | tail -n 6 | lines
+      grep -a -h 'vblank ticks' /tmp/q2vrdisplay-*.log /var/log/q3s/vrlogs/vr*-stdout.txt 2>/dev/null | tail -n 6 | lines
     fi
     sleep 1
   done

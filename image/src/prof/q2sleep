@@ -454,31 +454,37 @@ class SleepSession:
         try:
             rc, out, _ = self.as_user(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'])
             if rc != 0 or 'mute:' not in out.lower():
-                self.log('audio: get-sink-mute unavailable (rc=%d) - leaving audio as-is' % rc)
+                self.log('audio: get-sink-mute unavailable (rc=%d) - leaving audio as-is' % rc, to_kmsg=True)
                 return None
             if 'yes' in out.lower().split('mute:', 1)[1]:
-                self.log('audio: sink was already muted - leaving as-is (will not unmute on wake)')
+                self.log('audio: sink was already muted - leaving as-is (will not unmute on wake)', to_kmsg=True)
                 return None
             self.undo['muted'] = True   # before the change, see save_undo
             self.save_undo()
             rc, _, err = self.as_user(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '1'])
             if rc == 0:
-                self.log('audio: muted default sink (will unmute on wake)')
+                self.log('audio: muted default sink (will unmute on wake)', to_kmsg=True)
                 return 'muted_by_us'
             self.undo['muted'] = False
-            self.log('audio: set-sink-mute failed: %s' % err.strip()[:120])
+            self.log('audio: set-sink-mute failed: %s' % err.strip()[:120], to_kmsg=True)
         except Exception as e:
-            self.log('audio: mute skipped (%s)' % e)
+            self.log('audio: mute skipped (%s)' % e, to_kmsg=True)
         return None
 
     def unmute_audio(self, token):
         if token != 'muted_by_us':
             return
         try:
-            rc, _, err = self.as_user(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '0'])
-            self.log('audio: restore unmute rc=%d %s' % (rc, err.strip()[:120] if rc else ''))
+            for attempt in range(3):
+                rc, _, err = self.as_user(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '0'])
+                known, out, _ = self.as_user(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'])
+                if rc == 0 and known == 0 and 'yes' not in out.lower():
+                    self.log('audio: sound is on again, attempt %d' % (attempt + 1), to_kmsg=True)
+                    return
+                self.sleep(0.5)
+            self.log('audio: still muted after 3 attempts, rc=%d %s' % (rc, err.strip()[:120]), to_kmsg=True)
         except Exception as e:
-            self.log('audio: restore unmute exception: %s' % e)
+            self.log('audio: restore unmute exception: %s' % e, to_kmsg=True)
 
     def input_devices(self):
         out = {}

@@ -5492,6 +5492,22 @@ def drawn_report(path='/dev/shm/q3heads', poses=None, fr=None, clock=None):
     best = min(found); worst = max(found)
     log('pictures of the game: drawn for %d ms after the start of the frame (fits to %.3f degrees, %s, at worst %.3f), a frame starts every %.1f ms' %
         (best[1], best[0], ', '.join('%.3f at %d' % (s, ms) for s, ms in found if ms in (13, 25, 40, 55)), worst[0], 1000 * (fr[-1].systime - fr[0].systime) / max(1, len(fr) - 1)))
+class Woke:
+    def __init__(s): s.last = None; s.begin = None; s.seen = []
+    def step(s, now, read, say=log):
+        slept = now - s.last if s.last is not None else 0
+        s.last = now
+        if slept > 5: s.begin = now; s.seen = []; say('after sleep: SteamVR stood still for %.1f s' % slept)
+        if s.begin is None: return
+        fr = sorted(read(32), key=lambda x: x.index)
+        if fr: s.seen.append((now, fr[-1].index, fr[-1].systime))
+        if len(s.seen) > 1 and now - s.seen[0][0] >= 5:
+            (t0, n0, s0), (t1, n1, s1) = s.seen[0], s.seen[-1]
+            say('after sleep: %.0f s, newest frame %d, clock minus its time %.1f ms at least, %.1f at most, %.2f ms a frame' % (now - s.begin, n1,
+                1000 * min(t - at for t, _, at in s.seen), 1000 * max(t - at for t, _, at in s.seen), 1000 * (s1 - s0) / max(1, n1 - n0)))
+            s.seen = []
+        if now - s.begin > 61: s.begin = None
+woke = Woke()
 t_timing = t_tune = time.time()
 try: tuner = make_tuner()
 except Exception as e: tuner = None; log('no measuring of games: %s' % e)
@@ -5558,6 +5574,9 @@ def step():
             else: log('bench: no IVRSettings_003 (%d)' % e4.value)
     except Exception:
         pass
+    if timings:
+        try: woke.step(time.monotonic(), frames)
+        except Exception as e: log('after sleep: %s' % e)
     if timings and time.time() - t_timing > (10 if os.path.exists('/tmp/q2dashreq') else 60):      # often only for the benchmarks
         t_timing = time.time()
         try: timing_report(); where_report(); drawn_report()
@@ -11476,31 +11495,37 @@ class SleepSession:
         try:
             rc, out, _ = self.as_user(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'])
             if rc != 0 or 'mute:' not in out.lower():
-                self.log('audio: get-sink-mute unavailable (rc=%d) - leaving audio as-is' % rc)
+                self.log('audio: get-sink-mute unavailable (rc=%d) - leaving audio as-is' % rc, to_kmsg=True)
                 return None
             if 'yes' in out.lower().split('mute:', 1)[1]:
-                self.log('audio: sink was already muted - leaving as-is (will not unmute on wake)')
+                self.log('audio: sink was already muted - leaving as-is (will not unmute on wake)', to_kmsg=True)
                 return None
             self.undo['muted'] = True   # before the change, see save_undo
             self.save_undo()
             rc, _, err = self.as_user(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '1'])
             if rc == 0:
-                self.log('audio: muted default sink (will unmute on wake)')
+                self.log('audio: muted default sink (will unmute on wake)', to_kmsg=True)
                 return 'muted_by_us'
             self.undo['muted'] = False
-            self.log('audio: set-sink-mute failed: %s' % err.strip()[:120])
+            self.log('audio: set-sink-mute failed: %s' % err.strip()[:120], to_kmsg=True)
         except Exception as e:
-            self.log('audio: mute skipped (%s)' % e)
+            self.log('audio: mute skipped (%s)' % e, to_kmsg=True)
         return None
 
     def unmute_audio(self, token):
         if token != 'muted_by_us':
             return
         try:
-            rc, _, err = self.as_user(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '0'])
-            self.log('audio: restore unmute rc=%d %s' % (rc, err.strip()[:120] if rc else ''))
+            for attempt in range(3):
+                rc, _, err = self.as_user(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '0'])
+                known, out, _ = self.as_user(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'])
+                if rc == 0 and known == 0 and 'yes' not in out.lower():
+                    self.log('audio: sound is on again, attempt %d' % (attempt + 1), to_kmsg=True)
+                    return
+                self.sleep(0.5)
+            self.log('audio: still muted after 3 attempts, rc=%d %s' % (rc, err.strip()[:120]), to_kmsg=True)
         except Exception as e:
-            self.log('audio: restore unmute exception: %s' % e)
+            self.log('audio: restore unmute exception: %s' % e, to_kmsg=True)
 
     def input_devices(self):
         out = {}

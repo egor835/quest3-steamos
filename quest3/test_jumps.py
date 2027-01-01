@@ -3,12 +3,40 @@ import importlib.util
 import math
 import pathlib
 import re
+import types
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 loader = importlib.machinery.SourceFileLoader("steamos_jumps", str(HERE / "steamos-jumps"))
 jumps = importlib.util.module_from_spec(importlib.util.spec_from_loader("steamos_jumps", loader))
 loader.exec_module(jumps)
+
+INIT = (HERE.parent / "image/src/init/init").read_text(encoding="utf-8")
+
+
+class WokeTest(unittest.TestCase):
+    def run_with(self, wrong):
+        said = []
+        names = {"log": said.append}
+        exec(INIT[INIT.index("class Woke:\n"):INIT.index("woke = Woke()\n")], names)
+        woke = names["Woke"]()
+        for tick in range(1000):
+            now = tick / 10 + (150 if tick > 100 else 0)
+            woke.step(now, lambda n: [types.SimpleNamespace(index=int(now * 72), systime=int(now * 72) / 72 - wrong(now))], said.append)
+        return said
+
+    def test_a_clock_that_is_right(self):
+        said = self.run_with(lambda now: 0)
+        self.assertIn("150.1 s", said[0])
+        self.assertEqual(len(said), 13)
+        for line in said[1:]:
+            self.assertLess(float(re.search(r"([\d.]+) at most", line)[1]), 14)
+            self.assertIn("13.89 ms a frame", line)
+
+    def test_a_clock_that_is_wrong_after_sleep(self):
+        said = self.run_with(lambda now: 0.1 if 160 < now < 180 else 0)
+        self.assertGreater(float(re.search(r"([\d.]+) ms at least", said[1])[1]), 99)
+        self.assertLess(float(re.search(r"([\d.]+) at most", said[-1])[1]), 14)
 
 
 class JumpsTest(unittest.TestCase):
