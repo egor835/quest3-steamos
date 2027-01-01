@@ -18,7 +18,7 @@
 #define PACKED v4l2_fourcc('Q', '1', '2', 'C')
 #define NEED(what) do { if (!(what)) { fprintf(stderr, "line %d: %s\n", __LINE__, #what); _exit(1); } } while (0)
 
-static int chip = -1, heaps[2] = { -1, -1 }, on[2], subscribed, event_waits, paused, last_due, last_out, settings, sizes, turn;
+static int chip = -1, heaps[2] = { -1, -1 }, on[2], subscribed, event_waits, paused, last_due, last_out, settings, sizes, turn, ten;
 static uint32_t codec = V4L2_PIX_FMT_H264, form = PACKED, wide = 1920, high = 1088, count[2], size[2];
 static struct { int queued, fd, ready, flags; uint32_t length, used; struct timeval when; } slot[2][32];
 static int dmabufs[96], dmabuf_count;
@@ -31,7 +31,7 @@ static int is_dmabuf(int fd)
 
 static void sizes_of_pictures(void)
 {
-	uint32_t line = (wide + 127) & ~127u, rows = (high + 31) & ~31u;
+	uint32_t line = ((wide + 127) & ~127u) << (form == V4L2_PIX_FMT_P010), rows = (high + 31) & ~31u;
 	size[1] = (line * rows * 3 / 2 + (form == PACKED ? 16384 : 0) + 4095) & ~4095u;
 }
 
@@ -58,9 +58,11 @@ static void work(void)
 		NEED(d != MAP_FAILED);
 		NEED(!d[0] && !d[1] && !d[2] && d[3] == 1);
 		size_t used = slot[0][i].used;
+		unsigned char *all = d;
+		if (d[4] == 0x42) ten = (d[7] & 31) == 2, d += 12, used -= 12;
 		NEED(d[6] == 0x80 && used > 57 && !memcmp(d + used - 57, "\0\0\0\1\2\1\x40", 7) && d[used - 1] == 0x66);
 		uint32_t w = (d[7] * 16 + 31) & ~31u, h = (d[8] * 16 + 31) & ~31u, n = d[9];
-		munmap(d, slot[0][i].length);
+		munmap(all, slot[0][i].length);
 		if (w != wide || h != high || !sizes) {
 			wide = w, high = h, paused = 1, event_waits = 1, last_due = on[1];
 			sizes++;
@@ -68,10 +70,12 @@ static void work(void)
 			return;
 		}
 		if (!on[1] || o < 0) return;
-		uint32_t line = (wide + 127) & ~127u;
+		uint32_t double_ = form == V4L2_PIX_FMT_P010, line = ((wide + 127) & ~127u) << double_, rows = (high + 31) & ~31u;
 		unsigned char *p = mmap(NULL, size[1], PROT_READ | PROT_WRITE, MAP_SHARED, slot[1][o].fd, 0);
 		NEED(p != MAP_FAILED);
-		for (uint32_t y = 0; y < high; y++) memset(p + (size_t)y * line, 16 + (y / 8 + n * 2) % 200, wide);
+		NEED(!ten || form != PACKED);
+		for (uint32_t y = 0; y < high; y++) memset(p + (size_t)y * line, 16 + (y / 8 + n * 2) % 200, wide << double_);
+		for (uint32_t y = 0; ten && y < high / 2; y++) for (uint32_t x = 0; x < wide; x++) for (uint32_t k = 0; k <= double_; k++) p[(size_t)(rows + y) * line + (x << double_) + k] = x & 1 ? 190 - n * 2 % 120 : 60 + n * 2 % 120;
 		munmap(p, size[1]);
 		slot[1][o].ready = 1, slot[1][o].flags = 0, slot[1][o].length = size[1], slot[1][o].when = slot[0][i].when;
 		slot[0][i].ready = 1;
@@ -148,10 +152,10 @@ static int set_format(struct v4l2_format *f)
 		size[0] = 1 << 20;
 		p->width = wide, p->height = high;
 	} else {
-		if (p->pixelformat == PACKED || p->pixelformat == V4L2_PIX_FMT_NV12) form = p->pixelformat;
+		if (p->pixelformat == PACKED || p->pixelformat == V4L2_PIX_FMT_NV12 || p->pixelformat == V4L2_PIX_FMT_P010) form = p->pixelformat;
 		p->pixelformat = form;
 		p->width = (wide + 127) & ~127u, p->height = (high + 31) & ~31u;
-		p->plane_fmt[0].bytesperline = p->width;
+		p->plane_fmt[0].bytesperline = p->width << (form == V4L2_PIX_FMT_P010);
 		sizes_of_pictures();
 	}
 	p->num_planes = 1;

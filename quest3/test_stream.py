@@ -126,6 +126,13 @@ class Stream(unittest.TestCase):
         self.assertIn("unknown", radio.awake())
         self.assertEqual(radio.link(), "")
 
+    def test_ten_bits_are_tried_in_the_headset(self):
+        self.assertIn("decode ten $here/ten.h265 1280 736", SCRIPT)
+        self.assertLess(SCRIPT.index("  ten_bits\n  watch"), SCRIPT.index("decodes streams until"))
+        self.assertIn("cp /etc/quest3-ten.h265 $NR/opt/quest3/ten.h265", (HERE / "steamos-root").read_text(encoding="utf-8"))
+        self.assertIn('"ten.h265"', (HERE / "image.py").read_text(encoding="utf-8"))
+        self.assertNotIn("QUEST3_STREAM_WAIT", (HERE / "stream-env").read_text(encoding="utf-8"))
+
     def test_the_headset_and_the_pc_share_one_menu(self):
         self.assertNotIn(watch.FLAG, (HERE.parent / "image/src/hmd/driver_q2hmd.cpp").read_text(encoding="utf-8"))
         self.assertNotIn("remote_dashboard_", INIT)

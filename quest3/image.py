@@ -143,7 +143,7 @@ def desktop(mesa):
               "usr/share/q3svr/libq2vrdisplay.so": (settings_in_memory((HERE / "prebuilt" / "libq2vrdisplay.so").read_bytes()), 0o100644),
               "lib/libq3sdirect.so": ((HERE / "prebuilt" / "libq3sdirect.so").read_bytes(), 0o100755),
               "usr/share/quest3gl.tar.gz": (lighter(mesa), 0o100644)}
-    files |= {f"etc/quest3-{name}": ((HERE / "prebuilt" / name).read_bytes(), 0o100755) for name in ("recorder.so", "recorder-check", "decoder.so", "decoder-check") if (HERE / "prebuilt" / name).is_file()}
+    files |= {f"etc/quest3-{name}": ((HERE / "prebuilt" / name).read_bytes(), 0o100755) for name in ("recorder.so", "recorder-check", "decoder.so", "decoder-check", "ten.h265") if (HERE / "prebuilt" / name).is_file()}
     files |= {f"usr/share/q3svr/q3spcvr_{name}.spv": ((HERE / "prebuilt" / f"stream-{name}.spv").read_bytes(), 0o100644) for name in ("se2", "layered") if (HERE / "prebuilt" / f"stream-{name}.spv").is_file()}
     return [(name, data, mode) for name, (data, mode) in files.items()]
 

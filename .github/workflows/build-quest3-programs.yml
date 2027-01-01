@@ -14,6 +14,7 @@ on:
       - 'quest3/src/loud.h'
       - 'quest3/src/recorder*'
       - 'quest3/src/decoder*'
+      - 'quest3/src/ten.py'
       - 'quest3/src/stream.frag'
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
@@ -117,6 +118,9 @@ jobs:
       - name: The bridge from Valve's streaming client to the video chip
         run: |
           sh quest3/src/decoder_check.sh
+          sudo apt-get install -y -q ffmpeg > /dev/null
+          python3 -B quest3/src/ten.py | ffmpeg -v error -f rawvideo -pix_fmt yuv420p10le -s 1280x736 -r 60 -i - -c:v libx265 -preset fast -crf 8 -pix_fmt yuv420p10le -x265-params bframes=0:keyint=60:info=0:log-level=error -f hevc -y quest3/prebuilt/ten.h265
+          ffmpeg -v error -i quest3/prebuilt/ten.h265 -f rawvideo -pix_fmt yuv420p10le - | python3 -B quest3/src/ten.py check
           flags="-O2 -Wall -s -mno-outline-atomics -Wl,--build-id=none"
           aarch64-linux-gnu-gcc $flags -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,decoder.so -o quest3/prebuilt/decoder.so quest3/src/decoder.c -lpthread
           aarch64-linux-gnu-gcc $flags -o quest3/prebuilt/decoder-check quest3/src/decoder_check.c
@@ -137,7 +141,7 @@ jobs:
           sha256sum quest3/prebuilt/*.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder-check quest3/prebuilt/tracking/* quest3/prebuilt/sound/*
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add quest3/prebuilt/stream-se2.spv quest3/prebuilt/stream-layered.spv quest3/prebuilt/q3nbd quest3/prebuilt/q3keep quest3/prebuilt/q3put quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/recorder.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check quest3/prebuilt/tracking quest3/prebuilt/sound
+          git add quest3/prebuilt/stream-se2.spv quest3/prebuilt/stream-layered.spv quest3/prebuilt/q3nbd quest3/prebuilt/q3keep quest3/prebuilt/q3put quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/recorder.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check quest3/prebuilt/ten.h265 quest3/prebuilt/tracking quest3/prebuilt/sound
           git diff --cached --quiet && exit 0
           git commit -m "Quest 3: programs built from the sources [skip ci]"
           git pull --rebase

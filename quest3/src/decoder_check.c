@@ -23,7 +23,7 @@
 
 static struct { unsigned char *at; uint32_t size; int used; } in[32];
 static struct { int fd; unsigned char *at; size_t size; } out[32];
-static uint32_t nin, nout, line, rows, high, packed;
+static uint32_t nin, nout, line, rows, high, packed, ten, wide_ten, shown;
 static double sent[4096];
 
 static double now(void)
@@ -54,7 +54,7 @@ static int picture_side(int v, int heap)
 		close(out[i].fd);
 	}
 	nout = 0;
-	f.fmt.pix_mp.pixelformat = packed ? PACKED : V4L2_PIX_FMT_NV12;
+	f.fmt.pix_mp.pixelformat = packed || ten ? PACKED : wide_ten ? v4l2_fourcc('P', '0', '1', '0') : V4L2_PIX_FMT_NV12;
 	if (ioctl(v, VIDIOC_S_FMT, &f)) FAIL("the pictures' format");
 	uint32_t size = f.fmt.pix_mp.plane_fmt[0].sizeimage;
 	line = f.fmt.pix_mp.plane_fmt[0].bytesperline, high = f.fmt.pix_mp.height, rows = (high + 31) & ~31u;
@@ -79,17 +79,30 @@ static int picture_side(int v, int heap)
 
 static int near(int have, int want) { return abs(have - want) <= 6; }
 
+static int sample(const unsigned char *d, size_t row, size_t x)
+{
+	return d[row * line + (wide_ten ? x * 2 + 1 : x)];
+}
+
 static int looks_right(uint32_t i, uint32_t n, uint32_t w, uint32_t h)
 {
 	const unsigned char *d = out[i].at;
 	struct dma_buf_sync s = { .flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ };
 	ioctl(out[i].fd, DMA_BUF_IOCTL_SYNC, &s);
-	int good = 0;
+	int good = 0, have[3] = { 0 }, should[3] = { 0 };
 	for (uint32_t k = 0; k < 8; k++) {
 		uint32_t y = k * (h / 8) / 8 * 8 + 4, x = (w - 1) * k / 7;
 		int want = 16 + (y / 8 + n * 2) % 200;
-		good += near(d[(size_t)y * line + x], want);
+		good += near(sample(d, y, x), want);
+		if (k == 3) have[0] = sample(d, y, x), should[0] = want;
 	}
+	for (uint32_t k = 0; (ten || wide_ten) && k < 8; k++) {
+		uint32_t y = k * (h / 2 - 1) / 7, x = (w / 2 - 1) * k / 7 * 2;
+		have[1] = sample(d, rows + y, x), have[2] = sample(d, rows + y, x + 1);
+		should[1] = 60 + n * 2 % 120, should[2] = 190 - n * 2 % 120;
+		if (!near(have[1], should[1]) || !near(have[2], should[2])) good = 0;
+	}
+	if ((ten || wide_ten) && good < 7 && shown++ < 3) printf("picture %u: brightness %d, colours %d %d, should be %d, %d %d\n", n, have[0], have[1], have[2], should[0], should[1], should[2]);
 	s.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
 	ioctl(out[i].fd, DMA_BUF_IOCTL_SYNC, &s);
 	return good >= 7;
@@ -112,11 +125,13 @@ static size_t next_picture(const unsigned char *d, size_t n, int hevc)
 int main(int argc, char **argv)
 {
 	if (argc < 6 || (argc - 3) % 3) {
-		puts("decoder-check hevc|h264 packed|plain FILE WIDTH HEIGHT [FILE WIDTH HEIGHT ...]");
+		puts("decoder-check hevc|h264 packed|plain|ten|p010 FILE WIDTH HEIGHT [FILE WIDTH HEIGHT ...]");
 		return 2;
 	}
 	int hevc = !strcmp(argv[1], "hevc"), v = open("/dev/quest3-decoder", O_RDWR | O_NONBLOCK), heap = open("/dev/dma_heap/system", O_RDWR | O_CLOEXEC), e = epoll_create1(0);
 	packed = !strcmp(argv[2], "packed");
+	ten = !strcmp(argv[2], "ten");
+	wide_ten = !strcmp(argv[2], "p010");
 	if (v < 0) FAIL("/dev/quest3-decoder");
 	if (heap < 0 || e < 0) FAIL("memory for pictures");
 	struct v4l2_control c = { .id = ORDER_ON, .value = 1 };

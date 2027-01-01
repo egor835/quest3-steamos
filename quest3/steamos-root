@@ -114,7 +114,8 @@ cp /etc/quest3-stream-env $NR/opt/quest3/stream-env
 cp /etc/quest3-stream-watch $NR/opt/quest3/stream-watch
 mkdir -p $NR/opt/quest3/stream-bin
 cp /etc/quest3-stream-device $NR/opt/quest3/stream-bin/vrdevice_path
-rm -f $NR/opt/quest3/decoder.so $NR/opt/quest3/decoder-check
+rm -f $NR/opt/quest3/decoder.so $NR/opt/quest3/decoder-check $NR/opt/quest3/ten.h265
+[ ! -f /etc/quest3-ten.h265 ] || cp /etc/quest3-ten.h265 $NR/opt/quest3/ten.h265
 if [ -f /etc/quest3-decoder.so ]; then
   cp /etc/quest3-decoder.so $NR/opt/quest3/decoder.so
   cp /etc/quest3-decoder-check $NR/opt/quest3/decoder-check

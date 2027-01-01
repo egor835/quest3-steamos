@@ -55,6 +55,7 @@ struct decoder {
 	uint32_t count, size;
 	struct v4l2_control kept[16];
 	int kept_count, ready, showing, changing, last;
+	int ten;
 	unsigned packets, pictures, damaged, changes;
 };
 
@@ -79,6 +80,16 @@ static void say(const char *format, ...)
 	if (write(fd, line, n) < 0) n = 0;
 	raw_close(fd);
 }
+
+static int hand_set(void **entry, void *value)
+{
+	uintptr_t size = sysconf(_SC_PAGESIZE), page = (uintptr_t)entry & ~(size - 1);
+	if (mprotect((void *)page, size, PROT_READ | PROT_WRITE)) return 0;
+	*entry = value;
+	return 1;
+}
+
+#include "decoder_hand.h"
 
 static struct decoder *find(int fd)
 {
@@ -174,10 +185,19 @@ static int get_format(struct decoder *d, struct v4l2_format *f)
 	return 0;
 }
 
+static int is_ten(const unsigned char *at, size_t size)
+{
+	if (size > 512) size = 512;
+	for (size_t i = 0; i + 6 < size; i++) if (!at[i] && !at[i + 1] && at[i + 2] == 1 && (at[i + 3] >> 1 & 63) == 33) return (at[i + 6] & 31) == 2;
+	return -1;
+}
+
 static int set_format(struct decoder *d, unsigned long number, struct v4l2_format *f)
 {
 	struct v4l2_pix_format_mplane *p = &f->fmt.pix_mp;
-	uint32_t wanted = p->pixelformat, chip = f->type == PICTURES && wanted == PACKED ? CHIP_PACKED : wanted, width = p->width, height = p->height;
+	uint32_t wanted = p->pixelformat, width = p->width, height = p->height;
+	int plain = f->type == PICTURES && wanted == PACKED && d->ten;
+	uint32_t chip = plain ? V4L2_PIX_FMT_NV12 : f->type == PICTURES && wanted == PACKED ? CHIP_PACKED : wanted;
 	p->pixelformat = chip;
 	p->num_planes = 1;
 	if (raw_ioctl(d->fd, number, f)) {
@@ -195,6 +215,10 @@ static int set_format(struct decoder *d, unsigned long number, struct v4l2_forma
 	}
 	p->pixelformat = wanted;
 	if (f->type == PICTURES) {
+		if (number == VIDIOC_S_FMT) {
+			hand_plain(plain ? p->plane_fmt[0].bytesperline : 0, p->plane_fmt[0].bytesperline * ((p->height + 31) & ~31u));
+			if (plain) say("the video has 10 bits, the chip turns it into plain 8-bit pictures");
+		}
 		stream_size(d, f);
 		return 0;
 	}
@@ -273,6 +297,8 @@ static int queue(struct decoder *d, struct v4l2_buffer *b)
 		errno = EINVAL;
 		return -1;
 	}
+	int ten = is_ten((unsigned char *)m->at, b->m.planes[0].bytesused);
+	if (ten >= 0) d->ten = ten;
 	struct v4l2_plane p = { .length = m->size, .bytesused = b->m.planes[0].bytesused, .m.fd = m->fd };
 	struct v4l2_buffer q = { .index = b->index, .type = PACKETS, .memory = V4L2_MEMORY_DMABUF, .timestamp = b->timestamp, .m.planes = &p, .length = 1 };
 	sync_memory(m, DMA_BUF_SYNC_END);
@@ -456,21 +482,6 @@ EXPORT int close(int fd)
 }
 
 #ifndef FAKE
-static long long pace_clock(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return now.tv_sec * 1000000000LL + now.tv_nsec;
-}
-
-static void pace_until(long long then)
-{
-	struct timespec at = { then / 1000000000LL, then % 1000000000LL };
-	while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, NULL) == EINTR) continue;
-}
-
-#include "decoder_pace.h"
-
 EXPORT void *VR_GetGenericInterface(const char *name, int *error)
 {
 	static void *(*real)(const char *, int *);
@@ -479,7 +490,7 @@ EXPORT void *VR_GetGenericInterface(const char *name, int *error)
 	pthread_mutex_unlock(&lock);
 	void *face = real ? real(name, error) : NULL;
 	pthread_mutex_lock(&lock);
-	if (name) pace(face, name, getenv("QUEST3_STREAM_WAIT"));
+	if (name) hand(face, name);
 	pthread_mutex_unlock(&lock);
 	return face;
 }

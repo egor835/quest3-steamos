@@ -12,6 +12,14 @@ encode() {
   as_user LD_PRELOAD=$here/recorder.so $here/recorder-check "$1" "$2" "$3" "$4" hevc
 }
 decode() { as_user LD_PRELOAD=$here/decoder.so $here/decoder-check hevc "$@"; }
+ten_bits() {
+  [ -f $here/ten.h265 ] || { say "the 10-bit test video is not in this start image"; return 1; }
+  say "a video with 10 bits, turned into 8 bits by the chip"
+  decode ten $here/ten.h265 1280 736 && { say "10-bit video has the right colours"; return; }
+  say "the colours of a PC's 10-bit video would be wrong, the same video with all 10 bits:"
+  decode p010 $here/ten.h265 1280 736
+  return 1
+}
 prepare() {
   had=1
   if [ ! -e $encoder ]; then
@@ -81,6 +89,7 @@ video_driver && video_node video32 $node || exit 1
 say "making test pictures with the encoder, then decoding them"
 if prepare && decode plain /tmp/quest3-small.h265 1280 736 && decode plain /tmp/quest3-large.h265 2880 1600 && decode packed /tmp/quest3-large.h265 2880 1600; then
   [ "$(cat /proc/sys/net/core/rmem_max)" -ge 8388608 ] || echo 8388608 > /proc/sys/net/core/rmem_max
+  ten_bits
   watch
   say "the video chip decodes streams until SteamOS restarts"
   if [ ! -e $wish ]; then
