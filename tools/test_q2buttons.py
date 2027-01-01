@@ -303,4 +303,8 @@ with tempfile.TemporaryDirectory() as tmp:
     def broken(): raise ValueError('x')
     g['request'] = broken; g['step'](); assert g['power_menu'] is pm and got[-1][0] == '5', 'the power menu stays'
     g.update(mm=b'x' * 200, oss=False); g['step'](); assert got[-2] == b'x' * 200; g['oss'] = True; g['step'](); assert got[-2] is None
+said = []; g = dict(log=said.append)
+exec('def each_report' + dash.split('def each_report', 1)[1].split('\ndef where_report', 1)[0], g)
+g['each_report']([types.SimpleNamespace(index=n, presents=n % 3, reproj=0x14, newFrameReady=-1.3, compUpdateStart=6.5, compUpdateEnd=7.0, totalRenderGpu=1.4, waitGetPosesCalled=-15.2) for n in range(1063, 999, -1)])
+assert len(said) == 6 and said[0].startswith('measured pictures: 16 x2 f14 in -1.3 pick 6.5-7.0 gpu 1.4 asked -15.2 | 17 x0') and said[-1].count('|') == 7 and max(map(len, said)) < 700, said
 print('ok')

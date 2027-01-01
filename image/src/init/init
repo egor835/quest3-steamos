@@ -5440,6 +5440,10 @@ def timing_report():
         with open('/dev/kmsg', 'w') as k: k.write('q2-vr: ' + msg[:1000] + '\n')
     except Exception:
         pass
+def each_report(fr):
+    fr = sorted(fr, key=lambda x: x.index)[-48:]
+    for k in range(0, len(fr), 8):
+        log('measured pictures: ' + ' | '.join('%d x%d f%x in %.1f pick %.1f-%.1f gpu %.1f asked %.1f' % (x.index % 1000, x.presents, x.reproj, x.newFrameReady, x.compUpdateStart, x.compUpdateEnd, x.totalRenderGpu, x.waitGetPosesCalled) for x in fr[k:k + 8]))
 def where_report():
     if not power_menu: return
     for origin, name in ((0, 'seated'), (1, 'standing'), (2, 'raw')):
@@ -5566,9 +5570,11 @@ def step():
     if timings:
         try: woke.step(time.monotonic(), frames)
         except Exception as e: log('after sleep: %s' % e)
-    if timings and time.time() - t_timing > (10 if os.path.exists('/tmp/q2dashreq') else 60):      # often only for the benchmarks
+    if timings and time.time() - t_timing > (10 if os.path.exists('/tmp/q2dashreq') or os.path.exists(STREAM) else 60):      # often only for the benchmarks
         t_timing = time.time()
-        try: timing_report(); where_report(); drawn_report()
+        try:
+            timing_report(); where_report(); drawn_report()
+            if os.path.exists(STREAM): each_report(frames(64))
         except Exception as e: log('frame timing: %s' % e); timings = None
     if timings and tuner and time.time() - t_tune > 10:
         t_tune = time.time()
