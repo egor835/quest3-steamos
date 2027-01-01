@@ -1,14 +1,23 @@
+import hashlib
+import importlib.machinery
+import importlib.util
 import pathlib
 import re
 import shutil
 import subprocess
 import tempfile
+import types
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCRIPT = (HERE / "steamos-stream").read_text(encoding="utf-8")
 BASH = next((path for path in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if path and pathlib.Path(path).is_file()), None)
 CLIENT = '#!/bin/bash\nSCRIPT_DIR="$(pwd)"\ncd "${SCRIPT_DIR}"\n./vrlink "$@" &\n'
+
+INIT = (HERE.parent / "image/src/init/init").read_text(encoding="utf-8")
+loader = importlib.machinery.SourceFileLoader("stream_watch", str(HERE / "stream-watch"))
+watch = importlib.util.module_from_spec(importlib.util.spec_from_loader("stream_watch", loader))
+loader.exec_module(watch)
 
 
 class Stream(unittest.TestCase):
@@ -49,6 +58,93 @@ class Stream(unittest.TestCase):
             text = (HERE / name).read_text(encoding="utf-8")
             self.assertNotIn("insmod", text)
             self.assertIn("video_driver && video_node", text)
+
+    def program(self, number, name, threads=(), state="S"):
+        for folder, title in ((self.folder / number, name), *((self.folder / number / "task" / thread, title) for thread, title in threads)):
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "comm").write_text(title + "\n")
+            (folder / "stat").write_text(f"{folder.name} ({title}) {state} " + " ".join(["0"] * 10 + ["30", "12"] + ["0"] * 10))
+
+    def test_the_client_goes_first_and_the_menus_are_told(self):
+        calls, flag = [], self.folder / "on"
+
+        def refuse(*_):
+            raise PermissionError(1, "Operation not permitted")
+
+        system = types.SimpleNamespace(PRIO_PROCESS=0, SCHED_RR=2, sched_param=lambda number: number, sched_setaffinity=lambda *what: calls.append(("cores", *what)),
+                                       setpriority=lambda *what: calls.append(("nice", *what)), sched_setscheduler=lambda *what: calls.append(("first", *what)))
+        flag.write_text("")
+        client = watch.Client(str(self.folder), str(flag), system)
+        self.assertFalse(flag.exists())
+        self.program("70", "vrlinkquery")
+        self.program("71", "vrlink", state="Z")
+        self.assertIsNone(client.find())
+        self.assertFalse(flag.exists())
+        self.program("72", "vrlink", (("72", "vrlink"), ("73", "RXThread")))
+        self.assertEqual(client.find(), "72")
+        self.assertTrue(flag.exists())
+        client.threads()
+        client.threads()
+        self.assertEqual(sorted(calls, key=str), sorted([("cores", 72, range(2, 6)), ("nice", 0, 72, -8), ("cores", 73, range(2, 6)), ("nice", 0, 73, -8), ("first", 73, 2, 15)], key=str))
+        system.sched_setscheduler = refuse
+        self.program("72", "vrlink", (("74", "RXThread"),))
+        client.threads()
+        self.assertEqual(client.refused, {"first: Operation not permitted"})
+        self.assertIn("RXThread 21 %", client.busiest(2))
+        shutil.rmtree(self.folder / "72")
+        self.assertFalse(client.is_client("72"))
+        client.threads()
+        client.end()
+        self.assertFalse(flag.exists())
+
+    def test_wifi_saves_power_again_afterwards(self):
+        for before in ("on", "off"):
+            state, sent = [before], []
+
+            def ask(*command):
+                if command[3] == "set":
+                    sent.append(command[-1])
+                    state[0] = command[-1]
+                return f"Power save: {state[0]}\n"
+
+            radio = watch.Radio(ask)
+            self.assertIn("now: off", radio.awake())
+            radio.back()
+            self.assertEqual((state[0], sent), (before, ["off", "on"] if before == "on" else []))
+        radio = watch.Radio(lambda *_: "")
+        self.assertIn("unknown", radio.awake())
+        self.assertEqual(radio.link(), "")
+
+    def test_the_flag_is_the_one_the_driver_and_the_menu_look_for(self):
+        self.assertIn(f'open("{watch.FLAG}", 0)', (HERE.parent / "image/src/hmd/driver_q2hmd.cpp").read_text(encoding="utf-8"))
+        self.assertIn(f"STREAM = '{watch.FLAG}'", INIT)
+        self.assertIn(watch.FLAG, SCRIPT)
+
+    @unittest.skipUnless(BASH, "needs bash")
+    def test_only_known_shaders_are_replaced_and_they_come_back(self):
+        body = INIT.split("pcshader() {", 1)[1].split("\n}\n", 1)[0].replace("/opt/steamvr/resources/shaders/vulkan/", "./").replace("/usr/share/q2pcvr/", "ours/")
+        known = hashlib.sha256(b"valve").hexdigest()[:16]
+        valve, ours = self.folder / "distort_ps_achromatic_x.spv", self.folder / "ours" / "q2pcvr_x.spv"
+        ours.parent.mkdir()
+
+        def start(on, text=None):
+            if text:
+                valve.write_text(text)
+            done = subprocess.run([BASH, "-c", f'L() {{ echo "$*"; }}; PCSH={on}; pcshader() {{{body}\n}}\npcshader x {known}'], cwd=self.folder, capture_output=True, text=True)
+            self.assertEqual(done.stderr, "")
+            return valve.read_text(), (self.folder / (valve.name + ".q2orig")).exists(), done.stdout
+
+        self.assertIn("not in this start image", start(1, "valve")[2])
+        ours.write_text("q2rgb 1")
+        self.assertEqual(start("")[:2], ("valve", False))
+        self.assertEqual(start(1)[:2], ("q2rgb 1", True))
+        ours.write_text("q2rgb 2")
+        self.assertEqual(start(1)[:2], ("q2rgb 2", True))
+        self.assertEqual(start("")[:2], ("valve", False))
+        start(1)
+        seen = start(1, "newer")
+        self.assertEqual(seen[:2], ("newer", False))
+        self.assertIn("another version", seen[2])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+import os
+import re
+import signal
+import subprocess
+import time
+
+FLAG, LOG = "/dev/shm/q2pcvr.on", "/tmp/quest3-stream.log"
+FAST, NICE, FIRST = range(2, 6), -8, ("RXT", "EventsThread", "vrlinkrun")
+
+
+def say(text):
+    try:
+        with open("/dev/kmsg", "w") as log:
+            log.write(f"quest3-stream: {text}\n"[:900])
+    except OSError:
+        pass
+
+
+def told(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def lost(path="/proc/net/snmp"):
+    try:
+        with open(path) as file:
+            names, values = [line.split() for line in file if line.startswith("Udp:")]
+        return int(values[names.index("RcvbufErrors")])
+    except (OSError, ValueError):
+        return 0
+
+
+class Radio:
+    def __init__(self, ask=told):
+        self.ask, self.was = ask, None
+
+    def awake(self):
+        self.was = "on" in self.ask("iw", "dev", "wlan0", "get", "power_save").split(":")[-1]
+        if self.was:
+            self.ask("iw", "dev", "wlan0", "set", "power_save", "off")
+        return f"Wi-Fi saved power: {'yes' if self.was else 'no'}, now: {self.ask('iw', 'dev', 'wlan0', 'get', 'power_save').split(':')[-1].strip() or 'unknown'}"
+
+    def back(self):
+        if self.was:
+            self.ask("iw", "dev", "wlan0", "set", "power_save", "on")
+        self.was = None
+
+    def link(self):
+        return ", ".join(re.findall(r"(?:signal|[rt]x bitrate): [^\n]*", self.ask("iw", "dev", "wlan0", "link")))
+
+
+class Client:
+    def __init__(self, proc="/proc", flag=FLAG, system=os):
+        self.proc, self.flag, self.system = proc, flag, system
+        self.end()
+
+    def end(self):
+        self.number, self.done, self.used, self.refused = None, set(), {}, set()
+        try:
+            os.unlink(self.flag)
+        except OSError:
+            pass
+
+    def read(self, *path):
+        with open("/".join((self.proc, *path)), encoding="latin1") as file:
+            return file.read()
+
+    def is_client(self, number):
+        try:
+            return self.read(number, "comm").strip() == "vrlink" and self.read(number, "stat").rsplit(")", 1)[1].split()[0] not in "ZX"
+        except (OSError, IndexError):
+            return False
+
+    def find(self):
+        self.number = next((name for name in os.listdir(self.proc) if name.isdigit() and self.is_client(name)), None)
+        if self.number:
+            open(self.flag, "w").close()
+        return self.number
+
+    def threads(self):
+        try:
+            now = set(os.listdir(f"{self.proc}/{self.number}/task"))
+        except OSError:
+            return
+        for thread in now:
+            try:
+                name = self.read(self.number, "task", thread, "comm").strip()
+                spent = self.read(self.number, "task", thread, "stat").rsplit(")", 1)[1].split()
+                self.used[thread] = name, int(spent[11]) + int(spent[12])
+            except (OSError, IndexError, ValueError):
+                continue
+            if thread in self.done:
+                continue
+            self.done.add(thread)
+            for what, change in (("cores", lambda: self.system.sched_setaffinity(int(thread), FAST)),
+                                 ("priority", lambda: self.system.setpriority(self.system.PRIO_PROCESS, int(thread), NICE)),
+                                 ("first", lambda: self.system.sched_setscheduler(int(thread), self.system.SCHED_RR, self.system.sched_param(15)) if name.startswith(FIRST) else None)):
+                try:
+                    change()
+                except OSError as error:
+                    self.refused.add(f"{what}: {error.strerror}")
+
+    def busiest(self, seconds):
+        most = sorted(self.used.values(), key=lambda entry: -entry[1])[:10]
+        return ", ".join(f"{name} {ticks / max(seconds, 1):.0f} %" for name, ticks in most)
+
+
+def last_words():
+    try:
+        with open(LOG, encoding="utf-8", errors="replace") as file:
+            for line in file.readlines()[-15:]:
+                say(f"| {line.rstrip()[:300]}")
+    except OSError:
+        pass
+    for line in told("coredumpctl", "--no-pager", "-1", "--since=-1min", "info", "vrlink").splitlines():
+        if re.match(r"\s*(#\d|Signal:|Timestamp:)", line):
+            say(f"| {line.strip()[:200]}")
+
+
+def main():
+    client, radio = Client(), Radio()
+
+    def leave(*_):
+        client.end()
+        radio.back()
+        raise SystemExit
+
+    signal.signal(signal.SIGTERM, leave)
+    signal.signal(signal.SIGINT, leave)
+    while True:
+        if not client.find():
+            time.sleep(1)
+            continue
+        began, before = time.monotonic(), lost()
+        say(f"a PC's picture comes, {radio.awake()}")
+        rounds = 0
+        while client.is_client(client.number):
+            client.threads()
+            if rounds % 20 == 3:
+                say(f"Wi-Fi: {radio.link()}; packets lost in the headset: {lost() - before}; not allowed: {', '.join(sorted(client.refused)) or 'nothing'}")
+            rounds += 1
+            time.sleep(0.5)
+        seconds = time.monotonic() - began
+        say(f"the stream is over after {seconds:.0f} s, packets lost in the headset: {lost() - before}, threads: {client.busiest(seconds)}")
+        client.end()
+        radio.back()
+        time.sleep(2)
+        last_words()
+
+
+if __name__ == "__main__":
+    main()

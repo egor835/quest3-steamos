@@ -24,7 +24,16 @@ prepare() {
   return $code
 }
 clean() { rm -f /tmp/quest3-small.h265 /tmp/quest3-large.h265; }
-off() { rm -f $node; }
+unit=quest3-stream-watch
+watch() {
+  systemctl stop $unit 2>/dev/null
+  systemctl reset-failed $unit 2>/dev/null
+  systemd-run --quiet --collect --unit $unit $here/stream-watch || say "the menus and priorities of a stream stay as they are"
+}
+off() {
+  systemctl stop $unit 2>/dev/null
+  rm -f $node /dev/shm/q2pcvr.on
+}
 hooked() {
   [ -f $client ] || { say "Valve's streaming client is not on this disk"; return 1; }
   grep -qxF "$hook" $client && return
@@ -51,7 +60,7 @@ if [ "$1" = off ]; then
   say "streaming is off. The lens colours are corrected as before from the next start of SteamVR on."
   exit 0
 fi
-for file in video stream-env stream-bin/vrdevice_path decoder.so decoder-check recorder.so recorder-check modules/quest3.video; do
+for file in video stream-env stream-watch stream-bin/vrdevice_path decoder.so decoder-check recorder.so recorder-check modules/quest3.video; do
   [ -f $here/$file ] || { say "$file is not in this start image"; exit 1; }
 done
 . $here/video || exit 1
@@ -72,6 +81,7 @@ video_driver && video_node video32 $node || exit 1
 say "making test pictures with the encoder, then decoding them"
 if prepare && decode plain /tmp/quest3-small.h265 1280 736 && decode plain /tmp/quest3-large.h265 2880 1600 && decode packed /tmp/quest3-large.h265 2880 1600; then
   [ "$(cat /proc/sys/net/core/rmem_max)" -ge 8388608 ] || echo 8388608 > /proc/sys/net/core/rmem_max
+  watch
   say "the video chip decodes streams until SteamOS restarts"
   if [ ! -e $wish ]; then
     : > $wish
