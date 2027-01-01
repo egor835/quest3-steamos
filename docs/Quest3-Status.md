@@ -1,6 +1,6 @@
 # Quest 3: status, commands, what to do when it fails
 
-Updated 2026-12-30.
+Updated 2027-01-01.
 
 ## Bring-up status
 
@@ -28,7 +28,11 @@ Updated 2026-12-30.
 | Backup of Quest OS from the installer | Works: 25 GB in 7 minutes (test 47) |
 | SteamOS on the headset's own storage | Copied with the installer and started without a cable on 2026-12-31, not made permanent yet |
 | SteamVR by itself | Works (test 50) |
-| Backlight off in sleep, waking by the wear sensor, quick return of the PC after a replug | Written, not tried on a headset yet (test 51) |
+| Sleep: both screens black, both eyes back | Works (test 51) |
+| Waking by picking it up | Works, seen once, after 8 minutes of sleep (test 51). It has to lie still for 10 s first |
+| Waking by putting it on (wear sensor) | Works (test 51). Head tracking was odd for a short time afterwards in one run, not in the next, cause not known |
+| Sleeping by itself, 60 s after it was taken off | Works (test 51). Off: `echo 0 \| sudo tee /var/lib/q3s/autosleep` |
+| Quick return of the PC after a replug | Works, the PC window too (test 51) |
 
 The tests are described in [Quest3-RAM-Test.md](Quest3-RAM-Test.md), the differences to the Quest 3S in [Quest3-Gap.md](Quest3-Gap.md).
 

@@ -446,11 +446,60 @@ The installer's bar now counts what there is to copy, not the 464 GB of the part
 
 **Left eye.** The bootloader starts both panels and the kernel takes them over (`cont_splash enabled in 1 of 1 display(s)`), so at the start the kernel does not run its own cold start (`dsi_display_prepare`, `dsi_display_enable` return early). After switching the output off, waking is the first cold start the kernel does, and the second panel (`qcom,panel-sec-reset-gpio`, DSI 1, the left eye) stays black. Twice out of two, without an error in the log. Why is not known. So the output is not switched off any more, and both panels keep their set-up.
 
-Instead the backlight loses its power. It has a controller of its own, `oculus,blu`. Meta's driver switches its supply L12B off when Quest OS suspends (`blu_pm_suspend`), and does the same when the driver lets go of it. `q2sleep` uses that: `unbind` when going to sleep, `bind` when waking, before the brightness. L12B has no other user in Meta's device tree. Log: `the power of the backlight is off`, `is on`. With the faint glow as before: `sudo touch /var/lib/q3s/sleepglow`. Not tried on a headset yet.
+Instead the backlight loses its power. It has a controller of its own, `oculus,blu`. Meta's driver switches its supply L12B off when Quest OS suspends (`blu_pm_suspend`), and does the same when the driver lets go of it. `q2sleep` uses that: `unbind` when going to sleep, `bind` when waking, before the brightness. L12B has no other user in Meta's device tree. Log: `the power of the backlight is off`, `is on`. With the faint glow as before: `sudo touch /var/lib/q3s/sleepglow`.
 
-**Waking by putting it on.** `quest3s/wear.py` wakes it when it is picked up after lying still for 10 s. This sleep lasted 8 s. The Quest 3 has a wear sensor, but the kernel asked for its numbers (`PROX_PS_*`) in vain (`returned -110`) and left it off. `steamos-own` now copies them out of `persist`, mounted read-only, and the sleep program listens to the sensor. Log: `the wear sensor's numbers:`, `wear sensor: free`, `waking: put on`. Off: `sudo touch /var/lib/quest3/noprox`. Only when SteamOS runs from the headset. That the files are in `persist` of a Quest 3 is expected from the Quest 2, not seen yet.
+**Waking by putting it on.** `quest3s/wear.py` wakes it when it is picked up after lying still for 10 s. This sleep lasted 8 s. The Quest 3 has a wear sensor, but the kernel asked for its numbers (`PROX_PS_*`) in vain (`returned -110`) and left it off. `steamos-own` now copies them out of `persist`, mounted read-only, and the sleep program listens to the sensor. Log: `the wear sensor's numbers:`, `wear sensor: free`, `waking: put on`. Off: `sudo touch /var/lib/quest3/noprox`. Only when SteamOS runs from the headset. In the run below it found no files, see "The wear sensor's numbers".
 
 **Replug.** Two delays. The program could not read `usb/online` any more after SteamOS had replaced the start system, so it waited 30 s instead of 4. And switching the port off took 27 s: `dwc3_otg_start_peripheral()` waits 1000 times 20 ms for a connection that nobody has ended. Now the connection is ended first (`soft_connect`), as soon as the cable has been out for 3 s, and the port comes back with the cable. Log: `quest3-usb: the cable is out, the port is off`, `the cable is in, the port is on`. PC mode is unchanged.
+
+**Result, 01:52** (`steamos-own-20270101-015236`). Both screens go black, and both eyes come back (confirmed by the owner). Three sleeps in the log:
+
+| Asleep | Awake | Length | Woken by |
+| --- | --- | --- | --- |
+| 96.6 s | 102.1 s | 5.5 s | power button |
+| 107.1 s | 113.4 s | 6.4 s | power button |
+| 450.9 s | 947.6 s | 8 min 17 s | `wake file` |
+
+After the long one both the backlight's power and 72 pictures a second were back. Both eyes had a picture after it (confirmed by the owner). The battery's current went from about -1600 mA to about -200 mA in sleep, with the PC's 500 mA on the cable both times.
+
+`wake file` is the request that `quest3s/wear.py` writes when the headset is picked up after lying still for 10 s. The owner confirmed it: picking it up woke it. So that works after a longer sleep, without the wear sensor. In the two short sleeps there were no 10 s to lie still.
+
+The cable stayed in for the whole part of the log that was read.
+
+**The wear sensor's numbers.** Found in the backup of Quest OS, on the PC. They are in `persist`, but one folder deeper than `steamos-own` looked (`calibration/prox/min_ipd/`), and under other names. Quest OS's `/system/etc/ueventd.rc` lets the kernel's requests look in `/odm/firmware`, and four links there say which file answers which request:
+
+| The kernel asks for | Link in `/odm/firmware` goes to |
+| --- | --- |
+| `PROX_PS_CAL_VERSION` | `PROX_PS_CAL_VERSION_20mm` |
+| `PROX_PS_CANC` | `PROX_PS_POFFSETL` |
+| `PROX_PS_THDL` | `PROX_PS_THDH_30mm` |
+| `PROX_PS_THDH` | `PROX_PS_THDH_20mm` |
+
+The names mislead: there is also a `PROX_PS_CANC` and a `PROX_PS_THDL_20mm`, and Quest OS uses neither. The lower limit is the upper one of the 30 mm measurement. The kernel (`syncboss_powerstate.c`, `read_prox_cal`) hands the numbers to the sensor's chip unchecked, and reads them once per start. So `steamos-own` copies exactly these four under the kernel's names, and none at all if one is missing or too long. Look for `the wear sensor's numbers: PROX_PS_CAL_VERSION PROX_PS_CANC PROX_PS_THDH PROX_PS_THDL`, no more `returned -110` for `PROX_PS_*`, and `waking: put on`. Result below.
+
+**Sleeping by itself.** The owner's choice: 60 s after it was taken off. `steamos-root` writes `60` into `/var/lib/q3s/autosleep` when the sensor's numbers are there and the file is not, so another value stays. `q2sleep watch` does the rest. It only counts after the sensor has seen the headset on a head once. Two changes for the Quest 3:
+
+- It waits until head tracking runs (`META` in `/dev/shm/q2pose`). Before, it could have opened the sensor while the tracking drivers were still loading.
+- It forgets the last state when it opens the sensor again after a sleep. The kernel repeats only its last event, and that can be "the chip woke up" instead of "put on". Then the old "taken off" counted on, and the headset would have gone to sleep on the head after 60 s. `tools/test_q2sleep.py` plays this, the program from before fails.
+
+Off: `echo 0 | sudo tee /var/lib/q3s/autosleep`. Another time: a number of seconds instead of 0, at least 5. After it was off, it needs a restart. Messages in `kernel.log`: `headset put on`, `headset taken off`, `taken off 60 s ago - going to sleep`.
+
+**Result, 02:23** (`steamos-own-20270101-022309`).
+
+- **Waking by putting it on works** (confirmed by the owner). The log has all four numbers (`prox cal read:`), no `returned -110` for them, `wear sensor: free`, and 6.5 s later `waking: put on`.
+- **It did not go to sleep by itself.** `q3s-autosleep.service` never ran: `quest3s/steamos-root.sh` removes every service of the port that is not in its list, and this one is not. `quest3/steamos-root` now switches it on again after that. So that the headset stayed awake while worn in this run says nothing about the watcher.
+- **The replug works, the PC window did not come back.** Port off 3 s after the cable, back on with it, PC connected 1 s later, and the installer's log went on. The window had connected again too (port 10812, seen on the PC), but got no answer: `quest3s/remote.py` serves one window at a time and was still waiting for the old connection, whose end it never heard of. Both ends now ask whether the other is still there (TCP keepalive), the headset gives up after about 8 s.
+
+**Result, 02:32** (`steamos-own-20270101-023238`), with these changes. All three confirmed by the owner: it goes to sleep by itself (`taken off 60 s ago - going to sleep`, twice), it stays on while worn, and the PC window comes back after a replug.
+
+**Open: head tracking is a little odd after waking and clears up by itself** (reported by the owner). The cause is not known. What the logs rule out: Meta's tracker is neither stopped nor slowed by sleep. In the middle of the sleep of 8 min it gave 3970 to 3989 new states in 5 s, 2.2 ms old on average, the same as awake. What is left:
+
+- The tracker loses its place while the headset lies with its cameras covered or in the dark, and finds it again when it is picked up.
+- SteamVR is late right after waking: Wi-Fi starts again for about 5 s at that moment, sound after about 15 s.
+
+The owner describes it as the world drifting or jumping, which fits the first. While the headset lies still its position stays within 1 mm in 10 s, so it does not drift in sleep: the error comes when it is picked up. Meta's tracker has a step that finds its place again (`num_relocalization_steps` in `libtrackingengines.so`) and states of its own for standby and sleep, which Quest OS sets and SteamOS does not. Whether that matters is not known.
+
+In the next run, 02:44 (`steamos-own-20270101-024414`), the owner did not see it at all, after several sleeps of 19 to 41 s. Whether the cameras were covered in one of them is not known. So it does not come every time, and nothing was changed about tracking in between.
 
 ## Test 27: the USB port after a replug
 
