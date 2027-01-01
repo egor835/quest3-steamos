@@ -9,7 +9,7 @@ mocks shared memory, files, properties and logs, and checks that with a valid-lo
 - no driver-provided Chaperone/collision geometry or universe property is set or erased, even after Meta/fallback
   pose changes;
 - no calibration is claimed (walls come only from the play area chosen in the settings, and with PC VR);
-- the compiled production driver object and image/prebuilt/driver_q2hmd.so contain no experimental
+- the compiled production driver object and quest3/prebuilt/driver_q2hmd.so contain no experimental
   q2room strings, and PC VR still gets its frame rate and the plain play area it needs before it connects.
 
 The experimental block is compiled out of production because it is not production-safe (inconsistent standing/setup
@@ -184,7 +184,7 @@ int main() {
     needles = (b'q2room', b'q2room_session', b'setup_standing2')   # the play area chosen in the settings and PC VR's box are not from there
     for n in needles:
         assert n not in driver_bytes, ('production driver object contains experimental string', n)
-    prebuilt = 'image/prebuilt/driver_q2hmd.so'
+    prebuilt = 'quest3/prebuilt/driver_q2hmd.so'
     if os.path.exists(prebuilt):
         pb = open(prebuilt, 'rb').read()
         for n in needles:

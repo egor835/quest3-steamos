@@ -6,7 +6,7 @@
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
 #include <drm/drm_fourcc.h>
-#include "../../qscreen/qfont.h"
+#include "qfont.h"
 #include "lens.h"
 
 enum { WIDTH = 4128, HEIGHT = 2208, EYE = WIDTH / 2, STRIPS = 4, STRIP = WIDTH / STRIPS, VIEW = 4096, PER_TANGENT = 1412 };

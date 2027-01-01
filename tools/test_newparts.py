@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""desk-455: what is new in the image, with make-believe hardware: q2update, the bundle, the PC tool and SteamVR's settings page (everywhere);
-the driver's side of that page, vibration and the boot logo (Linux with clang)."""
+"""desk-455: what is new in the image, with make-believe hardware: q2update, the bundle and SteamVR's settings page (everywhere);
+the driver's side of that page and vibration (Linux with clang)."""
 import contextlib, gzip, importlib.util, io, json, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, time, zipfile
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; init = (R / 'image/src/init/init').read_text(encoding='utf-8')
@@ -53,22 +53,6 @@ U.write = bad; r = up(T / 'n.img'); assert r[0] and 'old image is back' in r[1] 
 for n in (U.signal.SIGINT, U.signal.SIGTERM, U.signal.SIGHUP): U.signal.signal(n, U.signal.SIG_DFL)   # q2update ignores them while it writes
 print('ok: q2update takes only a fitting image, writes only boot_a, and goes back')
 
-# --- the PC tool
-Q = load(R / 'tools/q2.py'); did = []
-class Link:
-    def run(s, c, tty=False): did.append(c); return 0
-    def push(s, a, b): did.append('push ' + b); return 0
-    def pull(s, a, b): did.append('pull %s %s' % (a, b)); return 0
-def q2(*a): did.clear(); r = Q.main(list(a), Link()); return r, did[:]
-apk = str(put('My Game.apk', 'x'))
-assert q2('shell', 'ls', '-l') == (0, ['ls -l']); assert q2('pull', '/var/log/x.txt') == (0, ['pull /var/log/x.txt x.txt']); assert q2('reboot', 'bootloader')[1] == ['systemctl reboot --force bootloader']
-D = '/home/steamos/Downloads'; assert q2('install', apk)[1] == ['mkdir -p ' + D, 'push %s/My Game.apk' % D, "chown steamos: '%s/My Game.apk'" % D, "python3 -B /usr/lib/q2apps/apk.py '%s/My Game.apk'" % D]
-assert q2('update', str(z))[1][-1] == 'q2update %s/boot-images.zip' % D and q2('update', 'undo')[1] == ['q2update undo']
-for wrong in (['reboot', 'fastbootd'], ['push', 'nofile'], ['push'], ['format'], []):
-    try: q2(*wrong); raise AssertionError(wrong)
-    except SystemExit: assert not did, did
-print('ok: the PC tool')
-
 # --- SteamVR's settings page
 body = re.search(r"<<'Q2PAGE_EOF'.*?\n(.*?)\nQ2PAGE_EOF\n", init, re.S)[1]; res = T / 'res'; first = [{'title': 'General', 'controller': 'x'}, {'title': 'Video'}]
 f = put('res/settingsschema.vrsettings', b'\xef\xbb\xbf' + json.dumps(first).encode())
@@ -80,7 +64,7 @@ assert json.loads(Path(str(f) + '.q2orig').read_text(encoding='utf-8-sig')) == f
 keys = {v['name'].rsplit('/', 1)[1] for v in p[1]['values']}; given = json.loads(re.search(r'\{ "driver_q2hmd": .*? \} \}', init)[0])['driver_q2hmd']
 assert keys | {'enable'} == set(given) and given['refreshRate'] == 72 and given['menuStyle'] == 'steam'         # every choice has a default
 print("ok: the page in SteamVR's settings")
-if not shutil.which('clang'): print('no clang here: the driver, vibration and logo were not tested'); sys.exit(0)
+if not shutil.which('clang'): print('no clang here: the driver and vibration were not tested'); sys.exit(0)
 
 # --- the driver's side of it
 def cc(out, *a): subprocess.run(['clang' if '-x' not in a else 'clang++', '-w', '-o', str(T / out), *map(str, a)], check=True, cwd=R)
@@ -123,39 +107,3 @@ with open(T / 'keep.txt', 'w') as log:
     time.sleep(1); shutil.rmtree(T / 'proc/501'); put('run2/tracking.pid', '502'); time.sleep(3.5); p.terminate(); assert p.wait(5) == 0
 t = (T / 'keep.txt').read_text(); assert t.count('run 1A2b 77') == 2 and 'tracker 501' in t and 'tracker 502' in t and 'env LD_LIBRARY_PATH=/x\n' in t, t
 print('ok: vibration ends in time and follows the tracker')
-
-# --- the boot logo
-cc('logo', '-DTEST', 'image/src/bootlogo/q2logo.c'); W, H = 1920, 3664; mem = T / 'mem'
-def drawing(*changes, w=4, h=2, ms=20, end=bytes(8)):      # a picture, and per change (place, colours) ...
-    b = b''.join(b''.join(struct.pack('<II', at, len(c) // 3) + c for at, c in ch) + end for ch in changes); return struct.pack('<4HI', w, h, len(changes), ms, len(b)) + bytes(i % 255 + 1 for i in range(w * h * 3)) + b
-def logo(raw, *a, **k): return subprocess.run([T / 'logo', *map(str, a)], input=raw, env=dict(os.environ, Q2LOGO_MEM=str(mem)), **k).returncode
-def dot(m, eye, dx, dy): o = ((H // 4 + dy + eye * H // 2) * W + W // 2 + dx) * 4; return m[o:o + 4]
-pic = drawing()
-for rot, (dx, dy) in ((0, (-2, -1)), (90, (0, -2)), (180, (1, 0)), (270, (-1, 1))):   # where the picture's first dot goes, from the middle of an eye
-    mem.write_bytes(b'\x55' * (W * H * 4)); assert logo(pic, rot) == 0
-    m = mem.read_bytes(); assert m.count(b'\0\0\0\xff') >= W * H - 16 - 2
-    for eye in (0, 1): assert dot(m, eye, dx, dy) == bytes((3, 2, 1, 255)), (rot, eye)
-A, B, C = b'\xaa' * 3, b'\xbb' * 3, b'\xcc' * 6; moving = drawing([(0, A)], [(5, C)], [(0, pic[12:15]), (5, pic[27:33])])      # the last change brings the first picture back
-mem.write_bytes(b'\x55' * (W * H * 4))
-for wrong in (b'', pic[:9], drawing(w=1900), drawing(w=0), moving[:-1], drawing([(8, A)]), drawing([(3, C)]), drawing([(0, A)], end=b''), drawing([(0, A)], ms=0), struct.pack('<4HI', 4, 2, 0, 0, 1 << 27) + pic[12:]):
-    assert logo(wrong, 0, 1) and mem.read_bytes() == b'\x55' * (W * H * 4), wrong[:12]      # nothing at all is drawn then
-def play(secs, *a):      # until the copy that stays behind has ended: it holds the pipe
-    r_, w_ = os.pipe(); t = time.monotonic(); assert logo(moving, 0, secs, *a, pass_fds=[w_, *a[:1]]) == 0; first = time.monotonic() - t; os.close(w_); os.read(r_, 1); os.close(r_); return first, time.monotonic() - t, mem.read_bytes()
-first, whole, m = play(1); assert first < .6 and .9 < whole < 2, (first, whole)                 # 50 changes of 20 ms: 16 rounds and 2 more
-for eye in (0, 1): assert [dot(m, eye, x, y)[:3] for x, y in ((-2, -1), (-1, -1), (-1, 0), (0, 0))] == [A, bytes((6, 5, 4)), C[:3], C[:3]], eye
-mem.write_bytes(b'\x55' * (W * H * 4 + 4096)); f = os.open(mem, os.O_RDWR); m = play(1, f, 4096)[2]; os.close(f)      # q2kmsd's way: a file and the place in it
-assert m[:4096] == b'\x55' * 4096 and dot(m[4096:], 1, -2, -1)[:3] == A
-raw = gzip.decompress((R / 'image/prebuilt/q2logo.gz').read_bytes()); w, h, n, ms, size = struct.unpack('<4HI', raw[:12]); p = 12 + w * h * 3; now_ = bytearray(raw[12:p]); assert n > 1 and 10 <= ms <= 100 and len(raw) == p + size < 1 << 25
-for _ in range(n):
-    while (c := struct.unpack_from('<II', raw, p))[1]: now_[c[0] * 3:(c[0] + c[1]) * 3] = raw[p + 8:p + 8 + c[1] * 3]; p += 8 + c[1] * 3
-    p += 8
-assert p == len(raw) and now_ == raw[12:12 + w * h * 3]      # the real one: a round of it ends where it began
-assert logo(raw, 270) == 0
-# and what the init does around it: the text waits, comes back after a while; at once when the picture fails; no picture at all when the text is wanted
-part_ = init[init.index("  # desk-455: a picture instead of the scrolling text"):]; part_ = part_[:part_.index('\n  fi\n') + 6].replace('/usr/bin/q2logo', str(T / 'fakelogo')).replace('/usr/share/q2logo.gz', str(R / 'image/prebuilt/q2logo.gz'))
-fn = re.search(r'^boot_text\(\).*$', init, re.M)[0]
-for arg, rc, want in (('none', 0, ['pkill -STOP -x qscreen', 'kill -CONT 42']), ('none', 1, ['pkill -STOP -x qscreen', 'pkill -x q2logo', 'pkill -CONT -x qscreen']), ('q2_bootlog', 0, []), ('q2_install', 0, [])):
-    put('fakelogo', '#!/bin/sh\n[ "$*" = "0 90" ] || echo "wrong: $*"; cat > /dev/null; exit %d\n' % rc).chmod(0o755)
-    r = subprocess.run(['sh', '-c', 'QSMODE=-S; ROT=0; getarg() { [ "$1" != %s ] || echo 1; }; pkill() { echo "pkill $*"; }; kill() { echo "kill $*"; }; pgrep() { echo 42; }; sleep() { :; }\n%s\n%s\nwait' % (arg, fn, part_)], capture_output=True, text=True)
-    assert r.stdout.split('\n')[:-1] == want and not r.stderr, (arg, rc, r.stdout, r.stderr)
-print('ok: the boot logo in both eyes, moving, and never outside of its picture')

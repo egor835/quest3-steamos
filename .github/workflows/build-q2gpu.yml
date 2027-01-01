@@ -1,11 +1,11 @@
 name: build-q2gpu
 
-# The Quest 2 GPU stack on KGSL ("custom driver route"): Mesa with Turnip on KGSL paired with the display's DRM node
+# The GPU stack on KGSL, made for the Quest 2 and used on the Quest 3 ("custom driver route"): Mesa with Turnip on KGSL paired with the display's DRM node
 # (msm_drm), so GBM / EGL / GLX / DRI3 / Wayland dma-buf all run on the GPU through zink -> Turnip -> KGSL.
 # Patches: patches/turnip-q2-async.py (real compute queue + KGSL priorities, as in q2tu), patches/turnip-q2-drm.py,
 # turnip-q2-flushpass.py (TU_DEBUG=flushpass), turnip-q2-querysleep.py (query waits sleep instead of spinning) and
 # turnip-q2-syncmerge.py (submits that wait on several fences).
-# Needs the kernel from build-steamos with patches/q2-dmabuf-sync-file.patch for implicit sync between processes.
+# Needs a kernel with patches/q3s-dmabuf-sync-file.patch for implicit sync between processes.
 # Also builds tools/q2gputest.c (on-headset check of the whole chain; changes nothing on the display).
 # With the q2msm kernel driver: freedreno (native Adreno GL) too - msm_dri.so for GBM / Xwayland glamor / GLX.
 # Built natively on arm64 Ubuntu 24.04 (glibc 2.39 = the SteamOS rootfs).

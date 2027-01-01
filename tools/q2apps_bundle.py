@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """desk-455: the Quest-style menu (tools/q2apps) and our newer small programs as one file for the boot image; src/init/init unpacks it to
-/usr/lib/q2apps.  The packers in Python take adds(); for the others:  python3 tools/q2apps_bundle.py OUT.tar.gz"""
+/usr/lib/q2apps.  By hand:  python3 tools/q2apps_bundle.py OUT.tar.gz"""
 import gzip, io, sys, tarfile
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; A = R / 'tools/q2apps'; P = R / 'image/prebuilt'
@@ -18,9 +18,5 @@ def bundle():
             assert f.suffix not in ('.py', '.sh', '.service', '.path', '.conf') or b'\r' not in b, f'{f}: Windows line ends'
             t.addfile(i, io.BytesIO(b))
     return gzip.compress(raw.getvalue(), 9, mtime=0)   # no times or names: the same files give the same bytes
-
-def adds():
-    return {'usr/share/q2vr/q2apps.tar.gz': (bundle(), 0o100644), 'usr/bin/q2logo': ((P / 'q2logo').read_bytes(), 0o100755),
-            'usr/share/q2logo.gz': ((P / 'q2logo.gz').read_bytes(), 0o100644)}
 
 if __name__ == '__main__': Path(sys.argv[1]).write_bytes(bundle())

@@ -1,12 +1,12 @@
 #!/bin/bash
 # Make this port's kernel .config (needs $MAKEVARS and clang on PATH). Run inside the kernel source tree:
 #   bash <repo>/scripts/kernel-config.sh <repo> [extra fragment ...]
-# BASE_CONFIG=<file>: start from another config than config/kernel.config (Quest 3S).
+# BASE_CONFIG=<file>: the config to start from, config/quest3-kernel.config.
 # Extra fragments (same format) are applied after the port's own, e.g. by the kexec kernel build.
 set -euo pipefail
 R="$1"; shift
 FRAGS="$R/config/ramonly.fragment $R/config/steamos.fragment $*"
-cp "${BASE_CONFIG:-$R/config/kernel.config}" .config
+cp "$BASE_CONFIG" .config
 sed -i 's/^CONFIG_SYSTEM_TRUSTED_KEYS=.*/CONFIG_SYSTEM_TRUSTED_KEYS=""/' .config
 # apply fragments: "CONFIG_X=y" -> enable, "# CONFIG_X is not set" -> disable
 for frag in $FRAGS; do

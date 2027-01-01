@@ -16,7 +16,6 @@ on:
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
       - 'image/src/island/**'
-      - 'island_fix_2_10_rev2/v14/host.c'
 
 permissions:
   contents: write
@@ -88,7 +87,7 @@ jobs:
           flags="--target=aarch64-linux-android30 -O2 -w -DQ3S -DQUEST3 -nostdlib -fuse-ld=lld -Wl,-z,max-page-size=4096"
           libraries="-Limage/src/island/stub -l:libc.so -l:libdl.so"
           clang $flags -fPIC -shared -mno-outline-atomics -Wl,-soname,libq2island.so -Wl,--hash-style=both -o $out/libq2island.so image/src/island/shim.c $libraries
-          clang $flags -fPIE -pie -mno-outline-atomics -Wl,-dynamic-linker,/system/bin/linker64 -Wl,-z,now -Wl,--hash-style=gnu -o $out/q2islandhost island_fix_2_10_rev2/v14/host.c $libraries
+          clang $flags -fPIE -pie -mno-outline-atomics -Wl,-dynamic-linker,/system/bin/linker64 -Wl,-z,now -Wl,--hash-style=gnu -o $out/q2islandhost image/src/island/host.c $libraries
           clang --target=aarch64-linux-gnu -O2 -w -static -nostdlib -ffreestanding -fno-stack-protector -fno-builtin -fuse-ld=lld -fno-math-errno -mno-outline-atomics -DQ3S -DQUEST3 -o $out/q2metapose image/src/island/metapose.c
           needs=$(readelf -Ws --dyn-syms $out/libq2island.so | awk '$7 == "UND" && $8 != "" { print $8 }' | sort -u | xargs)
           test "$needs" = "$(echo __errno clock_gettime close dlsym flock free malloc memcpy nanosleep open read rename strdup strlen vsnprintf | tr ' ' '\n' | sort -u | xargs)" || { echo "needs: $needs"; exit 1; }

@@ -3,7 +3,7 @@
 Lens offsets in the drivers and the layer against Meta's display settings, and the slider position picked in image/src/init/init."""
 import os, re, shutil, subprocess, tempfile
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-for f in ('image/src/hmd/driver_q2hmd.cpp', 'q1_on_q2/src/driver_q2hmd_q1.cpp', 'image/src/layer/q2vrdisplay.c'):
+for f in ('image/src/hmd/driver_q2hmd.cpp', 'image/src/layer/q2vrdisplay.c'):
     s = open(f, encoding='utf-8').read()
     iad = [float(x) for x in re.search(r'iad\[3\] = \{ ([\d.]+)f, ([\d.]+)f, ([\d.]+)f \}', s).groups()]
     centre = float(re.search(r'\(([\d.]+)f - iad\[', s).group(1))

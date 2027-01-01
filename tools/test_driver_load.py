@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""image/prebuilt/driver_q2hmd.so can be loaded: every symbol it needs is one that the C library stub it is linked with
+"""quest3/prebuilt/driver_q2hmd.so can be loaded: every symbol it needs is one that the C library stub it is linked with
 names (all of them are in the headset's libc). A driver with any other one is refused by SteamVR ("undefined symbol") and
 there is no headset at all, which a build and an image packed from it do not show."""
 import re, struct, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SO = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'image/prebuilt/driver_q2hmd.so'
+SO = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'quest3/prebuilt/driver_q2hmd.so'
 
 def dynsyms(b):
     """(needed, given) names in the dynamic symbol table of a 64-bit little-endian ELF file."""

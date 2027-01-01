@@ -62,7 +62,7 @@ def logs_collect():
 # ---- layout and real seqlock reader ----
 assert (pw.OFF_SEQ, pw.OFF_MAGIC, pw.OFF_COUNTER, pw.OFF_TIME, pw.MIN_SIZE) == (0, 96, 100, 104, 128)
 assert pw.MAGIC_META == struct.unpack('<I', b'META')[0]
-mp = ROOT / 'tracking-kit/source/metapose.c'
+mp = ROOT / 'image/src/island/metapose.c'
 dp = ROOT / 'image/src/hmd/driver_q2hmd.cpp'
 if mp.exists() and dp.exists():
     msrc, dsrc = mp.read_text(encoding='utf-8'), dp.read_text(encoding='utf-8')

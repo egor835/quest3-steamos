@@ -128,7 +128,7 @@ def image_is_fresh(made=steamos.IMAGE):
     if not made.is_file():
         return False
     root = HERE.parent
-    sources = [*HERE.glob("*"), *(HERE / "prebuilt").rglob("*"), *PARTS.glob("*"), *(HERE / "firmware").rglob("*"), *(root / "quest3s").glob("*"), *(root / "tools" / "q2apps").glob("*"), root / "image" / "src" / "init" / "init"]
+    sources = [*HERE.glob("*"), *(HERE / "base").glob("*"), *(HERE / "prebuilt").rglob("*"), *PARTS.glob("*"), *(HERE / "firmware").rglob("*"), *(root / "quest3s").glob("*"), *(root / "tools" / "q2apps").glob("*"), root / "image" / "src" / "init" / "init"]
     skip = {steamos.IMAGE.name, backup.IMAGE.name, install.IMAGE.name, install.OWN.name, "ram-test.img", "checked.json"}
     return made.stat().st_mtime > newest(path for path in sources if path.name not in skip)
 

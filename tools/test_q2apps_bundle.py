@@ -7,7 +7,6 @@ R = Path(__file__).resolve().parent.parent
 s = importlib.util.spec_from_file_location('q2apps_bundle', R / 'tools/q2apps_bundle.py')
 B = importlib.util.module_from_spec(s); s.loader.exec_module(B)
 raw = B.bundle(); assert raw == B.bundle(), 'bundle is not deterministic'
-assert B.adds()['usr/share/q2vr/q2apps.tar.gz'] == (raw, 0o100644)
 
 names = {}; modes = {}
 with tarfile.open(fileobj=io.BytesIO(raw), mode='r:gz') as t:
@@ -32,22 +31,6 @@ for name, data in names.items():
         text = data.decode().replace('/opt/q2apps', '/usr/lib/q2apps')
         for f in re.findall(r'/usr/lib/q2apps/([A-Za-z0-9_.-]+)', text):
             assert 'q2apps/' + f in names, (name, f)
-
-# PBR wiring: build.sh packs the bundle into the boot image, repack-init does the same for release images,
-# package_main_210 adds it via adds(), and init unpacks it to /usr/lib/q2apps and enables only capture services.
-build = (R / 'image/build.sh').read_text(encoding='utf-8')
-assert 'python3 ../tools/q2apps_bundle.py out/q2apps.tar.gz' in build
-assert '--file out/q2apps.tar.gz:usr/share/q2vr/q2apps.tar.gz:644' in build
-
-workflow = (R / '.github/workflows/repack-init.yml').read_text(encoding='utf-8')
-for required_line in ('tools/q2apps/**', 'tools/q2apps_bundle.py', 'tools/test_q2apps_bundle.py',
-                      'python3 tools/q2apps_bundle.py base/q2apps.tar.gz',
-                      'q2apps_bundle capture_bindings',
-                      '--add "usr/share/q2vr/q2apps.tar.gz=base/q2apps.tar.gz"'):
-    assert required_line in workflow, required_line
-
-packer = (R / 'tools/package_main_210.py').read_text(encoding='utf-8')
-assert 'import q2apps_bundle' in packer and '**q2apps_bundle.adds()' in packer
 
 init = (R / 'image/src/init/init').read_text(encoding='utf-8')
 assert 'A=$NR/usr/lib/q2apps' in init

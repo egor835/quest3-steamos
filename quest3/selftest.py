@@ -13,8 +13,7 @@ import valve
 
 tracking.port()
 image.words("quest3-modules.txt")
-_, tools = image.port.alpine(image.USB_IMAGE.read_bytes())
-assert len(image.port.tools(tools)) > 20 and bundle.unzstd
+assert len(image.port.tools(image.PROGRAMS.read_bytes())) > 20 and bundle.unzstd
 view = installer.Window()
 view.window.update()
 assert view.main["text"] == "Prepare"

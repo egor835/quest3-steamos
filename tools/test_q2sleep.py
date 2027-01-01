@@ -243,9 +243,6 @@ s = watch({1: ('prox', PROX(2)), 50: ('prox', PROX(3)), 70: nap, 100: ('prox', P
 # init: same text, the display blanking q2sleep needs, sleep on once and off when its file is deleted
 init = (R / 'image/src/init/init').read_text(encoding='utf-8')
 assert init.split("<<'Q2SLEEP_EOF'\n", 1)[1].split('\nQ2SLEEP_EOF\n', 1)[0] + '\n' == src, 'src/init/init and src/prof/q2sleep differ'
-prod = (R / 'final_prod_210_20261225_152712/init').read_text(encoding='utf-8')
-cut = lambda t: t[t.index('    blanked = False   # q2sleep standby'):t.index('    while True:   # never exit: the buffers')]
-assert cut(init) == cut(prod)
 part = init[init.index('# desk-435: sleep mode'):init.index('cat > "$NR/etc/systemd/system/q2-buttons.service"')]
 bash = shutil.which('bash')
 if os.name == 'nt':   # not WSL's

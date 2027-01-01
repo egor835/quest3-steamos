@@ -16,9 +16,9 @@ import check_module
 from paths import settings_in_memory
 from check_kernel import plain, words
 
-LINUX = ROOT / "boot_steamos_desk204_phaseb4_caps_mmu (1).img"
+LINUX = HERE / "base" / "linux.cpio.gz"
 OPTIONS = "panic=10 loglevel=7 quest3_ram_test=1"
-USB_IMAGE = ROOT / "boot_steamos_usb.img"
+PROGRAMS = HERE / "base" / "programs.cpio.gz"
 STEAMOS = " quest3_steamos=1 systemd.log_target=kmsg systemd.show_status=0 q3s_rootdev=nbd0 q3s_gpudcvs=1 q3s_mon=66 q3s_vrauto=0"
 OWN = STEAMOS.replace("q3s_rootdev=nbd0", "q3s_rootdev=userdata q3s_storage=run")
 LARGEST_START = 96 << 20
@@ -31,8 +31,6 @@ VIDEO = "msm_video",
 GUARDED, GUARD = {"syncboss_spi", "meta_swd"}, b"refused (Quest 3S SteamOS port)"
 STORAGE = "phy_qcom_ufs", "phy_qcom_ufs_qmp_v4_anarok", "ufshcd_crypto_qti", "ufs_qcom"
 WIFI = "qrtr", "qrtr_mhi", "btpower", "wlan"
-NOT_FOR_US = {"init", "etc/q3s-storage", "etc/q3s-hardware", "etc/q3s-sound", "lib/modules/modules.load.late", "usr/share/q3smesa.tar.gz", "usr/share/q3smodules.tar.gz",
-              "usr/share/q3stu.tar.gz", "usr/share/q3saudio.tar.gz", "usr/share/q3sgpu-android.tar.gz", "usr/share/q3sfw/a650_gmu.bin", "usr/share/q3sfw/a650_sqe.fw"}
 HEADER_SIZE = 1584
 PAGE = 4096
 NOT_IN_TEST = re.compile("|".join("""
@@ -130,8 +128,7 @@ def lighter(archive):
 
 
 def desktop(mesa):
-    _, tools = port.alpine(USB_IMAGE.read_bytes())
-    files = {name: (data, mode) for name, data, mode in [*port.tools(tools), *port.steamos(HERE / "prebuilt" / "q3nbd")] if name not in NOT_FOR_US}
+    files = {name: (data, mode) for name, data, mode in [*port.tools(PROGRAMS.read_bytes()), *port.steamos(HERE / "prebuilt" / "q3nbd")]}
     root, mode = files["etc/q3s"]
     files["etc/q3s"] = root + b"\n" + text("steamos-root"), mode
     for name, (data, mode) in files.items():
@@ -190,8 +187,7 @@ def build(kernel_path, modules_path, extra=(), mesa=None, keep=None, put=False):
         own += [("lib/modules/quest3.graphics", ("\n".join(later) + "\n").encode(), 0o100644), *extra]
     own += [entry for entry in drivers if pathlib.PurePosixPath(entry[0]).name in needed]
     archive = b"".join(port.newc(*entry, number) for number, entry in enumerate(own, 0x7001)) + port.newc("TRAILER!!!", b"", 0, 0)
-    linux, _ = port.alpine(LINUX.read_bytes())
-    ramdisk = b"\0" * 4 + linux + gzip.compress(archive, 6, mtime=0)
+    ramdisk = b"\0" * 4 + LINUX.read_bytes() + gzip.compress(archive, 6, mtime=0)
     pages = lambda data: data + b"\0" * (-len(data) % PAGE)
     return header(len(kernel), len(ramdisk), OPTIONS + ((OWN if keep else STEAMOS) if mesa else " quest3_keep=1" if keep else "")) + pages(kernel) + pages(ramdisk), order
 

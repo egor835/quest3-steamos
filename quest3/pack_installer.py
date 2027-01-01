@@ -8,7 +8,7 @@ import zipfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 DATA = {"parts", "firmware", "steamos", "tracking", "sound", "logs", "backups", "platform-tools", "__pycache__", "src"}
-MORE = ["boot_steamos_usb.img", "boot_steamos_desk204_phaseb4_caps_mmu (1).img", "LICENSE"]
+MORE = ["LICENSE"]
 
 
 def files():

@@ -17,7 +17,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 from q2apps import apk
-import fix_android_gbm
 import make_lepton_patch
 
 
@@ -192,12 +191,6 @@ class Launcher(unittest.TestCase):
     def test_lepton_patch_matches_init(self):
         self.assertEqual((ROOT / 'tools/q2apps/lepton-patch.sh').read_text(encoding='utf-8'), make_lepton_patch.script())
 
-    def test_prebuilt_driver_is_fixed(self):
-        with tarfile.open(ROOT / 'image/prebuilt/q2gpu-android.tar.gz') as tar:
-            data = tar.extractfile(fix_android_gbm.MEMBER).read()
-        self.assertEqual(fix_android_gbm.fix(data), data)
-        with self.assertRaises(ValueError):
-            fix_android_gbm.fix(b'\x7fELF'.ljust(200, b'\0'))
 
 
 if __name__ == '__main__':
