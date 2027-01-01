@@ -62,6 +62,8 @@ while :; do
       woke=-1
       say "== head position in the 30 s after waking"
       tail -n 32 /var/log/q3s/metapose.txt 2>/dev/null | lines
+      say "== the screens' refreshes counted over the sleep"
+      grep -a -h 'vblank ticks' /tmp/q2vrdisplay-*.log /var/log/q3s/vrlogs/vrcompositor-stdout.txt 2>/dev/null | tail -n 6 | lines
     fi
     sleep 1
   done

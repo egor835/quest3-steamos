@@ -236,6 +236,11 @@ static int tw_mode(void);
 // Our vblank ticks land on real refresh starts, every Nth one for DHZ = panel rate / N (90 Hz panel: 45 Hz -> N = 2),
 // so each frame stays on the panel for exactly N refreshes.  Without that info: a free-running DHZ timer.
 static int cpu_signal(struct dev *d, VkFence f);
+static uint64_t refreshes(uint64_t last, uint64_t next, uint64_t each)
+{
+	uint64_t n = last && next > last && each ? (next - last + each / 2) / each : 1;
+	return n ? n : 1;
+}
 static void *vblank_thread(void *arg)
 {
 	(void)arg;
@@ -267,9 +272,11 @@ static void *vblank_thread(void *arg)
 		if (!vs && s2 != src) qlog("vblank ticks: free-running %u Hz timer (no flip times, no scan timing)", DHZ);
 		src = s2;
 		if (next > t) sleep_ns(next - t);
+		uint64_t passed = refreshes(last, next, vs ? g_tick_P : period);
+		if (passed > DHZ) qlog("vblank ticks: nothing for %.1f s, %llu refreshes counted on", (double)(next - last) / 1e9, (unsigned long long)passed);
 		last = next;
 		g_tick_ns = vs ? next : now_ns();   // the grid time of this vblank (not our wake-up time)
-		__atomic_add_fetch(&g_tick, 1, __ATOMIC_RELEASE);
+		__atomic_add_fetch(&g_tick, passed, __ATOMIC_RELEASE);
 		tw_tick(g_tick, g_tick_ns);
 		for (int i = 0; i < MAXI; i++) {
 			struct dev *d = &devs[i];

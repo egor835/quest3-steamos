@@ -40,6 +40,14 @@ int main(void)
 	setenv("Q2VR_QUEST3", "1", 1); setenv("Q2VR_STEADY", "1", 1);
 	CHECK(tw_mode() == 3);
 	steady_lens();
+	uint64_t each = 13888889ull, from = 483000000000ull;
+	CHECK(refreshes(0, from, each) == 1);
+	CHECK(refreshes(from, from + each, each) == 1);
+	CHECK(refreshes(from, from + each * 6 / 10, each) == 1);
+	CHECK(refreshes(from, from + each * 14 / 10, each) == 1);
+	CHECK(refreshes(from, from + 2 * each, each) == 2);
+	CHECK(refreshes(from, from + 141300000000ull, each) == 10174);
+	CHECK(refreshes(from, from, each) == 1 && refreshes(from, from - each, each) == 1);
 	double moved, none[4] = { 1, 0, 0, 0 };
 	CHECK(error(none, &moved) < 0.02 && moved < 0.02);
 	for (int axis = 1; axis < 4; axis++) for (int way = -1; way < 2; way += 2) {
