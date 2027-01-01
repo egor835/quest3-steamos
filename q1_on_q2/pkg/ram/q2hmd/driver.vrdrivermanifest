@@ -1,9 +1,0 @@
-{
-  "alwaysActivate": true,
-  "name": "q2hmd",
-  "directory": "",
-  "resourceOnly": false,
-  "hmd_presence": [
-    "*.*"
-  ]
-}

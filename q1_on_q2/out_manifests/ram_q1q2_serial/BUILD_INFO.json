@@ -1,8 +1,0 @@
-{
-  "warning": "RAM ONLY - boot with fastboot boot, NEVER flash this image",
-  "base_image_sha256": "cc13f5b537c5cc8dc43208fa510855b2227cb2ee5a6d7bb3581b9af88ac4edec",
-  "image_sha256": "2537a57773230562328b160767ae56353cf357f86cf8870b38a7763ab4fc96fc",
-  "size": 66424832,
-  "gptfix_sha256": "415f585b1bba4f0ba737bc3c191577280a7e28d50beda807ad9de6c915601edb",
-  "persistent_changes_to_head_disk": "only boot_a GPT attribute field (prio=7,tries=7) via verified GPT CRC update; misc untouched"
-}

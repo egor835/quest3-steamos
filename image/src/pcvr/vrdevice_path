@@ -1,4 +1,0 @@
-#!/bin/sh
-# answers for the video decoder, Valve's own script (made for the Steam Frame) for the rest
-[ "$1" = video_decode ] && { echo /dev/video32; exit 0; }
-exec /usr/local/bin/vrdevice_path "$@"
