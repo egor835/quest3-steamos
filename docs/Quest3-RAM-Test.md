@@ -681,9 +681,37 @@ First try on the headset (2027-01-01): `stream on` said that the test failed.
 | 1280x736 | 60 of 60 right, 1.9 ms each from packet to picture, 4.2 ms at most |
 | 2880x1600 | 180 packets for 60 pictures, all damaged. The chip's firmware reset the decoder three times. No kernel crash |
 
-The likely cause is the test program, not the bridge: the encoder seems to write a large picture in three parts, and the program sent each part as if it were a whole picture. It now keeps the parts of a picture together. The made-up chip has pictures in two parts since then, and the old program fails with it. Not tried on the headset yet.
+The likely cause is the test program, not the bridge: the encoder seems to write a large picture in three parts, and the program sent each part as if it were a whole picture. It now keeps the parts of a picture together. The made-up chip has pictures in two parts since then, and the old program fails with it.
 
-Not known yet: whether large pictures are right now, whether the chip takes the packed format, a change of size and a real stream, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
+Second try (2027-01-01): `stream on` passed.
+
+| Test picture | Result |
+| --- | --- |
+| 1280x736 | 60 of 60 right, 1.9 ms each, 4.1 ms at most |
+| 2880x1600 | 60 of 60 right, 6.5 ms each, 12.4 ms at most |
+| 2880x1600, packed | 60 of 60 decoded, 6.2 ms each, 7.7 ms at most. Its contents are not compared |
+
+SteamVR was then restarted for the colours, and the screens went black and stayed black. No stream was tried. That was not the decoder, but three older faults that a second start of SteamVR brings out:
+
+| What happened | Why | Now |
+| --- | --- | --- |
+| The headset fell asleep 8 s into the start | It had been off the head for 60 s. The timer did not know that SteamVR was starting | The 60 s count from the moment SteamVR runs |
+| The picture stayed black after waking | SteamVR asked for the display during the sleep, and `q3skms` refuses that while the screens are blank. SteamVR's display layer asks only once | `q3skms` accepts it, and its pictures appear after waking |
+| No head tracking from Meta's tracker | `island-inner.sh` stops when a program uses the SyncBoss. The sleep timer holds the wear sensor's file open, which the check counted too | The check leaves out the wear sensor |
+
+The last one would have hit every second start of SteamVR since sleeping by itself was switched on. Seen in the log: the times, the order, and the tracker ending 0.1 s after its start. The refusal and the sensor are from reading the code, not from a message. Steam crashed once at the same start and came back by itself, the cause is not known.
+
+Tests: `tools/test_boot_memory.py` (start during sleep, waking, picture), `tools/test_q2sleep.py` and `quest3/test_tracking.py`. Each fails with the old code. Not tried on the headset yet.
+
+**Third try: `stream check` passed too** (small, large, small again, 180 of 180 pictures right). A stream from the PC was started, but SteamVR there stayed at "waiting for a wireless headset". The headset gave up after 15 s and no picture was ever sent.
+
+- The network and the decoder were not the reason: the PC received the headset's name and both controllers, and the headset had the decoder open and waiting.
+- The PC's driver (`driver_vrlink`, SteamVR 2.19.7) activates a headset only if its list of refresh rates is not empty. Its log shows the list as empty. It does not name this condition: the line "Re-requesting static props" shows a 1 for everything it prints. Found by reading the program's code.
+- Valve's client takes the list from the headset's own SteamVR. Our driver only filled it with the Quest 2's setting for streaming (`pcvr`), which is never on here.
+
+Now `driver_q2hmd` always names the refresh rate in use (72 or 90 Hz) on the Quest 3. The same value was set by this project's earlier streaming for the Quest 2 (commit `8b25605`). Test: `tools/test_stream_rates.py`, fails with the old driver. The log now also keeps more lines of Valve's client. Needs the GitHub build. Not tried on the headset yet.
+
+Not known yet: whether the PC then sends a picture, whether the colours are right, also behind an open menu (SteamVR's shaders are newer than the ones the Quest 2 version replaced), and how smooth it is over Wi-Fi.
 
 Tests: `quest3/src/decoder_check.sh` with a made-up chip, which also runs in the GitHub build, and `quest3/test_stream.py`.
 
