@@ -138,26 +138,31 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(self.role.read_text(), said)
 
     def test_steamos_on_the_headset_gets_the_pc_back(self):
-        power = pathlib.Path(self.folder.name) / "power"
-        role = pathlib.Path(self.folder.name) / "own_role"
+        folder = pathlib.Path(self.folder.name)
+        power, both = folder / "power", folder / "both"
+        off, on = "disconnectnone", "peripheralconnect"
 
-        def turns(state, online, wait):
-            self.state.write_text(state)
+        def turns(*steps):
+            both.write_text("")
             power.unlink(missing_ok=True)
-            if online is not None:
-                power.write_text(online)
-            role.write_text("")
-            program = subprocess.Popen([self.program, self.state, role, power, "5"], stderr=subprocess.DEVNULL)
+            program = None
             try:
-                time.sleep(wait)
-                return role.read_text()
+                for state, online, wait in steps:
+                    self.state.write_text(state + "\n")
+                    if online is not None:
+                        power.write_text(online + "\n")
+                    program = program or subprocess.Popen([self.program, self.state, both, power, "5", both], stderr=subprocess.DEVNULL)
+                    time.sleep(wait)
+                return both.read_text()
             finally:
                 program.kill()
                 program.wait()
-        self.assertEqual(turns("not attached\n", "0\n", 0.5), "")
-        self.assertEqual(turns("configured\n", "1\n", 0.5), "")
-        self.assertEqual(turns("not attached\n", "1\n", 3), "noneperipheral" * 6)
-        self.assertGreaterEqual(turns("not attached\n", None, 1).count("noneperipheral"), 2)
+        self.assertEqual(turns(("not attached", "0", 0.5)), "")
+        self.assertEqual(turns(("configured", "1", 0.5)), "")
+        self.assertEqual(turns(("not attached", "1", 3)), (off + on) * 6)
+        self.assertGreaterEqual(turns(("not attached", None, 1)).count(off + on), 2)
+        self.assertEqual(turns(("configured", "1", 0.2), ("configured", "0", 0.3)), off)
+        self.assertEqual(turns(("configured", "1", 0.2), ("configured", "0", 0.3), ("configured", "1", 0.3)), off + on)
 
     def test_the_end(self):
         self.session.shutdown()

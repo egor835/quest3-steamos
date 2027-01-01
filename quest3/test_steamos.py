@@ -2,6 +2,7 @@ import hashlib
 import os
 import pathlib
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -114,14 +115,21 @@ class SteamosTest(unittest.TestCase):
             (self.folder / "lib/a.so").write_text(content)
             subprocess.run(["tar", "-czf", archive, "-C", self.folder, "lib"], check=True)
             return subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout
+        (self.folder / "prox").mkdir()
+        script = script.replace("/run/quest3-prox", f"{self.folder}/prox")
         first = run("one")
+        self.assertFalse((root / "var/lib/q3s/sleepprox").exists())
         run_disk = first[:first.index("Mesa is in")]
         self.assertTrue(run_disk.startswith("disk: ") and run_disk.count("\n") == 1, run_disk)
         self.assertIn("Mesa is in", first)
         self.assertIn("Storage=none", (root / "etc/systemd/coredump.conf.d/quest3.conf").read_text())
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "one")
         self.assertEqual(subprocess.run(["sh", "-ec", f"NR={root} W={units}\nlog() {{ echo $*; }}\n" + script], check=True, capture_output=True, text=True).stdout.replace(run_disk, ""), "")
+        (root / "opt/q3s/firmware").mkdir(parents=True, exist_ok=True)
+        (self.folder / "prox/PROX_PS_CANC").write_text("12\n")
         self.assertIn("Mesa is in", run("two"))
+        self.assertEqual((root / "opt/q3s/firmware/PROX_PS_CANC").read_text(), "12\n")
+        self.assertTrue((root / "var/lib/q3s/sleepprox").exists())
         self.assertEqual((root / "opt/q2gl/lib/a.so").read_text(), "two")
         self.assertEqual({path.name for path in (units / "multi-user.target.wants").iterdir()}, {"q3s-desktop.service", "q3s-kmsd.service", "q3s-remote.service", "q3s-vr.service", "q3s-vraffinity.service", "q3s-wear.service", "quest3-wifi.service", "quest3-tracking.service", "quest3-sound.service", "quest3-bluetooth.service", "quest3-power.service", "quest3-auto.service"})
         self.assertEqual({path.name for path in (root / "opt/quest3/modules").iterdir()}, {"wlan.ko", "quest3.wifi", "quest3.tracking", "quest3.sound"})
@@ -155,15 +163,22 @@ class SteamosTest(unittest.TestCase):
         for old, new in (("/sys/class/block", f"{root}/sys"), ("/dev/$", f"{root}/dev/$"), ("/run/", f"{root}/run/"), ("/lib/storage", f"{root}/storage"), ("/proc/bootconfig", f"{root}/bootconfig")):
             script = script.replace(old, new)
 
-        def start(only="echo sda11"):
+        def start(only="echo sda11", more=""):
             tools = "insmod() { echo insmod ${1##*/}; }; sleep() { :; }; tell() { :; }; say() { echo \"$*\"; }; kill() { echo kill; }; q3nbd() { echo q3nbd $*; }; q3put() { [ \"$*\" = 'only userdata' ] && { " + only + "; }; }\n"
-            return subprocess.run(["sh", "-c", tools + script + "own_disk && echo disk $disk"], capture_output=True, text=True).stdout
+            return subprocess.run(["sh", "-c", tools + more + script + "own_disk && echo disk $disk"], capture_output=True, text=True).stdout
         (root / "dev/sda11").write_bytes(bytes(65600) + b"_BHRfS_M")
         (root / "dev/sde9").write_bytes(b"ANDROID!" + bytes(8192))
         said = start()
         self.assertIn("insmod phy.ko\ninsmod ufs.ko\n", said)
-        self.assertTrue(said.endswith(f"kill\nSteamOS starts from the headset's storage, sda11, for good: no\nq3nbd log usb0 10810\ndisk {root}/dev/sda11\n"), said)
+        self.assertTrue(said.endswith(f"kill\npersist did not open: not there\nthe wear sensor's numbers: \nSteamOS starts from the headset's storage, sda11, for good: no\nq3nbd log usb0 10810\ndisk {root}/dev/sda11\n"), said)
         self.assertEqual((root / "run/systemd/reboot-param").read_text(), "bootloader")
+        (root / "sys/sda2").mkdir()
+        (root / "sys/sda2/uevent").write_text("DEVNAME=sda2\nPARTNAME=persist\n")
+        disks = 'mount() { echo "mount $*" >&2; mkdir -p /tmp/persist/sub; echo 12 > /tmp/persist/PROX_PS_CANC; echo 7 > /tmp/persist/sub/PROX_PS_THDL; head -c 99 /dev/zero > /tmp/persist/PROX_PS_BAD; echo x > /tmp/persist/keys; }; umount() { rm -rf /tmp/persist; }\n'
+        said = start(more=disks)
+        self.assertIn("numbers: PROX_PS_CANC PROX_PS_THDL\n", said)
+        self.assertIn("persist did not open", start(more="mount() { false; }\n"))
+        shutil.rmtree(root / "sys/sda2")
         (root / "run/systemd/reboot-param").unlink()
         (root / "dev/sde9").write_bytes(b"ANDROID!" + bytes(50) + b"q3s_storage=run" + bytes(8192))
         self.assertIn("for good: yes", start())

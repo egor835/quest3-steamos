@@ -6385,7 +6385,6 @@ def serve(fd, info):
     csrv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); csrv.bind(csp); os.chmod(csp, 0o600); csrv.listen(2)
     crtc_props = getprops(fd, crtc, 0xcccccccc)
     hz_req = None   # (client socket, refresh) waiting for a moment with no flip in flight
-    rate = {'start': m['vrefresh'], 'now': m['vrefresh']}
     # desk-455: for the choice on SteamVR's settings pages
     open('/run/q2kms.rates', 'w').write(' '.join(str(r) for r in sorted({x['vrefresh'] for x in con['modes'] if x['hdisplay'] == W and x['vdisplay'] == H})) + '\n')
     def set_hz(hz):
@@ -6406,7 +6405,7 @@ def serve(fd, info):
             except OSError: pass
         m_ = con['modes'][idx]
         P('kmsd: refresh rate %d Hz (mode %s, vtotal %d) in %.0f ms' % (hz, m_['name'], m_['vtotal'], 1000 * (time.time() - t0))); save()
-        light(hz); rate['now'] = hz
+        light(hz)
         return 'OK %d' % hz
     save()
     desk_blit(False)   # a q2kmsd that died during VR left it stopped
@@ -6537,13 +6536,6 @@ def serve(fd, info):
                 except OSError: pass
         blanked = True
         pending = None; queued = None; onscreen = None
-        if Q3 and not os.path.exists('/var/lib/q2/sleepglow'):
-            try:
-                atomic(fd, {con['id']: [(switch_on[con['id']][0][0], 0)], crtc: [(crtc_props['MODE_ID'][0], 0), (crtc_props['ACTIVE'][0], 0)]}, 0x0400)
-                P('kmsd: both screens are switched off'); save()
-                return 'OK blanked, both screens off'
-            except OSError as e:
-                P('kmsd: the screens stay on, dark: %s' % e)
         P('kmsd: display blanked for standby (planes off, CRTC/mode kept active)'); save()
         return 'OK blanked'
     def unblank_panel():
@@ -6558,19 +6550,12 @@ def serve(fd, info):
             req = pair_req(split, fb, W, H)
             req.update(off_req(list(pls.keys()), keep=split))
         try:
-            if Q3:
-                req.update(switch_on); atomic(fd, req, 0x0500); atomic(fd, req, 0x0400)
-            elif req:
+            if req:
                 atomic(fd, req, 0)   # blocking, no modeset
         except OSError as e:
             P('kmsd: unblank commit failed: %s' % e); save()
             return 'ERR unblank: %s' % e
         blanked = False
-        if Q3:
-            back = rate['now']
-            light(rate['start'])
-            P('kmsd: both screens are on again, %s' % (set_hz(back) if back != rate['start'] else 'OK %d' % back)); save()
-            return 'OK unblanked, both screens on'
         P('kmsd: display unblanked (CRTC/mode stayed active throughout)'); save()
         return 'OK unblanked'
     while True:   # never exit: the buffers (and the picture) live as long as this process holds them
@@ -11081,6 +11066,7 @@ KMS_SOCK = '/run/q2kms-ctl.sock'
 KMS_FD_SOCK = '/run/q2kms.sock'   # q2kmsd hands its DRM file (it owns the display) to root programs here
 SYSTEMD_SLEEP = '/usr/lib/systemd/systemd-sleep'
 PROX_DEV = '/dev/syncboss_powerstate0'
+LAMPS = '/sys/bus/platform/drivers/oculus,blu'
 PROX_FW_NAMES = ('PROX_PS_CAL_VERSION', 'PROX_PS_CANC', 'PROX_PS_THDL', 'PROX_PS_THDH')
 CAL_RE = re.compile(r'^\+?[0-9]+$')
 
@@ -11109,7 +11095,7 @@ KEEP_RUNNING = frozenset(('pipewire', 'pipewire-pulse', 'wireplumber', 'pulseaud
 
 
 def new_undo():
-    return {'planes': [], 'crtc': [], 'pids': [], 'wrappers': [], 'knobs': [], 'kms': False, 'muted': False, 'island': False}
+    return {'planes': [], 'crtc': [], 'pids': [], 'wrappers': [], 'knobs': [], 'lamps': [], 'kms': False, 'muted': False, 'island': False}
 
 
 def parse_prox(data):
@@ -11761,6 +11747,36 @@ class SleepSession:
             hit = self.set_knob('%s/%s/brightness' % (d, n), '0') or hit
         return hit
 
+    def lamps_off(self):
+        d = self.p(LAMPS)
+        if not os.path.exists(self.p('/etc/quest3')) or self.flag_on('sleepglow'):
+            return
+        try:
+            names = [n for n in sorted(os.listdir(d)) if os.path.exists('%s/%s/reset' % (d, n))]
+            if not names:
+                raise OSError('nothing there')
+            self.undo['lamps'] = names
+            self.save_undo()
+            for n in names:
+                self.write_bytes(d + '/unbind', n.encode('ascii'))
+            self.log('the power of the backlight is off', to_kmsg=True)
+        except OSError as e:
+            self.log('the backlight glows on: %s' % e, to_kmsg=True)
+
+    def lamps_on(self):
+        d = self.p(LAMPS)
+        for n in self.undo['lamps']:
+            for left in (2, 1, 0):
+                try:
+                    if not os.path.exists('%s/%s' % (d, n)):
+                        self.write_bytes(d + '/bind', n.encode('ascii'))
+                    self.log('the power of the backlight is on', to_kmsg=True)
+                    break
+                except OSError as e:
+                    self.log('the power of the backlight: %s' % e, to_kmsg=True)
+                    if left:
+                        self.sleep(0.3)
+
     def gpu_idle(self):
         # init keeps the GPU's clock, rail and bus always on for VR
         k = self.p('/sys/class/kgsl/kgsl-3d0/')
@@ -11833,6 +11849,8 @@ class SleepSession:
             if self.undo['pids']:
                 step('settle', lambda: self.sleep(0.3))   # SteamVR draws a fresh picture before the panel shows one
             step('panel', panel)
+        if self.undo['lamps']:
+            step('lamps', self.lamps_on)
         step('backlight', lambda: knobs(True))
         if self.undo['muted']:
             step('audio', lambda: self.unmute_audio('muted_by_us'))
@@ -11857,9 +11875,10 @@ class SleepSession:
     # Proximity sensor.  Only while Meta's tracking runs: the first program to open the device makes the kernel read the
     # calibration, once per boot, and only the tracking set-up can answer that.
     def open_prox(self):
-        rc, _, _ = self._run(['systemctl', 'is-active', '--quiet', 'q2-island.service'], timeout=10)
-        if rc != 0 or not os.path.exists(self.p('/run/q2island.done')):
-            return None
+        if not os.path.exists(self.p('/run/quest3-prox/PROX_PS_CANC')):
+            rc, _, _ = self._run(['systemctl', 'is-active', '--quiet', 'q2-island.service'], timeout=10)
+            if rc != 0 or not os.path.exists(self.p('/run/q2island.done')):
+                return None
         try:
             return os.open(self.p(PROX_DEV), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         except OSError as e:
@@ -11960,6 +11979,8 @@ class SleepSession:
                         bare = True
                     elif worn and bare:
                         return 'put on', False
+                    if worn is not None:
+                        self.log('wear sensor: %s' % ('covered' if worn else 'free'), to_kmsg=True)
                 b = self.pressed(in_fds, r)
                 if b and self.mono() - t0 >= 1.0:
                     return 'button ' + b, False
@@ -11987,6 +12008,7 @@ class SleepSession:
             ok, msg = self.kms_ctl('PAUSE', timeout=4.0, tries=3)
             self.kms_blanked = ok
             dark = self.backlight_off()
+            self.lamps_off()
             if not ok and not dark:
                 raise PreflightError('the screen cannot be switched off (%s)' % msg)
             self.log('screen off: planes %s, backlight %s' % (msg if ok else 'still on (%s)' % msg, 'off' if dark else 'not there'),

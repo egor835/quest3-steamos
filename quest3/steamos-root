@@ -10,6 +10,11 @@ CONF
 mkdir -p $W/system.slice.d
 printf '[Slice]\nMemoryMin=320M\n' > $W/system.slice.d/quest3.conf
 for name in man-db.timer man-db.service plocate-updatedb.timer plocate-updatedb.service updatedb.timer updatedb.service; do ln -sf /dev/null $W/$name; done
+rm -f $NR/opt/q3s/firmware/PROX_PS_* $NR/var/lib/q3s/sleepprox
+if [ -e /run/quest3-prox/PROX_PS_CANC ] && [ ! -e $NR/var/lib/quest3/noprox ]; then
+  cp /run/quest3-prox/PROX_PS_* $NR/opt/q3s/firmware/
+  echo 1 > $NR/var/lib/q3s/sleepprox
+fi
 packer=zstd
 [ ! -e $NR/var/lib/quest3/lz4 ] || packer=lz4
 sed -i "s/^compression-algorithm = .*/compression-algorithm = $packer/" $NR/etc/systemd/zram-generator.conf 2>/dev/null || :

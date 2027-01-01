@@ -434,11 +434,23 @@ Three things were missing when SteamOS ran from the headset's own storage. All t
 
 **SteamVR starts by itself.** `quest3/steamos-auto` waits for the desktop, then for Steam's "System startup time" line, at most 75 s, and does the same as the command `vr`, which waits for head tracking. Only with `q3s_storage=run`, so with the disk on the PC nothing changes. Off and on: `vr auto off`, `vr auto on`. Log: `quest3-auto:`.
 
-**The screens are off during sleep.** Until now brightness 0 was all, and Meta's panel driver (`dsi_panel.c`) never flashes the backlight for less than about 1.5 % of a picture, so they glowed. An earlier try switched the output off and on with `ACTIVE` alone, and the left eye stayed black. Now `q2kmsd` does it: off is the state before it starts (`ACTIVE` 0, no mode, no connector), on is the same request as at its start, mode, connector and both planes in one commit, and then the refresh rate that was in use. If the driver refuses "off", the screens stay on and dark as before. The old way: `sudo touch /var/lib/q3s/sleepglow`. Log: `both screens are switched off`, `both screens are on again`.
+**The screens are off during sleep.** See test 51.
 
-**The PC is found again after the cable was out.** In PC mode `q3nbd` restarts the USB port (test 27). The part that runs on the headset's own storage, `q3nbd log`, did not. Now it does when the cable gives power (`usb/online`) and no PC has answered, after 4, 8, 15, 30, 60 and 120 s, then it stops until the cable is pulled, because that is a charger. Log: `quest3-usb:`.
+**The PC is found again after the cable was out.** In PC mode `q3nbd` restarts the USB port (test 27). The part that runs on the headset's own storage, `q3nbd log`, did not. Now it does. See test 51.
 
 The installer's bar now counts what there is to copy, not the 464 GB of the partition, and says whether it copies or compares. Empty space counts a tenth while comparing.
+
+**Result, 01:32.** SteamVR started by itself. Both screens went off, but only the right eye's came back. Putting the headset on did not wake it. The user reported that the PC did not reconnect; the log did, after 61 s.
+
+## Test 51: sleep without switching the panels off, the wear sensor, a faster replug
+
+**Left eye.** The bootloader starts both panels and the kernel takes them over (`cont_splash enabled in 1 of 1 display(s)`), so at the start the kernel does not run its own cold start (`dsi_display_prepare`, `dsi_display_enable` return early). After switching the output off, waking is the first cold start the kernel does, and the second panel (`qcom,panel-sec-reset-gpio`, DSI 1, the left eye) stays black. Twice out of two, without an error in the log. Why is not known. So the output is not switched off any more, and both panels keep their set-up.
+
+Instead the backlight loses its power. It has a controller of its own, `oculus,blu`. Meta's driver switches its supply L12B off when Quest OS suspends (`blu_pm_suspend`), and does the same when the driver lets go of it. `q2sleep` uses that: `unbind` when going to sleep, `bind` when waking, before the brightness. L12B has no other user in Meta's device tree. Log: `the power of the backlight is off`, `is on`. With the faint glow as before: `sudo touch /var/lib/q3s/sleepglow`. Not tried on a headset yet.
+
+**Waking by putting it on.** `quest3s/wear.py` wakes it when it is picked up after lying still for 10 s. This sleep lasted 8 s. The Quest 3 has a wear sensor, but the kernel asked for its numbers (`PROX_PS_*`) in vain (`returned -110`) and left it off. `steamos-own` now copies them out of `persist`, mounted read-only, and the sleep program listens to the sensor. Log: `the wear sensor's numbers:`, `wear sensor: free`, `waking: put on`. Off: `sudo touch /var/lib/quest3/noprox`. Only when SteamOS runs from the headset. That the files are in `persist` of a Quest 3 is expected from the Quest 2, not seen yet.
+
+**Replug.** Two delays. The program could not read `usb/online` any more after SteamOS had replaced the start system, so it waited 30 s instead of 4. And switching the port off took 27 s: `dwc3_otg_start_peripheral()` waits 1000 times 20 ms for a connection that nobody has ended. Now the connection is ended first (`soft_connect`), as soon as the cable has been out for 3 s, and the port comes back with the cable. Log: `quest3-usb: the cable is out, the port is off`, `the cable is in, the port is on`. PC mode is unchanged.
 
 ## Test 27: the USB port after a replug
 

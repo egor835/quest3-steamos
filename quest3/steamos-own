@@ -7,6 +7,16 @@ own_disk() {
   disk=/dev/$name
   [ "$(dd if=$disk bs=1 skip=65600 count=8 2>/dev/null)" = _BHRfS_M ] || { say "SteamOS is not on the headset"; return 1; }
   kill $timer
+  sensor=$(grep -lx 'PARTNAME=persist' /sys/class/block/*/uevent | head -n 1)
+  sensor=${sensor%/uevent}
+  mkdir -p /run/quest3-prox /tmp/persist
+  if [ -n "$sensor" ] && mount -t ext4 -o ro,noload /dev/${sensor##*/} /tmp/persist 2>/dev/null; then
+    for file in $(find /tmp/persist -maxdepth 3 -type f -name 'PROX_PS_*'); do [ "$(wc -c < $file)" -gt 15 ] || cp $file /run/quest3-prox/; done
+    umount /tmp/persist
+  else
+    say "persist did not open: ${sensor:-not there}"
+  fi
+  say "the wear sensor's numbers: $(ls /run/quest3-prox | xargs)"
   slot=$(cat /proc/cmdline /proc/bootconfig | grep -o 'androidboot.slot_suffix[ ="]*_[ab]' | tail -n 1)
   first=$(grep -lx "PARTNAME=boot_${slot##*_}" /sys/class/block/*/uevent | head -n 1)
   first=${first%/uevent}
