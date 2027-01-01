@@ -396,6 +396,14 @@ Log `steamos-20261231-140129`, Gorilla Tag: of 7770 MB the graphics took 2980 to
 
 What to look for: `quest3/logs/backup-<date>/kernel.log` (`quest3-keep: N disks and partitions, 0 of them can be written`), `partitions.json` and `bootloader.json` there.
 
+**Result, 19:57.** Works. 93 disks and partitions, all locked. Everything but the apps (`super` 3.4 GB packed of 8) took under a minute, `userdata` (464 GB, 21.8 GB in use) 5 minutes, then it was read again. The chip is a KIOXIA THGJFGT2T85BAIUB with blocks of 4096 bytes. Parts that were given back read as zeros.
+
+| Question | Answer |
+| --- | --- |
+| Start partition | `boot_a`, 96 MB. Slot `a` started well, 6 tries left. Slot `b` is marked as not startable |
+| Is `boot_a` Meta's? | No. Its checksum does not fit, and it has `enforcing=0` on its command line, `boot_b` does not. It was changed before this project. The way back brings back exactly that |
+| `userdata` | `sda11`, 464 GB |
+
 `quest3/test_backup.py` runs the real program on a made-up storage: everything is the same afterwards, nothing was changed, a cut connection, a partition that is not locked, another storage, no room on the PC, stopping, and damage in the files.
 
 ## Test 48: the trigger that was held down for ever, and the menu's pictures
