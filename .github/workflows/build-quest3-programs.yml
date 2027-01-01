@@ -14,6 +14,7 @@ on:
       - 'quest3/src/loud.h'
       - 'quest3/src/recorder*'
       - 'quest3/src/decoder*'
+      - 'quest3/src/stream.frag'
       - 'image/src/hmd/**'
       - 'image/src/layer/**'
       - 'image/src/island/**'
@@ -30,7 +31,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross clang lld glslang-tools
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross clang lld glslang-tools libegl1 libegl-mesa0 libgl1-mesa-dri
           git clone --depth 1 --branch v1.4.335 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/vkh
       - name: The program for the disk on the PC
         run: aarch64-linux-gnu-gcc -D_GNU_SOURCE -O2 -static -pthread -s -Wl,--build-id=none -o quest3/prebuilt/q3nbd quest3s/q3nbd.c
@@ -122,12 +123,21 @@ jobs:
           test "$(readelf -Ws --dyn-syms quest3/prebuilt/decoder.so | awk '$5 == "GLOBAL" && $7 != "UND" { print $8 }' | sort | xargs)" = "close ioctl mmap mmap64 open open64"
           needs=$(readelf -V quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)
           test "$(printf '%s\n' "$needs" GLIBC_2.38 | sort -V | tail -n 1)" = GLIBC_2.38 || { echo "needs $needs"; exit 1; }
+      - name: The colours of a PC's picture
+        run: |
+          for kind in "se2 " "layered -DMENU"; do
+            set -- $kind
+            glslangValidator -V --target-env vulkan1.0 -e PS_DISTORT --source-entrypoint main $2 -o quest3/prebuilt/stream-$1.spv quest3/src/stream.frag
+            grep -qa q2rgb quest3/prebuilt/stream-$1.spv
+          done
+          python3 -B quest3/test_stream_shader.py
+          python3 -B quest3/test_stream.py
       - name: Put them into the repository
         run: |
           sha256sum quest3/prebuilt/*.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder-check quest3/prebuilt/tracking/* quest3/prebuilt/sound/*
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add quest3/prebuilt/q3nbd quest3/prebuilt/q3keep quest3/prebuilt/q3put quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/recorder.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check quest3/prebuilt/tracking quest3/prebuilt/sound
+          git add quest3/prebuilt/stream-se2.spv quest3/prebuilt/stream-layered.spv quest3/prebuilt/q3nbd quest3/prebuilt/q3keep quest3/prebuilt/q3put quest3/prebuilt/driver_q2hmd.so quest3/prebuilt/libq2vrdisplay.so quest3/prebuilt/recorder.so quest3/prebuilt/recorder-check quest3/prebuilt/decoder.so quest3/prebuilt/decoder-check quest3/prebuilt/tracking quest3/prebuilt/sound
           git diff --cached --quiet && exit 0
           git commit -m "Quest 3: programs built from the sources [skip ci]"
           git pull --rebase
